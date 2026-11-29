@@ -2,7 +2,6 @@
 //! Comments, Workspaces, Search Hits, and Sync Events.
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -1190,17 +1189,7 @@ pub enum CoreEvent {
 }
 
 /// Result of checking or applying a GitHub Release self-update.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UpdateCheckResult {
-    pub current_version: String,
-    pub latest_version: String,
-    pub update_available: bool,
-    pub release_url: String,
-    pub asset_name: Option<String>,
-    pub asset_size: Option<u64>,
-    pub updated: bool,
-    pub binary_path: PathBuf,
-}
+pub use bitefoundry_runtime::updater::UpdateCheckResult;
 
 /// Normalizes a Notion UUID (with or without dashes) into canonical hyphenated lowercase form when 32 hex chars.
 pub fn normalize_notion_id(raw: &str) -> String {
@@ -1285,16 +1274,7 @@ pub fn extract_page_id_from_notion_url(input: &str) -> Option<String> {
 }
 
 /// Compares two byte strings without stopping at the first difference (for secrets and API keys).
-pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
-    if a.len() != b.len() {
-        return false;
-    }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y;
-    }
-    diff == 0
-}
+pub(crate) use bitefoundry_runtime::constant_time_eq;
 
 /// Structured application error carrying a machine-readable code and optional details.
 #[derive(Debug, Clone)]
