@@ -154,27 +154,56 @@ pub fn tool_definitions() -> Vec<Value> {
         json!({
             "name": "whoami",
             "description": "Return the currently authenticated Notion user/bot and active workspace metadata.",
-            "inputSchema": { "type": "object", "properties": {} }
+            "annotations": {
+                "title": "Get Current User",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
         }),
         json!({
             "name": "list_workspaces",
             "description": "List all configured Notion workspace profiles and the currently active workspace.",
-            "inputSchema": { "type": "object", "properties": {} }
+            "annotations": {
+                "title": "List Workspaces",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            },
+            "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
         }),
         json!({
             "name": "list_users",
             "description": "List Notion workspace users with their IDs, names, types, and emails. Cost: reads every user on each call, one request per 100 users.",
+            "annotations": {
+                "title": "List Users",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "limit": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum users to return per page (default 50)." },
                     "cursor": { "type": "string", "description": "next_cursor from a previous reply" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "search_pages",
             "description": "Search Notion pages and databases using local SQLite FTS5 (with Korean <3 char LIKE fallback) or remote Notion Search API. Cost: no network request when the synced local cache has hits; remote:true, or an empty or unsynced cache, calls Notion search.",
+            "annotations": {
+                "title": "Search Pages",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["query"],
@@ -183,12 +212,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "remote": { "type": "boolean", "description": "Query live Notion POST /v1/search instead of local SQLite cache" },
                     "offline": { "type": "boolean", "description": "Read local SQLite cache only" },
                     "limit": { "type": "integer", "default": 30, "description": "Maximum search results to return (default 30)." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "get_page",
             "description": "Fetch a Notion page. Compact by default (never requests comments) with id, title, Markdown, omitted counts/properties, and a hint. Pass fields:[...] for specific standard fields or dynamic page properties (case-insensitive); skips comments unless \"comments\" is requested. Pass compact:false for full detail (up to 2000 comments). Cost: 1 page request; blocks on change/cache miss/refresh; comments only for compact:false or fields containing \"comments\".",
+            "annotations": {
+                "title": "Get Page",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page"],
@@ -202,12 +239,20 @@ pub fn tool_definitions() -> Vec<Value> {
                         "description": "Select specific standard fields (properties, blocks, comments, media, url, parent, created_time, last_edited_time, created_by, last_edited_by, body_markdown, etc.) or dynamic property names (case-insensitive, e.g. \"Status\" or \"properties.Status\"). Skips comments unless \"comments\" is listed."
                     },
                     "offline": { "type": "boolean", "description": "Read from local SQLite cache only without network requests." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "get_page_blocks",
             "description": "List the recursive block tree for a Notion page or block ID. Offline reads report a cache miss when no children have been fetched. Returns has_more/next_cursor and incomplete_blocks. Cost: one request per 100 blocks plus one per block with children; use limit and cursor on long pages. offline:true makes none.",
+            "annotations": {
+                "title": "Get Page Blocks",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page"],
@@ -216,12 +261,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "limit": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum top-level blocks to return per page (default 50)." },
                     "cursor": { "type": "string", "description": "next_cursor from a previous reply" },
                     "offline": { "type": "boolean", "description": "Read cached blocks from local SQLite only without network requests." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "create_page",
             "description": "Create a new Notion page under a parent page or database (set parent_is_database:true) from Markdown. Use create_database_item for typed database rows with status or custom properties. Cost: one write request per 100 blocks.",
+            "annotations": {
+                "title": "Create Page",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["parent_id", "title"],
@@ -231,12 +284,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "icon": { "type": "string", "description": "Optional emoji icon" },
                     "markdown": { "type": "string", "description": "Optional Markdown body converted into Notion blocks" },
                     "parent_is_database": { "type": "boolean", "default": false, "description": "True if parent_id is a database; false for a parent page." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "update_page",
             "description": "Edit a Notion page's title and/or emoji icon (omit to keep, null to clear). Use update_database_item for row properties or update_block for body text.",
+            "annotations": {
+                "title": "Update Page",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page"],
@@ -252,6 +313,13 @@ pub fn tool_definitions() -> Vec<Value> {
         json!({
             "name": "append_blocks",
             "description": "Append Markdown or slash-style blocks (/h1, /todo, /callout, /code, /quote, /toggle) to a Notion page or block. Returns compact {ok, appended, block_ids} by default; pass compact:false for full block objects. Cost: one write request per 100 blocks, then a read of the target's block tree to refresh the cache.",
+            "annotations": {
+                "title": "Append Blocks",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page", "markdown"],
@@ -259,12 +327,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "page": { "type": "string", "description": "Target page or block ID, URL, or exact title" },
                     "markdown": { "type": "string", "description": "Markdown or slash command text to append" },
                     "compact": { "type": "boolean", "default": true, "description": "false returns the full appended block objects" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "update_block",
             "description": "Edit a single block's rich text (and optional to_do checkbox). Use toggle_todo for checkbox-only changes, update_page for page title/icon, or update_database_item for row properties.",
+            "annotations": {
+                "title": "Update Block",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["block_id", "text"],
@@ -273,24 +349,40 @@ pub fn tool_definitions() -> Vec<Value> {
                     "block_type": { "type": "string", "description": "Optional Notion block type (auto-detected if omitted)" },
                     "text": { "type": "string", "description": "Updated inline Markdown text" },
                     "checked": { "type": "boolean", "description": "Optional checked state for to_do blocks" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "toggle_todo",
             "description": "Toggle or set only a Notion to_do block's checkbox without editing text.",
+            "annotations": {
+                "title": "Toggle To-Do Checkbox",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["block_id"],
                 "properties": {
                     "block_id": { "type": "string", "description": "Target Notion to_do block UUID from get_page_blocks." },
                     "checked": { "type": "boolean", "description": "Optional explicit state; flips current state if omitted" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "archive_page",
             "description": "Move a Notion page to trash (reversible with archived:false) or restore it. Requires confirm:true.",
+            "annotations": {
+                "title": "Archive or Restore Page",
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page", "confirm"],
@@ -298,12 +390,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "page": { "type": "string", "description": "Page ID, URL, or title" },
                     "archived": { "type": "boolean", "default": true, "description": "True moves page to trash; false restores an archived page." },
                     "confirm": { "type": "boolean", "description": "Must be true to execute archive_page" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "list_databases",
             "description": "List accessible Notion databases with schemas. Cost: served from the cache once the workspace has synced; refresh:true or an unsynced cache runs a workspace sync.",
+            "annotations": {
+                "title": "List Databases",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -311,12 +411,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "limit": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum databases to return per page (default 50)." },
                     "cursor": { "type": "string", "description": "next_cursor from a previous reply" },
                     "offline": { "type": "boolean", "description": "Read cached databases from local SQLite only without network requests." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "query_database",
             "description": "Query rows of a Notion database with optional Notion API JSON filter and sorts. filter and sorts are rejected with offline:true. Cost: one request per 100 rows up to limit; offline:true makes none.",
+            "annotations": {
+                "title": "Query Database",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["database"],
@@ -327,12 +435,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "limit": { "type": "integer", "default": 50, "description": "Maximum database rows to return per page (default 50)." },
                     "cursor": { "type": "string", "description": "next_cursor from a previous reply" },
                     "offline": { "type": "boolean", "description": "Read cached rows from local SQLite only; rejects filter and sorts." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "create_database_item",
             "description": "Add a typed row page to a Notion database with title, optional status, custom properties, and Markdown body. Use create_page for regular subpages.",
+            "annotations": {
+                "title": "Create Database Item",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["database", "title"],
@@ -342,12 +458,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "status": { "type": "string", "description": "Optional Status/Select option name" },
                     "properties": { "type": "object", "description": "Optional raw Notion properties JSON map" },
                     "body": { "type": "string", "description": "Optional Markdown page body" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "update_database_item",
             "description": "Edit title, status, or custom properties on an existing database row page. Use update_page for non-database page icon/title or update_block for body text.",
+            "annotations": {
+                "title": "Update Database Item",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page_id"],
@@ -356,12 +480,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "title": { "type": "string", "description": "Optional new title for the row's title property." },
                     "status": { "type": "string", "description": "Optional Status or Select option name matching database schema." },
                     "properties": { "type": "object", "description": "Optional Notion API properties JSON map to update." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "list_comments",
             "description": "List comments on a Notion page. With offline:true, comments that were never fetched are a tool error. Cost: one request per 100 comments unless offline:true.",
+            "annotations": {
+                "title": "List Comments",
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page"],
@@ -370,12 +502,20 @@ pub fn tool_definitions() -> Vec<Value> {
                     "limit": { "type": "integer", "minimum": 1, "default": 50, "description": "Maximum comments to return per page (default 50)." },
                     "cursor": { "type": "string", "description": "next_cursor from a previous reply" },
                     "offline": { "type": "boolean", "description": "Read cached comments from local SQLite only; errors if unfetched." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "add_comment",
             "description": "Post a new page-level comment on page, or reply to an existing thread by also passing discussion_id from list_comments.",
+            "annotations": {
+                "title": "Add Comment",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": false,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["page", "text"],
@@ -383,29 +523,46 @@ pub fn tool_definitions() -> Vec<Value> {
                     "page": { "type": "string", "description": "Target page UUID, Notion URL, or title from search_pages." },
                     "text": { "type": "string", "description": "Plain text body for the comment (must be non-empty)." },
                     "discussion_id": { "type": "string", "description": "Optional discussion_id from list_comments to reply to an existing thread." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "download_media",
             "description": "Download a Notion-hosted or external media URL or image/file/pdf block ID to local disk. Cost: downloads the whole file to disk; large files take proportionally longer.",
+            "annotations": {
+                "title": "Download Media",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "required": ["target"],
                 "properties": {
                     "target": { "type": "string", "description": "Direct media URL or Notion block ID" },
                     "out_dir": { "type": "string", "description": "Optional destination directory" }
-                }
+                },
+                "additionalProperties": false
             }
         }),
         json!({
             "name": "sync_now",
             "description": "Synchronize Notion workspace pages and databases into the local SQLite WAL + FTS5 cache immediately. Streams every search batch into the cache; returns fetched_count, complete and full. Cost: one Notion search request per 100 objects. Incremental by default and usually 1-2 requests; full:true rescans the whole workspace and can take minutes on large workspaces.",
+            "annotations": {
+                "title": "Sync Workspace Cache",
+                "readOnlyHint": false,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": true
+            },
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "full": { "type": "boolean", "default": false, "description": "Rescan the whole workspace, ignoring the incremental watermark. Slow on large workspaces; use only when a page shared long ago is missing." }
-                }
+                },
+                "additionalProperties": false
             }
         }),
     ]
@@ -828,6 +985,106 @@ mod tests {
                     "MCP tool `{tool_name}` property `{prop_name}` description must be 100% English: {desc}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn test_mcp_every_tool_has_valid_annotations_and_strict_schema() {
+        let tools = tool_definitions();
+        assert_eq!(tools.len(), 20);
+
+        for tool in &tools {
+            let tool_name = tool["name"].as_str().unwrap_or("<unknown>");
+
+            assert_eq!(
+                tool["inputSchema"]["type"], "object",
+                "MCP tool `{tool_name}` inputSchema.type must be \"object\""
+            );
+            assert_eq!(
+                tool["inputSchema"]["additionalProperties"],
+                json!(false),
+                "MCP tool `{tool_name}` must set inputSchema.additionalProperties = false"
+            );
+
+            let ann = tool["annotations"]
+                .as_object()
+                .unwrap_or_else(|| panic!("MCP tool `{tool_name}` is missing annotations object"));
+            let title = ann
+                .get("title")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            assert!(
+                !title.is_empty(),
+                "MCP tool `{tool_name}` annotations.title must be non-empty"
+            );
+            assert!(
+                !title.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
+                "MCP tool `{tool_name}` annotations.title must be 100% English: {title}"
+            );
+            for key in [
+                "readOnlyHint",
+                "destructiveHint",
+                "idempotentHint",
+                "openWorldHint",
+            ] {
+                assert!(
+                    ann.get(key).is_some_and(Value::is_boolean),
+                    "MCP tool `{tool_name}` missing boolean annotation `{key}`"
+                );
+            }
+            if ann["readOnlyHint"].as_bool() == Some(true) {
+                assert_eq!(
+                    ann["destructiveHint"].as_bool(),
+                    Some(false),
+                    "Read-only MCP tool `{tool_name}` must not set destructiveHint = true"
+                );
+            }
+        }
+
+        let by_name = |name: &str| {
+            tools
+                .iter()
+                .find(|t| t["name"] == name)
+                .unwrap_or_else(|| panic!("Missing tool `{name}`"))
+        };
+        assert_eq!(by_name("archive_page")["annotations"]["destructiveHint"], json!(true));
+        assert_eq!(by_name("list_workspaces")["annotations"]["openWorldHint"], json!(false));
+        for ro in [
+            "whoami",
+            "list_workspaces",
+            "list_users",
+            "search_pages",
+            "get_page",
+            "get_page_blocks",
+            "list_databases",
+            "query_database",
+            "list_comments",
+        ] {
+            assert_eq!(
+                by_name(ro)["annotations"]["readOnlyHint"],
+                json!(true),
+                "`{ro}` should be readOnlyHint = true"
+            );
+        }
+        for rw in [
+            "create_page",
+            "update_page",
+            "append_blocks",
+            "update_block",
+            "toggle_todo",
+            "archive_page",
+            "create_database_item",
+            "update_database_item",
+            "add_comment",
+            "download_media",
+            "sync_now",
+        ] {
+            assert_eq!(
+                by_name(rw)["annotations"]["readOnlyHint"],
+                json!(false),
+                "`{rw}` should be readOnlyHint = false"
+            );
         }
     }
 
