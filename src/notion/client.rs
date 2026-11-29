@@ -940,7 +940,7 @@ impl NotionClient {
         let mut children = Value::Array(children);
         chunk_payload(&mut children)?;
         let Value::Array(children) = children else {
-            unreachable!("chunk_payload keeps the JSON shape");
+            bail!("chunk_payload changed children root type");
         };
         // Notion takes at most 100 children per block in one request, and a table's rows are its
         // children: send a long table with its first 100 rows and append the rest to it below.

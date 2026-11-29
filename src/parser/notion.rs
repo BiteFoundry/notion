@@ -1291,9 +1291,12 @@ pub(crate) fn markdown_edit_ranges_with_options(
         include_column_markers,
     );
     // A rendered item (such as a code block's content) can contain multiple lines.
-    let mut offsets = vec![0];
+    let mut offsets = Vec::with_capacity(lines.len() + 1);
+    let mut cur = 0usize;
+    offsets.push(cur);
     for line in &lines {
-        offsets.push(offsets.last().unwrap() + line.bytes().filter(|&b| b == b'\n').count() + 1);
+        cur += line.bytes().filter(|&b| b == b'\n').count() + 1;
+        offsets.push(cur);
     }
     let ranges = ranges
         .into_iter()
@@ -2103,7 +2106,9 @@ fn unescape_table_cell_breaks(cell: &str) -> String {
                 }
             }
         }
-        let ch = cell[i..].chars().next().unwrap();
+        let Some(ch) = cell[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -2820,16 +2825,18 @@ pub fn partition_blocks_around_anchors(
     Vec<NotionBlock>,
     Vec<std::ops::Range<usize>>,
 ) {
-    let mut old_segments: Vec<Vec<NotionBlock>> = vec![Vec::new()];
+    let mut old_segments: Vec<Vec<NotionBlock>> = Vec::new();
+    let mut current_segment: Vec<NotionBlock> = Vec::new();
     let mut anchors: Vec<NotionBlock> = Vec::new();
     for blk in existing {
         if is_preserved_anchor_block(blk) {
             anchors.push(blk.clone());
-            old_segments.push(Vec::new());
+            old_segments.push(std::mem::take(&mut current_segment));
         } else {
-            old_segments.last_mut().unwrap().push(blk.clone());
+            current_segment.push(blk.clone());
         }
     }
+    old_segments.push(current_segment);
 
     if anchors.is_empty() {
         return (
