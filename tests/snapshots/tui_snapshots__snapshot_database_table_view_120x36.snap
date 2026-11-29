@@ -1,0 +1,40 @@
+---
+source: tests/tui_snapshots.rs
+expression: rendered
+---
+ [☰] Acme Product HQ ▾ / ■ Q4 Roadmap                                [/ Find]  [⌘]  [Width: Centered]  [Sync]  [? Help]
+  ★ FAVORITES               │
+   ▸ Q4 Launch Plan ★       │  ■  Q4 Roadmap
+   ■ Q4 Roadmap ★           │  Acme Product HQ milestones — press 1 Table · 2 Board · 3 List
+  WORKSPACE                 │   [1 Table]   [2 Board]   [3 List]   [f Filter]   [s Sort: Edited ↓]   [n New Item]
+   ▪ Design System          │  ───────────────────────────────────────────────────────────────────────────────────────
+ ▾ ▪ Product Specs          │   Name                          │ Owner       │ Priority    │ Status      │ Tags
+   └ ▪ API Architecture     │   ▸ Editorial Page Canvas & To… │ Alex Rivera │  P0 High    │  In Progr…  │  TUI  +1
+   └ ▸ Q4 Launch Plan ★     │   ▪ Database Table / Board / L… │ Maya Chen   │  P0 High    │  In Review  │  TUI
+   ▪ Weekly Sync Notes      │   ▪ SQLite WAL + FTS5 Sync Dae… │ Liam Brooks │  P0 High    │  Done       │  Core  +1
+  DATABASES                 │   ▪ Stdio MCP Server (18 Tools) │ Priya Nair  │  P1 Med     │  Done       │  MCP  +1
+   ■ Q4 Roadmap ★           │   ▪ OAuth 2.0 Multi-Workspace … │ Alex Rivera │  P1 Med     │  In Progr…  │  Core
+   ■ Customer Feedback      │   ▪ Kitty & Sixel Inline HD Im… │ Maya Chen   │  P1 Med     │  In Review  │  TUI
+                            │   ▪ Offline Markdown Export Bu… │ Liam Brooks │  P2 Low     │  Not Star…  │  API
+                            │   ▪ Webhook Event Stream Bridge │ Priya Nair  │  P2 Low     │  Not Star…  │  MCP
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+ [Database] 1 Table · 2 Board · 3 List · f Filter · s Sort · m Move · n New · Ctrl+K Find Ctrl+K Cmd  Ctrl+S WS  Ctrl+,

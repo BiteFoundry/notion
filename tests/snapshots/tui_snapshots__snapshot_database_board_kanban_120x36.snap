@@ -1,0 +1,40 @@
+---
+source: tests/tui_snapshots.rs
+expression: rendered
+---
+ [☰+] Acme Product HQ ▾ / ■ Q4 Roadmap                               [/ Find]  [⌘]  [Width: Centered]  [Sync]  [? Help]
+
+  ■  Q4 Roadmap
+  Acme Product HQ milestones — press 1 Table · 2 Board · 3 List
+   [1 Table]   [2 Board]   [3 List]   [f Filter]   [s Sort: Edited ↓]   [n New Item]
+  ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+   Not Started   2              In Progress   2              In Review   2                Done   2
+
+  ╭──────────────────────────╮ ╭──────────────────────────╮ ╭──────────────────────────╮ ╭──────────────────────────╮
+  │▪ Offline Markdown Expor… │ │▸ Editorial Page Canvas … │ │▪ Database Table / Board… │ │▪ SQLite WAL + FTS5 Sync… │
+  ╰──────────────────────────╯ ╰──────────────────────────╯ ╰──────────────────────────╯ ╰──────────────────────────╯
+
+  ╭──────────────────────────╮ ╭──────────────────────────╮ ╭──────────────────────────╮ ╭──────────────────────────╮
+  │▪ Webhook Event Stream B… │ │▪ OAuth 2.0 Multi-Worksp… │ │▪ Kitty & Sixel Inline H… │ │▪ Stdio MCP Server (18 T… │
+  ╰──────────────────────────╯ ╰──────────────────────────╯ ╰──────────────────────────╯ ╰──────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ [Database] 1 Table · 2 Board · 3 List · f Filter · s Sort · m Move · n New · Ctrl+K Find Ctrl+K Cmd  Ctrl+S WS  Ctrl+,
