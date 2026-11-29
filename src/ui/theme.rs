@@ -1,9 +1,13 @@
 //! Semantic multi-depth color & style tokens for the Notion Terminal UI.
 //!
-//! Includes 5 curated truecolor palettes (`Clean Dark`, `Warm Paper`, `Tokyo Night`,
-//! `Catppuccin`, `Nord`), plus `ANSI 256`, `ANSI 16`, and `NO_COLOR`, and all 10
-//! canonical Notion property/callout colors.
+//! Includes 5 curated Notion-inspired truecolor palettes (`Clean Dark`, `Warm Paper`,
+//! `Tokyo Night`, `Catppuccin`, `Nord`), plus `bitefoundry-theme` integration (14 built-in
+//! themes including Terminal Inherit `default` + drop-in `.toml` user themes), `ANSI 256`,
+//! `ANSI 16`, `NO_COLOR`, and all 10 canonical Notion property/callout colors.
 
+use std::path::{Path, PathBuf};
+
+use bitefoundry_theme::ThemeTokens;
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::{config::ThemePreset, models::NotionColor};
@@ -51,6 +55,121 @@ impl Default for Theme {
 }
 
 impl Theme {
+    /// Maps a [`bitefoundry_theme::ThemeTokens`] palette into Notion's TUI [`Theme`].
+    pub fn from_tokens(t: &ThemeTokens) -> Self {
+        Self {
+            no_color: t.no_color,
+            ansi16_only: t.ansi16_only,
+            is_light: t.is_light,
+            bg_canvas: t.bg_canvas,
+            bg_sidebar: t.bg_sidebar,
+            bg_header: t.bg_header,
+            bg_composer: t.bg_composer,
+            bg_elevated: t.bg_elevated,
+            bg_selected: t.bg_selected,
+            bg_code: t.bg_code,
+            bg_card: t.bg_card,
+            fg_primary: t.fg_primary,
+            fg_secondary: t.fg_secondary,
+            fg_muted: t.fg_muted,
+            fg_subtle: t.fg_subtle,
+            accent: t.accent,
+            accent_soft: t.accent_soft,
+            success: t.success,
+            warning: t.warning,
+            error: t.error,
+            code_fg: t.code_fg,
+            fg: t.fg_primary,
+            muted: t.fg_muted,
+            border: t.border,
+            border_focus: t.border_focus,
+            selection_bg: t.selection_bg,
+            selection_fg: t.selection_fg,
+            divider: t.divider,
+        }
+    }
+
+    /// Exports this [`Theme`] as [`bitefoundry_theme::ThemeTokens`] for shared widgets such as
+    /// the live-preview Theme Picker modal.
+    pub fn to_tokens(&self) -> ThemeTokens {
+        let fallback = if self.no_color {
+            bitefoundry_theme::no_color()
+        } else if self.ansi16_only {
+            bitefoundry_theme::ansi16()
+        } else if self.is_light {
+            bitefoundry_theme::warm_paper()
+        } else {
+            bitefoundry_theme::midnight_dark()
+        };
+        ThemeTokens {
+            is_light: self.is_light,
+            no_color: self.no_color,
+            ansi16_only: self.ansi16_only,
+            bg_canvas: self.bg_canvas,
+            bg_sidebar: self.bg_sidebar,
+            bg_header: self.bg_header,
+            bg_composer: self.bg_composer,
+            bg_elevated: self.bg_elevated,
+            bg_selected: self.bg_selected,
+            bg_code: self.bg_code,
+            bg_card: self.bg_card,
+            fg_primary: self.fg_primary,
+            fg_secondary: self.fg_secondary,
+            fg_muted: self.fg_muted,
+            fg_subtle: self.fg_subtle,
+            accent: self.accent,
+            accent_deep: fallback.accent_deep,
+            accent_soft: self.accent_soft,
+            success: self.success,
+            warning: self.warning,
+            error: self.error,
+            info: self.accent_soft,
+            code_fg: self.code_fg,
+            tag_fg: fallback.tag_fg,
+            tag_bg: fallback.tag_bg,
+            border: self.border,
+            border_focus: self.border_focus,
+            selection_bg: self.selection_bg,
+            selection_fg: self.selection_fg,
+            divider: self.divider,
+            author_palette: fallback.author_palette,
+        }
+    }
+
+    /// Resolves the active theme with precedence:
+    /// `NO_COLOR` > `cli_override` > `theme_name` > legacy `preset` (`Theme::detect`).
+    ///
+    /// Built-in themes (14 palettes including `default` terminal inherit) and drop-in `.toml`
+    /// user themes in `<shared>/bitefoundry/themes` and `<config_dir>/themes` are supported.
+    pub fn resolve_theme(
+        preset: ThemePreset,
+        theme_name: Option<&str>,
+        cli_override: Option<&str>,
+        config_dir: &Path,
+    ) -> Self {
+        if std::env::var("NO_COLOR").is_ok_and(|v| !v.trim().is_empty()) {
+            return Self::no_color();
+        }
+        let chosen = cli_override
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| theme_name.map(str::trim).filter(|s| !s.is_empty()));
+
+        if let Some(name) = chosen {
+            let norm = bitefoundry_theme::normalize_theme_id(name);
+            if norm.is_empty() || norm == "auto" {
+                return Self::detect(ThemePreset::Auto);
+            }
+            let dirs = bitefoundry_theme::default_theme_dirs(config_dir);
+            let dir_refs: Vec<&Path> = dirs.iter().map(PathBuf::as_path).collect();
+            if let Some(tokens) = bitefoundry_theme::resolve_theme_by_name(&norm, &dir_refs) {
+                return Self::from_tokens(&tokens);
+            }
+        }
+
+        Self::detect(preset)
+    }
+
     pub fn detect(preset: ThemePreset) -> Self {
         if preset == ThemePreset::NoColor
             || std::env::var("NO_COLOR").is_ok_and(|v| !v.trim().is_empty())
@@ -563,5 +682,101 @@ mod tests {
                 let _ = t.notion_text_color(c);
             }
         }
+    }
+
+    #[test]
+    fn from_tokens_and_to_tokens_cover_all_14_builtins_and_terminal_inherit() {
+        let catalog = bitefoundry_theme::discover_themes(&[]);
+        assert_eq!(catalog.len(), 14);
+
+        for entry in catalog.entries() {
+            let theme = Theme::from_tokens(&entry.tokens);
+            assert_eq!(theme.is_light, entry.tokens.is_light);
+            assert_eq!(theme.no_color, entry.tokens.no_color);
+            assert_eq!(theme.ansi16_only, entry.tokens.ansi16_only);
+            assert_eq!(theme.bg_canvas, entry.tokens.bg_canvas);
+            assert_eq!(theme.bg_sidebar, entry.tokens.bg_sidebar);
+            assert_eq!(theme.fg_primary, entry.tokens.fg_primary);
+            assert_eq!(theme.accent, entry.tokens.accent);
+
+            let roundtrip = theme.to_tokens();
+            assert_eq!(roundtrip.bg_canvas, entry.tokens.bg_canvas);
+            assert_eq!(roundtrip.bg_elevated, entry.tokens.bg_elevated);
+            assert_eq!(roundtrip.fg_primary, entry.tokens.fg_primary);
+            assert_eq!(roundtrip.accent, entry.tokens.accent);
+            assert_eq!(roundtrip.border, entry.tokens.border);
+            assert_eq!(roundtrip.border_focus, entry.tokens.border_focus);
+        }
+
+        let term = Theme::from_tokens(&bitefoundry_theme::terminal_default());
+        assert!(!term.no_color);
+        assert_eq!(term.bg_canvas, Color::Reset);
+        assert_eq!(term.bg_sidebar, Color::Reset);
+        assert_eq!(term.fg_primary, Color::Reset);
+    }
+
+    #[tokio::test]
+    async fn resolve_theme_handles_builtin_default_custom_toml_cli_override_and_no_color() {
+        let _lock = crate::config::TEST_ENV_LOCK.lock().await;
+        let _clear_no_color = crate::config::EnvVarGuard::set(&[("NO_COLOR", None)]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let themes_dir = dir.path().join("themes");
+        std::fs::create_dir_all(&themes_dir).unwrap();
+        std::fs::write(
+            themes_dir.join("acme-notion-custom.toml"),
+            "name = \"Acme Notion\"\nbase = \"nord\"\naccent = \"#ff44aa\"\nbg_canvas = \"#101218\"\n",
+        )
+        .unwrap();
+
+        // 1. Legacy preset preserved byte-for-byte when theme_name and cli_override are None.
+        let legacy = Theme::resolve_theme(ThemePreset::CleanDark, None, None, dir.path());
+        assert_eq!(legacy, Theme::clean_dark());
+
+        // 2. Built-in theme by name (dracula).
+        let dracula =
+            Theme::resolve_theme(ThemePreset::CleanDark, Some("dracula"), None, dir.path());
+        assert_eq!(dracula, Theme::from_tokens(&bitefoundry_theme::dracula()));
+
+        // 3. Terminal Inherit (`default`) keeps canvas/sidebar/primary fg as Color::Reset.
+        let inherited =
+            Theme::resolve_theme(ThemePreset::CleanDark, Some("default"), None, dir.path());
+        assert!(!inherited.no_color);
+        assert_eq!(inherited.bg_canvas, Color::Reset);
+        assert_eq!(inherited.bg_sidebar, Color::Reset);
+        assert_eq!(inherited.fg_primary, Color::Reset);
+
+        // 4. Custom drop-in `.toml` theme from `<config_dir>/themes/`.
+        let custom = Theme::resolve_theme(
+            ThemePreset::CleanDark,
+            Some("acme-notion-custom"),
+            None,
+            dir.path(),
+        );
+        assert_eq!(custom.accent, Color::Rgb(255, 68, 170));
+        assert_eq!(custom.bg_canvas, Color::Rgb(16, 18, 24));
+
+        // 5. CLI `--theme` override wins over config `theme_name` and `preset`.
+        let overridden = Theme::resolve_theme(
+            ThemePreset::WarmPaper,
+            Some("dracula"),
+            Some("rose-pine"),
+            dir.path(),
+        );
+        assert_eq!(
+            overridden,
+            Theme::from_tokens(&bitefoundry_theme::rose_pine())
+        );
+
+        // 6. `NO_COLOR` wins over everything.
+        let _set_no_color = crate::config::EnvVarGuard::set(&[("NO_COLOR", Some("1"))]);
+        let mono = Theme::resolve_theme(
+            ThemePreset::CleanDark,
+            Some("dracula"),
+            Some("rose-pine"),
+            dir.path(),
+        );
+        assert!(mono.no_color);
+        assert_eq!(mono, Theme::no_color());
     }
 }

@@ -87,6 +87,12 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
     if let Some(ref ws) = cli.workspace {
         config.override_workspace(ws.clone());
     }
+    if let Some(ref theme) = cli.theme {
+        let trimmed = theme.trim();
+        if !trimmed.is_empty() {
+            config.override_theme(trimmed.to_string());
+        }
+    }
     let workspace_override = cli.workspace.clone();
 
     let Some(command) = cli.command else {

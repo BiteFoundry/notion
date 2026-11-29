@@ -1,0 +1,40 @@
+---
+source: tests/tui_snapshots.rs
+expression: rendered
+---
+ [☰] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan          [/ Find]  [⌘]  [Width: Centered]  [Sync]  [? Help]
+  ★ FAVORITES               │
+   ▸ Q4 Launch Plan ★       │  ▸  Q4 Launch Plan ★
+   ■ Q4 Roadmap ★           │  Edited 2025-11-19 14:25  ·  💬  3
+  WORKSPACE                 │  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web] [🔗  Links] [hrefs] [📎  Files]
+   ▪ Design System          │
+ ▾ ▪ Product Specs          │  Owner: Alex Rivera   Priority:  P0    Status:  In Progress    Tags:  Core   Q4
+   └ ▪ API Architecture    ╭ Theme Picker (14) ─────────────────────────────────────────────╮─────────────────────────
+   └ ▸ Q4 Launch Plan ★    │ / Type / to filter themes...                                   │
+   ▪ Weekly Sync Notes     │  Default (Terminal)       ░░ ██ ██ ██ ░░ [Term]                │ncy & zero-warning CI.
+  DATABASES                │▶ Midnight Dark            ██ ██ ██ ██ ██ [Dark]                │
+   ■ Q4 Roadmap ★          │  Obsidian Dark            ██ ██ ██ ██ ██ [Dark]                │
+   ■ Customer Feedback     │  Daylight Light           ██ ██ ██ ██ ██ [Light]               │
+                           │  Warm Paper               ██ ██ ██ ██ ██ [Light]               │
+                           │  Catppuccin Mocha         ██ ██ ██ ██ ██ [Dark]                │
+                           │  Catppuccin Latte         ██ ██ ██ ██ ██ [Light]               │
+                           │  Tokyo Night              ██ ██ ██ ██ ██ [Dark]                │
+                           │  Gruvbox Dark             ██ ██ ██ ██ ██ [Dark]                │se"
+                           │  Gruvbox Light            ██ ██ ██ ██ ██ [Light]               │
+                           │  Nord                     ██ ██ ██ ██ ██ [Dark]                │──┐
+                           │  Dracula                  ██ ██ ██ ██ ██ [Dark]                │  │
+                           │  Everforest Dark          ██ ██ ██ ██ ██ [Dark]                │──┤
+                           │  Rosé Pine                ██ ██ ██ ██ ██ [Dark]                │  │
+                           │                                                                │a │
+                           │                                                                │──┘
+                           │                                                                │
+                           │                                                                │
+                           │ ↑/↓ Live Preview · Enter Save · / Filter · Esc Revert          │
+                           ╰────────────────────────────────────────────────────────────────╯
+                            │
+                            │
+                            │
+                            │
+                            │
+                            │
+ [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comments Ctrl+K Cmd  Ctrl+S WS  Ctrl+,

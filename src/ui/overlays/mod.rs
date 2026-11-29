@@ -42,6 +42,7 @@ pub enum OverlayKind {
     CommandPalette,
     WorkspaceSwitcher,
     Settings,
+    ThemePicker,
     Search,
     Attachments,
     PathInput,
@@ -69,6 +70,7 @@ pub enum Overlay {
     CommandPalette(CommandPalette),
     WorkspaceSwitcher(WorkspaceSwitcherOverlay),
     Settings(SettingsState),
+    ThemePicker(Box<bitefoundry_theme::ThemePickerState>),
     Search(SearchOverlay),
     Attachments(AttachmentsState),
     PathInput(PathInputState),
@@ -88,6 +90,7 @@ impl Overlay {
             Overlay::CommandPalette(_) => OverlayKind::CommandPalette,
             Overlay::WorkspaceSwitcher(_) => OverlayKind::WorkspaceSwitcher,
             Overlay::Settings(_) => OverlayKind::Settings,
+            Overlay::ThemePicker(_) => OverlayKind::ThemePicker,
             Overlay::Search(_) => OverlayKind::Search,
             Overlay::Attachments(_) => OverlayKind::Attachments,
             Overlay::PathInput(_) => OverlayKind::PathInput,
@@ -109,6 +112,7 @@ impl Overlay {
             | Overlay::FilePicker(_) => true,
             Overlay::NotionForm(form) => form.accepts_text(),
             Overlay::HtmlPreview(html) => html.accepts_text(),
+            Overlay::ThemePicker(picker) => picker.filter_active,
             _ => false,
         }
     }
@@ -228,6 +232,181 @@ impl Overlay {
                 Action::PrevFocus => settings.handle(&Action::MoveUp, app),
                 other => settings.handle(other, app),
             },
+            Overlay::ThemePicker(picker) => match action {
+                Action::Quit | Action::QuitConfirm => OverlayOutcome::NotHandled,
+                Action::MoveUp | Action::PrevFocus => {
+                    if let Some(entry) = picker.move_up() {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::MoveDown | Action::Tab => {
+                    if let Some(entry) = picker.move_down() {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Input('k') if !picker.filter_active => {
+                    if let Some(entry) = picker.move_up() {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Input('j') if !picker.filter_active => {
+                    if let Some(entry) = picker.move_down() {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::PageUp => {
+                    if let Some(entry) = picker.page_up(8) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::PageDown => {
+                    if let Some(entry) = picker.page_down(8) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::CursorHome | Action::ScrollTop => {
+                    if let Some(entry) = picker.page_up(picker.filtered.len().max(1)) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::CursorEnd | Action::ScrollBottom => {
+                    if let Some(entry) = picker.page_down(picker.filtered.len().max(1)) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Input('g') if !picker.filter_active => {
+                    if let Some(entry) = picker.page_up(picker.filtered.len().max(1)) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Input('G') if !picker.filter_active => {
+                    if let Some(entry) = picker.page_down(picker.filtered.len().max(1)) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::MouseScroll { delta, .. } => {
+                    let entry = if *delta < 0 {
+                        picker.page_up(delta.unsigned_abs() as usize)
+                    } else if *delta > 0 {
+                        picker.page_down(*delta as usize)
+                    } else {
+                        None
+                    };
+                    if let Some(entry) = entry {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Input('/') if !picker.filter_active => {
+                    picker.filter_active = true;
+                    OverlayOutcome::Handled
+                }
+                Action::Backspace if picker.filter_active || !picker.query.is_empty() => {
+                    if let Some(entry) = picker.pop_filter_char() {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Input(c) if picker.filter_active => {
+                    if let Some(entry) = picker.push_filter_char(*c) {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                            entry.tokens.clone(),
+                        )))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Paste(text) if picker.filter_active => {
+                    let mut last_tokens = None;
+                    for ch in text.chars().filter(|c| !matches!(c, '\r' | '\n')) {
+                        if let Some(entry) = picker.push_filter_char(ch) {
+                            last_tokens = Some(entry.tokens.clone());
+                        }
+                    }
+                    if let Some(tokens) = last_tokens {
+                        OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(tokens)))
+                    } else {
+                        OverlayOutcome::Handled
+                    }
+                }
+                Action::Activate | Action::OverlaySubmit => {
+                    if let Some(entry) = picker.confirm() {
+                        OverlayOutcome::CloseAndDispatch(Action::ApplyTheme {
+                            id: entry.id.clone(),
+                            label: entry.label.clone(),
+                            tokens: Box::new(entry.tokens.clone()),
+                        })
+                    } else {
+                        let fallback = picker.original_entry().map(|e| Box::new(e.tokens.clone()));
+                        OverlayOutcome::CloseAndDispatch(Action::RevertTheme(fallback))
+                    }
+                }
+                Action::CloseOverlay => {
+                    if picker.filter_active || !picker.query.is_empty() {
+                        if let Some(entry) = picker.clear_filter() {
+                            OverlayOutcome::Dispatch(Action::PreviewTheme(Box::new(
+                                entry.tokens.clone(),
+                            )))
+                        } else {
+                            OverlayOutcome::Handled
+                        }
+                    } else {
+                        let fallback = picker.original_entry().map(|e| Box::new(e.tokens.clone()));
+                        OverlayOutcome::CloseAndDispatch(Action::RevertTheme(fallback))
+                    }
+                }
+                Action::Input('q') if !picker.filter_active => {
+                    let fallback = picker.original_entry().map(|e| Box::new(e.tokens.clone()));
+                    OverlayOutcome::CloseAndDispatch(Action::RevertTheme(fallback))
+                }
+                _ => OverlayOutcome::Handled,
+            },
             Overlay::Search(search) => search.handle(action, app),
             Overlay::Attachments(tray) => tray.handle(action, app),
             Overlay::PathInput(input) => input.handle(action),
@@ -261,6 +440,7 @@ impl Overlay {
             Overlay::NotionForm(form) => form.select(index),
             Overlay::ImagePreview(_)
             | Overlay::HtmlPreview(_)
+            | Overlay::ThemePicker(_)
             | Overlay::PathInput(_)
             | Overlay::Help(_)
             | Overlay::Confirm(_) => {}
@@ -290,6 +470,21 @@ impl Overlay {
             }
             Overlay::Settings(settings) => {
                 settings.draw(frame, area, app, ui, hitmap);
+                None
+            }
+            Overlay::ThemePicker(picker) => {
+                if area.width >= 12 && area.height >= 6 {
+                    let modal_w = area.width.saturating_sub(4).clamp(36.min(area.width), 66);
+                    let modal_h = area.height.saturating_sub(2).clamp(10.min(area.height), 22);
+                    let modal_x = area.x + area.width.saturating_sub(modal_w) / 2;
+                    let modal_y = area.y + area.height.saturating_sub(modal_h) / 2;
+                    hitmap.add(
+                        Rect::new(modal_x, modal_y, modal_w, modal_h),
+                        HitTarget::OverlayBody,
+                    );
+                }
+                let tokens = ui.theme.to_tokens();
+                bitefoundry_theme::draw_theme_picker(frame, area, picker, &tokens);
                 None
             }
             Overlay::Search(search) => {
@@ -381,7 +576,7 @@ impl HelpOverlay {
             Line::from("  1 / 2 / 3             Switch Table · Kanban Board · List view"),
             Line::from("  h / l / m             Board: switch columns · move card to next status"),
             Line::from("  f / s / n             Filter rows · Cycle Sort · New Database Item"),
-            Line::from("  Ctrl+F / Ctrl+V / ,   File Picker (z zoxide) · Paste · Settings · Ctrl+Q Quit"),
+            Line::from("  Ctrl+F / Ctrl+T / ,   File Picker · Theme Picker (T) · Settings · Ctrl+Q Quit"),
         ];
         frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
     }
@@ -541,7 +736,7 @@ mod tests {
         assert_eq!(ctx.handle(&wheel(-3), &app, &ui), OverlayOutcome::Handled);
         assert!(matches!(&ctx, Overlay::ContextMenu(m) if m.selected == 0));
 
-        // 2. CommandPalette (6 pages + 16 workspace commands = 22 items)
+        // 2. CommandPalette (6 pages + 17 workspace commands = 23 items)
         let mut palette = CommandPalette::new();
         assert_eq!(
             palette.handle(&wheel(3), &app, &ui),
@@ -557,17 +752,17 @@ mod tests {
             palette.handle(&wheel(100), &app, &ui),
             OverlayOutcome::Handled
         );
-        assert_eq!(palette.selected, 21);
+        assert_eq!(palette.selected, 22);
         assert_eq!(
             palette.handle(&wheel(3), &app, &ui),
             OverlayOutcome::Handled
         );
-        assert_eq!(palette.selected, 21);
+        assert_eq!(palette.selected, 22);
         assert_eq!(
             palette.handle(&wheel(-3), &app, &ui),
             OverlayOutcome::Handled
         );
-        assert_eq!(palette.selected, 18);
+        assert_eq!(palette.selected, 19);
         assert_eq!(
             palette.handle(&wheel(-100), &app, &ui),
             OverlayOutcome::Handled
@@ -771,6 +966,104 @@ mod tests {
         assert_eq!(
             attachments.handle(&preview_action, &app, &ui),
             OverlayOutcome::CloseAndDispatch(Action::OpenImagePreviewAt(0))
+        );
+    }
+
+    #[test]
+    fn test_theme_picker_live_preview_filter_apply_and_esc_revert() {
+        let (mut app, mut ui) = test_app_and_ui();
+        app.config.theme = crate::config::ThemePreset::CleanDark;
+        app.config.theme_name = None;
+        ui.theme = crate::ui::theme::Theme::clean_dark();
+        let original_theme = ui.theme.clone();
+
+        // Global shortcuts `Ctrl+T` and `T` both resolve to ThemePicker outside text input.
+        assert_eq!(
+            key_to_action(
+                KeyEvent::new(KeyCode::Char('t'), KeyModifiers::CONTROL),
+                Focus::Canvas,
+                &ui.keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::OpenOverlay(OverlayKind::ThemePicker))
+        );
+        assert_eq!(
+            key_to_action(
+                KeyEvent::new(KeyCode::Char('T'), KeyModifiers::SHIFT),
+                Focus::Canvas,
+                &ui.keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::OpenOverlay(OverlayKind::ThemePicker))
+        );
+
+        // Open ThemePicker via Settings row 0 (`Enter`).
+        crate::ui::action::dispatch(
+            Action::OpenOverlay(OverlayKind::Settings),
+            &mut app,
+            &mut ui,
+        );
+        assert_eq!(
+            ui.overlays.last().map(Overlay::kind),
+            Some(OverlayKind::Settings)
+        );
+        crate::ui::action::dispatch(Action::Activate, &mut app, &mut ui);
+        assert_eq!(
+            ui.overlays.last().map(Overlay::kind),
+            Some(OverlayKind::ThemePicker)
+        );
+
+        // Navigate down (`j`) live-previews another theme without mutating config.
+        crate::ui::action::dispatch(Action::Input('j'), &mut app, &mut ui);
+        assert_ne!(ui.theme, original_theme);
+        assert_eq!(app.config.theme_name, None);
+
+        // Filter with `/` + "drac" live-previews Dracula.
+        crate::ui::action::dispatch(Action::Input('/'), &mut app, &mut ui);
+        for ch in ['d', 'r', 'a', 'c'] {
+            crate::ui::action::dispatch(Action::Input(ch), &mut app, &mut ui);
+        }
+        assert_eq!(
+            ui.theme,
+            crate::ui::theme::Theme::from_tokens(&bitefoundry_theme::dracula())
+        );
+
+        // First Esc clears the filter while keeping ThemePicker open.
+        crate::ui::action::dispatch(Action::CloseOverlay, &mut app, &mut ui);
+        assert_eq!(
+            ui.overlays.last().map(Overlay::kind),
+            Some(OverlayKind::ThemePicker)
+        );
+
+        // Second Esc closes ThemePicker and cleanly reverts to the exact original theme.
+        crate::ui::action::dispatch(Action::CloseOverlay, &mut app, &mut ui);
+        assert_eq!(
+            ui.overlays.last().map(Overlay::kind),
+            Some(OverlayKind::Settings)
+        );
+        assert_eq!(ui.theme, original_theme);
+        assert_eq!(app.config.theme_name, None);
+
+        // Re-open, filter for "default" (Terminal Inherit), and confirm with Enter.
+        crate::ui::action::dispatch(Action::Activate, &mut app, &mut ui);
+        crate::ui::action::dispatch(Action::Input('/'), &mut app, &mut ui);
+        for ch in "default".chars() {
+            crate::ui::action::dispatch(Action::Input(ch), &mut app, &mut ui);
+        }
+        crate::ui::action::dispatch(Action::Activate, &mut app, &mut ui);
+        assert_eq!(app.config.theme_name.as_deref(), Some("default"));
+        assert_eq!(ui.theme.bg_canvas, ratatui::style::Color::Reset);
+        assert_eq!(ui.theme.bg_sidebar, ratatui::style::Color::Reset);
+        assert!(!ui.theme.no_color);
+        assert!(
+            ui.toasts
+                .latest()
+                .is_some_and(|t| t.message.contains("Theme saved:")),
+            "expected Theme saved toast"
         );
     }
 }

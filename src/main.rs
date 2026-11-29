@@ -11,11 +11,11 @@ where
     let _bin = iter.next();
     while let Some(arg) = iter.next() {
         let s = arg.as_ref().to_str().unwrap_or("");
-        if s == "--workspace" || s == "-w" {
+        if s == "--workspace" || s == "-w" || s == "--theme" {
             let _ = iter.next();
             continue;
         }
-        if s.starts_with("--workspace=") {
+        if s.starts_with("--workspace=") || s.starts_with("--theme=") {
             continue;
         }
         return match s {
@@ -76,6 +76,19 @@ mod tests {
             "notion",
             "--workspace",
             "acme"
+        ]));
+        assert!(needs_multi_thread_runtime(["notion", "--theme", "nord"]));
+        assert!(needs_multi_thread_runtime(["notion", "--theme=default"]));
+        assert!(needs_multi_thread_runtime([
+            "notion", "--theme", "dracula", "tui"
+        ]));
+        assert!(!needs_multi_thread_runtime([
+            "notion", "--theme", "nord", "pages", "list"
+        ]));
+        assert!(!needs_multi_thread_runtime([
+            "notion",
+            "--theme=nord",
+            "whoami"
         ]));
         assert!(needs_multi_thread_runtime(["notion", "tui"]));
         assert!(needs_multi_thread_runtime(["notion", "serve"]));

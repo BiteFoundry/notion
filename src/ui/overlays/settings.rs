@@ -14,7 +14,7 @@ use crate::ui::{
     action::Action,
     app::{AppState, UiState},
     hitmap::{HitMap, HitTarget},
-    overlays::{centered_rect, scroll_selection_clamped, OverlayOutcome},
+    overlays::{centered_rect, scroll_selection_clamped, OverlayKind, OverlayOutcome},
 };
 
 #[derive(Debug, Clone, Default)]
@@ -64,7 +64,20 @@ impl SettingsState {
                     scroll_selection_clamped(self.selected, SETTING_COUNT, *delta as isize);
                 OverlayOutcome::Handled
             }
-            Action::Activate | Action::OverlaySubmit | Action::Input(' ') | Action::CursorRight => {
+            Action::Activate | Action::OverlaySubmit => {
+                let dispatch = match self.selected {
+                    0 => Action::OpenOverlay(OverlayKind::ThemePicker),
+                    1 => Action::TogglePageWidth,
+                    2 => Action::CycleSyncInterval,
+                    3 => Action::CycleImageProtocol,
+                    4 => Action::ToggleInlineImages,
+                    5 => Action::ToggleShowLinkUrls,
+                    6 => Action::ToggleNotify,
+                    _ => Action::Noop,
+                };
+                OverlayOutcome::Dispatch(dispatch)
+            }
+            Action::Input(' ') | Action::CursorRight => {
                 let dispatch = match self.selected {
                     0 => Action::SetTheme(app.config.theme.next()),
                     1 => Action::TogglePageWidth,
@@ -110,7 +123,7 @@ impl SettingsState {
         }
 
         let rows = [
-            ("Theme Palette", app.config.theme.label().to_string()),
+            ("Theme Palette", app.config.theme_display_label()),
             ("Page Width Mode", ui.page_width.label().to_string()),
             (
                 "Background Sync Interval",
