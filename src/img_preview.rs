@@ -41,8 +41,11 @@ const MAX_HALFBLOCK_SUBROWS: u32 = 1024;
 const PROBE_TIMEOUT: Duration = Duration::from_millis(150);
 const MAX_QUANT_LOOKUP_CACHE: usize = 32_768;
 
+#[cfg_attr(not(windows), allow(dead_code))]
 const WIN_ENABLE_QUICK_EDIT_MODE: u32 = 0x0040;
+#[cfg_attr(not(windows), allow(dead_code))]
 const WIN_ENABLE_EXTENDED_FLAGS: u32 = 0x0080;
+#[cfg_attr(not(windows), allow(dead_code))]
 const WIN_ENABLE_VIRTUAL_TERMINAL_INPUT: u32 = 0x0200;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -862,16 +865,19 @@ fn da1_reply_complete(buf: &[u8]) -> bool {
     false
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn restore_windows_console_mode_flags(prev_mode: u32) -> u32 {
     // Always include ENABLE_EXTENDED_FLAGS and clear ENABLE_QUICK_EDIT_MODE so
     // SetConsoleMode never re-enables QuickEdit when GetConsoleMode omitted 0x0080.
     (prev_mode | WIN_ENABLE_EXTENDED_FLAGS) & !WIN_ENABLE_QUICK_EDIT_MODE
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 fn enable_windows_vt_input_mode_flags(prev_mode: u32) -> u32 {
     restore_windows_console_mode_flags(prev_mode) | WIN_ENABLE_VIRTUAL_TERMINAL_INPUT
 }
 
+#[cfg_attr(not(windows), allow(dead_code))]
 struct ModeRestore<F: Fn(u32)> {
     restore_mode: u32,
     set_mode: F,
@@ -886,6 +892,7 @@ impl<F: Fn(u32)> Drop for ModeRestore<F> {
 /// Deterministic Windows VT probe sequence: enables `ENABLE_VIRTUAL_TERMINAL_INPUT` BEFORE
 /// writing `query` + flushing, and unconditionally restores `restore_windows_console_mode_flags`
 /// via RAII `ModeRestore` guard on exit.
+#[cfg_attr(not(windows), allow(dead_code))]
 fn run_windows_vt_probe_sequence<W, GetMode, SetMode, ReadReply>(
     query: &str,
     writer: &mut W,
