@@ -47,6 +47,7 @@ pub(super) fn try_dispatch(
                     let catalog = bitefoundry_theme::discover_themes(&dir_refs);
                     let current_id = app.config.effective_theme_id();
                     ui.theme_before_picker = Some(ui.theme.clone());
+                    ui.theme_picker_hover = None;
                     ui.overlays.push(Overlay::ThemePicker(Box::new(
                         bitefoundry_theme::ThemePickerState::new(catalog, &current_id),
                     )));

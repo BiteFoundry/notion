@@ -1,5 +1,6 @@
 //! Full-screen HD inline terminal image preview modal (`v` / `Alt+V` or clicking `[IMG ...]`).
 
+use bitefoundry_tui_mouse::ScrollbarGeom;
 use ratatui::{
     layout::Rect,
     style::Style,
@@ -18,7 +19,7 @@ use crate::{
     ui::{
         action::Action,
         app::{AppState, PendingPixelGraphic, UiState},
-        hitmap::{ButtonId, HitMap, HitTarget},
+        hitmap::{ButtonId, HitMap, HitTarget, ScrollId},
         overlays::{centered_rect, OverlayOutcome},
     },
 };
@@ -287,6 +288,39 @@ impl ImagePreviewOverlay {
             );
         }
 
+        // Clickable mouse toolbar pills along the bottom border (preserves inner viewport height!).
+        if rect.height >= 3 && rect.width >= 20 {
+            let bottom_y = rect.bottom().saturating_sub(1);
+            let pills: [(&str, ButtonId); 6] = [
+                ("[←]", ButtonId::ImagePrev),
+                ("[→]", ButtonId::ImageNext),
+                ("[-]", ButtonId::ImageZoomOut),
+                ("[+]", ButtonId::ImageZoomIn),
+                ("[Fit]", ButtonId::ImageZoomReset),
+                ("[Protocol]", ButtonId::ImageProtocol),
+            ];
+            let mut px = rect.x.saturating_add(2);
+            let max_x = rect.right().saturating_sub(1);
+            for (idx, (label, btn)) in pills.into_iter().enumerate() {
+                if idx > 0 {
+                    px = px.saturating_add(1);
+                }
+                let w = label.width() as u16;
+                if px.saturating_add(w) > max_x {
+                    break;
+                }
+                let pill_rect = Rect::new(px, bottom_y, w, 1);
+                let style = if ui.hover.is_hovered(pill_rect) {
+                    Style::default().fg(theme.accent).bg(theme.bg_elevated)
+                } else {
+                    Style::default().fg(theme.fg).bg(theme.bg_elevated)
+                };
+                frame.render_widget(Paragraph::new(Span::styled(label, style)), pill_rect);
+                hitmap.add_line(px, bottom_y, w, HitTarget::Button(btn));
+                px = px.saturating_add(w);
+            }
+        }
+
         if inner.width == 0 || inner.height == 0 {
             return;
         }
@@ -372,6 +406,15 @@ impl ImagePreviewOverlay {
                     .thumb_style(Style::default().fg(theme.accent))
                     .track_style(theme.muted_style());
                 frame.render_stateful_widget(scrollbar, sb_area, &mut sb_state);
+                let geom =
+                    ScrollbarGeom::new(sb_area, total_rows as usize, avail_h as usize, sy as usize);
+                hitmap.add(
+                    sb_area,
+                    HitTarget::Scrollbar {
+                        id: ScrollId::ImagePreview,
+                        geom,
+                    },
+                );
             }
         } else {
             frame.render_widget(

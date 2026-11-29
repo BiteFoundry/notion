@@ -473,18 +473,24 @@ impl Overlay {
                 None
             }
             Overlay::ThemePicker(picker) => {
-                if area.width >= 12 && area.height >= 6 {
-                    let modal_w = area.width.saturating_sub(4).clamp(36.min(area.width), 66);
-                    let modal_h = area.height.saturating_sub(2).clamp(10.min(area.height), 22);
-                    let modal_x = area.x + area.width.saturating_sub(modal_w) / 2;
-                    let modal_y = area.y + area.height.saturating_sub(modal_h) / 2;
-                    hitmap.add(
-                        Rect::new(modal_x, modal_y, modal_w, modal_h),
-                        HitTarget::OverlayBody,
-                    );
-                }
                 let tokens = ui.theme.to_tokens();
-                bitefoundry_theme::draw_theme_picker(frame, area, picker, &tokens);
+                let layout = bitefoundry_theme::draw_theme_picker_layout(
+                    frame,
+                    area,
+                    picker,
+                    &tokens,
+                    ui.theme_picker_hover,
+                );
+                if layout.modal_area.width > 0 && layout.modal_area.height > 0 {
+                    hitmap.add(layout.modal_area, HitTarget::OverlayBody);
+                }
+                if layout.filter_area.width > 0 && layout.filter_area.height > 0 {
+                    hitmap.add(layout.filter_area, HitTarget::ThemePickerFilter);
+                }
+                for &(filtered_idx, row_rect) in &layout.row_rects {
+                    hitmap.add(row_rect, HitTarget::ThemePickerRow(filtered_idx));
+                }
+                ui.theme_picker_layout = layout;
                 None
             }
             Overlay::Search(search) => {

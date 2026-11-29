@@ -4,6 +4,7 @@
 //! - Databases quick section
 //! - Recent / Trash
 
+use bitefoundry_tui_mouse::ScrollbarGeom;
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -14,7 +15,7 @@ use ratatui::{
 
 use crate::ui::{
     app::{AppState, CanvasView, Focus, UiState},
-    hitmap::{HitMap, HitTarget},
+    hitmap::{HitMap, HitTarget, ScrollId},
 };
 
 /// Deepest indentation level drawn in the sidebar. Deeper pages keep rendering at this indent
@@ -185,5 +186,14 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
             .track_style(Style::default().fg(theme.divider).bg(theme.bg_sidebar))
             .thumb_style(Style::default().fg(theme.fg_muted).bg(theme.bg_sidebar));
         frame.render_stateful_widget(scrollbar, area, &mut sb_state);
+        let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
+        let geom = ScrollbarGeom::new(track, items.len(), visible_rows, offset.min(max_off));
+        hitmap.add(
+            track,
+            HitTarget::Scrollbar {
+                id: ScrollId::Sidebar,
+                geom,
+            },
+        );
     }
 }

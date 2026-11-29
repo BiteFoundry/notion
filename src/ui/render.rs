@@ -1,6 +1,7 @@
 //! Top-level TUI frame renderer: breadcrumb bar, collapsible sidebar, adaptive
 //! Page / Database canvas, status bar, and overlay stack.
 
+use bitefoundry_tui_mouse::{divider_hit_rect, render_selection_highlight};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -12,7 +13,7 @@ use unicode_width::UnicodeWidthStr;
 
 use crate::ui::{
     app::{AppState, CanvasView, Focus, NarrowPane, UiState},
-    hitmap::{ButtonId, HitMap, HitTarget},
+    hitmap::{ButtonId, DividerId, HitMap, HitTarget, ScrollId},
     nav_pane, notion_view, theme,
     toast::ToastKind,
 };
@@ -69,7 +70,12 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
             NarrowPane::Canvas => notion_view::draw(frame, split[1], app, ui, &mut hitmap),
         }
     } else if ui.show_sidebar {
-        let nav_w = if area.width >= 120 { 28 } else { 24 };
+        let default_nav_w = if area.width >= 120 { 28 } else { 24 };
+        let max_nav_w = area.width.saturating_sub(37).max(16);
+        let nav_w = ui
+            .sidebar_width_override
+            .map(|w| w.clamp(16, max_nav_w))
+            .unwrap_or(default_nav_w);
         let cols = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -79,8 +85,23 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
             ])
             .split(body);
         nav_pane::draw(frame, cols[0], app, ui, &mut hitmap);
-        draw_vertical_divider(frame, cols[1], &theme);
+        let mut divider_hit = divider_hit_rect(cols[1].x, cols[1].y, cols[1].height, 1);
+        let sidebar_has_sb = matches!(
+            hitmap.hit(cols[0].y, cols[0].right().saturating_sub(1)),
+            Some(HitTarget::Scrollbar {
+                id: ScrollId::Sidebar,
+                ..
+            })
+        );
+        if sidebar_has_sb && divider_hit.x < cols[1].x && divider_hit.width > 1 {
+            divider_hit.x = divider_hit.x.saturating_add(1);
+            divider_hit.width = divider_hit.width.saturating_sub(1);
+        }
+        let divider_active = ui.divider_drag.active_id() == Some(DividerId::Sidebar)
+            || ui.hover.is_hovered(divider_hit);
+        draw_vertical_divider(frame, cols[1], &theme, divider_active);
         notion_view::draw(frame, cols[2], app, ui, &mut hitmap);
+        hitmap.add(divider_hit, HitTarget::PaneDivider(DividerId::Sidebar));
     } else {
         notion_view::draw(frame, body, app, ui, &mut hitmap);
     }
@@ -93,6 +114,11 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
         // Active overlay owns focus & terminal cursor instead of inline canvas editor
         ui.cursor_pos = None;
         for ov in &mut overlays {
+            // Isolate modal hit-testing: clear underlying workspace / lower-overlay targets
+            // and register a full-frame backdrop so clicks outside the active modal cleanly
+            // dismiss it and NEVER click through to underlying buttons (`EditExternal`, etc.).
+            hitmap.clear();
+            hitmap.add(area, HitTarget::OverlayBackdrop);
             ui.pending_pixel_graphics.clear();
             if let Some(pos) = ov.draw(frame, area, app, ui, &mut hitmap) {
                 ui.cursor_pos = Some(pos);
@@ -100,6 +126,11 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
         }
     }
     ui.overlays = overlays;
+
+    // Last visual pass: render buffer-based drag text selection highlight if active.
+    if let Some((pane, anchor, cursor)) = ui.drag_selection.active_range() {
+        render_selection_highlight(frame.buffer_mut(), pane, anchor, cursor, Style::default());
+    }
 
     if let Some((cx, cy)) = ui.cursor_pos {
         frame.set_cursor_position((cx, cy));
@@ -109,9 +140,14 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
     ui.cursor_pos
 }
 
-fn draw_vertical_divider(frame: &mut Frame, area: Rect, theme: &theme::Theme) {
+fn draw_vertical_divider(frame: &mut Frame, area: Rect, theme: &theme::Theme, highlighted: bool) {
+    let fg = if highlighted {
+        theme.accent
+    } else {
+        theme.border
+    };
     let lines: Vec<Line<'static>> = (0..area.height)
-        .map(|_| Line::from(Span::styled("│", Style::default().fg(theme.border))))
+        .map(|_| Line::from(Span::styled("│", Style::default().fg(fg))))
         .collect();
     frame.render_widget(
         Paragraph::new(lines).style(Style::default().bg(theme.bg_canvas)),
@@ -220,11 +256,13 @@ fn draw_status_bar(
         ));
     }
 
-    let right_pills = [
-        (" Ctrl+K Cmd ", ButtonId::CommandPalette),
-        (" Ctrl+S WS ", ButtonId::WorkspaceSwitcher),
-        (" Ctrl+, ", ButtonId::Settings),
-    ];
+    let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(4);
+    if !ui.hover.capture_enabled {
+        right_pills.push((" [Mouse: OFF] ", ButtonId::ToggleMouseCapture));
+    }
+    right_pills.push((" Ctrl+K Cmd ", ButtonId::CommandPalette));
+    right_pills.push((" Ctrl+S WS ", ButtonId::WorkspaceSwitcher));
+    right_pills.push((" Ctrl+, ", ButtonId::Settings));
     let right_w: u16 = right_pills.iter().map(|(l, _)| l.width() as u16).sum();
     let left_w = area.width.saturating_sub(right_w);
 

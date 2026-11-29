@@ -849,3 +849,686 @@ fn test_canvas_move_down_advances_scroll_and_keeps_selected_block_visible() {
         .unwrap();
     assert_eq!(ui.canvas_scroll, before_wheel.saturating_sub(6));
 }
+
+#[test]
+fn regression_m0_modal_backdrop_isolates_workspace_and_lower_overlay_buttons() {
+    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+
+    let (mut app, mut ui) = make_test_app_and_ui();
+    assert!(app.open_inline_editor(&mut ui));
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+
+    // Underlying workspace has `[Ext $EDITOR]` registered at `ext_rect`.
+    let ext_rect = ui
+        .hitmap
+        .region_of(HitTarget::Button(ButtonId::EditExternal))
+        .expect("inline editor must register EditExternal button");
+
+    // Open a modal overlay (Help) on top of the inline editor.
+    ui.overlays.push(Overlay::help());
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+
+    // Workspace button MUST be wiped from hitmap; clicking its coordinates hits OverlayBackdrop.
+    assert!(ui
+        .hitmap
+        .region_of(HitTarget::Button(ButtonId::EditExternal))
+        .is_none());
+    let hit = ui
+        .hitmap
+        .hit(ext_rect.y, ext_rect.x + 1)
+        .expect("backdrop must catch outside clicks");
+    assert_eq!(hit, HitTarget::OverlayBackdrop);
+
+    // Right-click on backdrop is cleanly ignored (no stray context menu!).
+    let right_ev = MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Right),
+        column: ext_rect.x + 1,
+        row: ext_rect.y,
+        modifiers: KeyModifiers::NONE,
+    };
+    assert_eq!(
+        crate::ui::event::mouse_to_action(right_ev, &ui.hitmap),
+        None
+    );
+
+    // Left-click at underlying EditExternal coordinates dismisses modal and NEVER launches $EDITOR!
+    dispatch(
+        Action::MouseClick {
+            target: hit,
+            col: ext_rect.x + 1,
+            row: ext_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.overlays.is_empty(), "outside click must dismiss modal");
+    assert!(
+        !ui.editor_requested,
+        "modal backdrop must prevent click-through to underlying EditExternal button"
+    );
+
+    // Stacked overlays: Confirm on top of HtmlPreview wipes HtmlServeBrowser from active hitmap.
+    ui.overlays
+        .push(Overlay::html_preview("Doc", "<h1>Hi</h1>".into()));
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    let serve_rect = ui
+        .hitmap
+        .region_of(HitTarget::Button(ButtonId::HtmlServeBrowser))
+        .expect("HtmlPreview registers HtmlServeBrowser");
+
+    ui.overlays.push(Overlay::confirm("Confirm?", None));
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    assert!(ui
+        .hitmap
+        .region_of(HitTarget::Button(ButtonId::HtmlServeBrowser))
+        .is_none());
+    let stacked_hit = ui
+        .hitmap
+        .hit(serve_rect.y, serve_rect.x + 1)
+        .expect("stacked backdrop hit");
+    assert_eq!(stacked_hit, HitTarget::OverlayBackdrop);
+    dispatch(
+        Action::MouseClick {
+            target: stacked_hit,
+            col: serve_rect.x + 1,
+            row: serve_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(
+        ui.overlays.len(),
+        1,
+        "clicking outside Confirm dismisses only Confirm without triggering HtmlServeBrowser"
+    );
+    assert!(matches!(ui.overlays.last(), Some(Overlay::HtmlPreview(_))));
+}
+
+#[test]
+fn regression_m0_theme_picker_mouse_hover_filter_preview_confirm_and_cancel() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    let original_bg = ui.theme.bg_canvas;
+    dispatch(
+        Action::OpenOverlay(crate::ui::overlays::OverlayKind::ThemePicker),
+        &mut app,
+        &mut ui,
+    );
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+
+    assert!(ui.theme_picker_layout.modal_area.width > 0);
+    assert!(!ui.theme_picker_layout.row_rects.is_empty());
+
+    // 1. Pick an unselected row to hover & single-click preview.
+    let initial_selected = match ui.overlays.last() {
+        Some(Overlay::ThemePicker(p)) => p.selected,
+        other => panic!("expected ThemePicker, got {other:?}"),
+    };
+    let (target_idx, target_rect) = ui
+        .theme_picker_layout
+        .row_rects
+        .iter()
+        .copied()
+        .find(|&(idx, _)| idx != initial_selected)
+        .expect("at least one unselected theme row");
+
+    // Hover updates `theme_picker_hover`
+    dispatch(
+        Action::MouseMove {
+            col: target_rect.x + 2,
+            row: target_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(ui.theme_picker_hover, Some(target_idx));
+
+    // Clicking filter bar activates filter typing
+    let filter_rect = ui.theme_picker_layout.filter_area;
+    let filter_hit = ui
+        .hitmap
+        .hit(filter_rect.y, filter_rect.x + 1)
+        .expect("filter hit target");
+    assert_eq!(filter_hit, HitTarget::ThemePickerFilter);
+    dispatch(
+        Action::MouseClick {
+            target: filter_hit,
+            col: filter_rect.x + 1,
+            row: filter_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ThemePicker(p)) if p.filter_active
+    ));
+
+    // First click on an unselected row selects & live-previews without closing
+    let row_hit = ui
+        .hitmap
+        .hit(target_rect.y, target_rect.x + 2)
+        .expect("row hit target");
+    assert_eq!(row_hit, HitTarget::ThemePickerRow(target_idx));
+    dispatch(
+        Action::MouseClick {
+            target: row_hit,
+            col: target_rect.x + 2,
+            row: target_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ThemePicker(p)) if p.selected == target_idx
+    ));
+
+    // Clicking outside modal (OverlayBackdrop) cancels and reverts theme + clears hover
+    let backdrop_hit = ui.hitmap.hit(0, 0).expect("backdrop hit");
+    assert_eq!(backdrop_hit, HitTarget::OverlayBackdrop);
+    dispatch(
+        Action::MouseClick {
+            target: backdrop_hit,
+            col: 0,
+            row: 0,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.overlays.is_empty());
+    assert_eq!(ui.theme_picker_hover, None);
+    assert_eq!(ui.theme.bg_canvas, original_bg);
+
+    // Re-open, select a row, click the already-selected row again -> confirms & closes
+    dispatch(
+        Action::OpenOverlay(crate::ui::overlays::OverlayKind::ThemePicker),
+        &mut app,
+        &mut ui,
+    );
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    let (confirm_idx, confirm_rect) = ui.theme_picker_layout.row_rects[2];
+    dispatch(
+        Action::MouseClick {
+            target: HitTarget::ThemePickerRow(confirm_idx),
+            col: confirm_rect.x + 1,
+            row: confirm_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    // Second click on same selected row confirms & closes modal
+    dispatch(
+        Action::MouseClick {
+            target: HitTarget::ThemePickerRow(confirm_idx),
+            col: confirm_rect.x + 1,
+            row: confirm_rect.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.overlays.is_empty());
+    assert_eq!(ui.theme_picker_hover, None);
+}
+
+#[tokio::test]
+async fn regression_m0_image_preview_toolbar_mouse_controls() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    let ov =
+        ImagePreviewOverlay::from_notion_page(app.active_page_detail.as_ref().unwrap(), Some(0))
+            .expect("two images in fixture");
+    ui.overlays.push(Overlay::ImagePreview(ov));
+
+    let mut terminal = Terminal::new(TestBackend::new(120, 36)).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+
+    for btn in [
+        ButtonId::ImagePrev,
+        ButtonId::ImageNext,
+        ButtonId::ImageZoomOut,
+        ButtonId::ImageZoomIn,
+        ButtonId::ImageZoomReset,
+        ButtonId::ImageProtocol,
+    ] {
+        assert!(
+            ui.hitmap.region_of(HitTarget::Button(btn)).is_some(),
+            "expected ImagePreview toolbar pill {btn:?} in hitmap"
+        );
+    }
+
+    let click_btn = |btn: ButtonId, app: &mut AppState, ui: &mut UiState| {
+        let r = ui
+            .hitmap
+            .region_of(HitTarget::Button(btn))
+            .expect("button in hitmap");
+        dispatch(
+            Action::MouseClick {
+                target: HitTarget::Button(btn),
+                col: r.x,
+                row: r.y,
+            },
+            app,
+            ui,
+        );
+    };
+
+    // [→] next image, [←] prev image
+    click_btn(ButtonId::ImageNext, &mut app, &mut ui);
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ImagePreview(ov)) if ov.index == 1
+    ));
+    click_btn(ButtonId::ImagePrev, &mut app, &mut ui);
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ImagePreview(ov)) if ov.index == 0
+    ));
+
+    // [+] zoom in, [-] zoom out, [+] then [Fit] reset
+    click_btn(ButtonId::ImageZoomIn, &mut app, &mut ui);
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ImagePreview(ov)) if ov.zoom_pct == 125
+    ));
+    click_btn(ButtonId::ImageZoomOut, &mut app, &mut ui);
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ImagePreview(ov)) if ov.zoom_pct == 100
+    ));
+    click_btn(ButtonId::ImageZoomIn, &mut app, &mut ui);
+    click_btn(ButtonId::ImageZoomReset, &mut app, &mut ui);
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::ImagePreview(ov)) if ov.zoom_pct == 100
+    ));
+
+    // [Protocol] cycles graphics protocol
+    let before_proto = ui.graphics_caps.protocol;
+    click_btn(ButtonId::ImageProtocol, &mut app, &mut ui);
+    assert_ne!(ui.graphics_caps.protocol, before_proto);
+}
+
+#[test]
+fn regression_m1_drag_selection_highlight_osc52_and_jitter_threshold() {
+    use ratatui::style::Modifier;
+
+    let (mut app, mut ui) = make_test_app_and_ui();
+    ui.focus = Focus::Canvas;
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    ui.last_frame_buf = Some(terminal.backend().buffer().clone());
+
+    let lay = ui
+        .canvas_block_layouts
+        .iter()
+        .find(|l| l.block_id == "blk-p-0")
+        .cloned()
+        .expect("paragraph 0 layout");
+    let start_col = lay.first_text_x;
+    let row = lay.first_screen_row;
+    let hit = ui.hitmap.hit(row, start_col).expect("paragraph hit");
+
+    // 1. 0-1 cell jitter does NOT activate drag selection or emit OSC 52.
+    dispatch(
+        Action::MouseClick {
+            target: hit,
+            col: start_col,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    dispatch(
+        Action::MouseDrag {
+            col: start_col + 1,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(!ui.drag_selection.is_active());
+    dispatch(
+        Action::MouseUp {
+            col: start_col + 1,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.pending_osc52.is_none());
+
+    // 2. Dragging >= 2 cells across text highlights cells & copies via OSC 52 on release!
+    ui.block_editor = None;
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    ui.last_frame_buf = Some(terminal.backend().buffer().clone());
+
+    let hit2 = ui.hitmap.hit(row, start_col).expect("paragraph hit 2");
+    dispatch(
+        Action::MouseClick {
+            target: hit2,
+            col: start_col,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    dispatch(
+        Action::MouseDrag {
+            col: start_col + 8,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.drag_selection.is_active());
+
+    // Render with active selection -> cells get Modifier::REVERSED
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    assert!(terminal.backend().buffer()[(start_col + 2, row)]
+        .modifier
+        .contains(Modifier::REVERSED));
+
+    // Release -> extracts text, populates OSC 52, and shows toast "Copied selection (N chars)"
+    dispatch(
+        Action::MouseUp {
+            col: start_col + 8,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(!ui.drag_selection.is_active());
+    let osc = ui
+        .pending_osc52
+        .as_deref()
+        .expect("OSC 52 sequence must be queued");
+    assert!(osc.contains("]52;c;"), "unexpected OSC 52: {osc}");
+    assert!(
+        ui.toasts
+            .latest()
+            .is_some_and(|t| t.message.starts_with("Copied selection (")),
+        "expected 'Copied selection (N chars)' toast"
+    );
+}
+
+#[test]
+fn regression_m1_click_tracker_divider_drag_scrollbar_and_alt_m_toggle() {
+    use std::time::{Duration, Instant};
+
+    use bitefoundry_tui_mouse::{ClickKind, ClickTracker};
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::layout::Position;
+
+    use crate::ui::hitmap::{DividerId, ScrollId};
+
+    // 1. 450ms ClickTracker deterministic boundary check
+    let mut tracker = ClickTracker::new();
+    let t0 = Instant::now();
+    assert_eq!(
+        tracker.record_at(Position::new(10, 5), t0),
+        ClickKind::Single
+    );
+    assert_eq!(
+        tracker.record_at(Position::new(11, 5), t0 + Duration::from_millis(450)),
+        ClickKind::Double
+    );
+    assert_eq!(
+        tracker.record_at(Position::new(10, 5), t0 + Duration::from_millis(901)),
+        ClickKind::Single
+    );
+
+    // 2. Timed double-click on Database row (single selects, double opens)
+    let (mut app, mut ui) = make_test_app_and_ui();
+    app.active_view = CanvasView::Database;
+    app.active_database_id = Some("db-1".into());
+    ui.db_view_mode = DatabaseViewMode::Table;
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    let row2 = ui
+        .hitmap
+        .region_of(HitTarget::DbRow(2))
+        .expect("DbRow(2) hit region");
+    dispatch(
+        Action::MouseClick {
+            target: HitTarget::DbRow(2),
+            col: row2.x + 2,
+            row: row2.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(app.active_view, CanvasView::Database);
+    assert_eq!(ui.db_selected_row, 2);
+    // Second rapid click opens the row page
+    dispatch(
+        Action::MouseClick {
+            target: HitTarget::DbRow(2),
+            col: row2.x + 2,
+            row: row2.y,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(app.active_view, CanvasView::Page);
+    assert_eq!(app.active_page_id.as_deref(), Some("row-2"));
+
+    // 3. PaneDividerDrag on Sidebar vertical divider (`│`)
+    let (mut app, mut ui) = make_test_app_and_ui();
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    assert_eq!(ui.sidebar_width_override, None);
+    let div_rect = ui
+        .hitmap
+        .region_of(HitTarget::PaneDivider(DividerId::Sidebar))
+        .expect("Sidebar PaneDivider must be registered");
+    assert!(div_rect.width >= 2);
+    let div_x = div_rect.x + div_rect.width / 2;
+    dispatch(
+        Action::MouseClick {
+            target: HitTarget::PaneDivider(DividerId::Sidebar),
+            col: div_x,
+            row: div_rect.y + 5,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.divider_drag.is_dragging());
+    dispatch(
+        Action::MouseDrag {
+            col: div_x + 10,
+            row: div_rect.y + 5,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(ui.sidebar_width_override, Some(38));
+    // Clamps cleanly to min 16 when dragged far left
+    dispatch(
+        Action::MouseDrag {
+            col: 0,
+            row: div_rect.y + 5,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(ui.sidebar_width_override, Some(16));
+    dispatch(
+        Action::MouseUp {
+            col: 0,
+            row: div_rect.y + 5,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(!ui.divider_drag.is_dragging());
+    assert_eq!(ui.sidebar_width_override, Some(16));
+
+    // 4. Scrollbar track click & thumb drag on Page Canvas
+    ui.sidebar_width_override = None;
+    ui.canvas_scroll = 0;
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    let canvas_rect = ui
+        .hitmap
+        .region_of(HitTarget::Pane(Focus::Canvas))
+        .expect("Canvas pane rect");
+    let sb_hit = ui
+        .hitmap
+        .hit(canvas_rect.y, canvas_rect.right().saturating_sub(1))
+        .expect("Canvas scrollbar hit");
+    let geom = match sb_hit {
+        HitTarget::Scrollbar {
+            id: ScrollId::Canvas,
+            geom,
+        } => geom,
+        other => panic!("expected Canvas Scrollbar, got {other:?}"),
+    };
+    assert!(geom.is_scrollable());
+
+    // Click below thumb -> PageDown
+    let below_thumb = geom.track.bottom().saturating_sub(1);
+    dispatch(
+        Action::MouseClick {
+            target: sb_hit,
+            col: geom.track.x,
+            row: below_thumb,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(
+        ui.canvas_scroll as usize,
+        geom.page_step().min(geom.max_scroll())
+    );
+
+    // Reset to top, re-draw, grab thumb, drag to bottom -> reaches exact max_scroll
+    ui.canvas_scroll = 0;
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    let sb_hit2 = ui
+        .hitmap
+        .hit(canvas_rect.y, canvas_rect.right().saturating_sub(1))
+        .expect("Canvas scrollbar hit 2");
+    let geom2 = match sb_hit2 {
+        HitTarget::Scrollbar {
+            id: ScrollId::Canvas,
+            geom,
+        } => geom,
+        other => panic!("expected Canvas Scrollbar, got {other:?}"),
+    };
+    dispatch(
+        Action::MouseClick {
+            target: sb_hit2,
+            col: geom2.track.x,
+            row: geom2.thumb_top,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.scrollbar_drag.is_dragging());
+    dispatch(
+        Action::MouseDrag {
+            col: geom2.track.x,
+            row: geom2.track.bottom().saturating_sub(1),
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(ui.canvas_scroll as usize, geom2.max_scroll());
+    dispatch(
+        Action::MouseUp {
+            col: geom2.track.x,
+            row: geom2.track.bottom().saturating_sub(1),
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(!ui.scrollbar_drag.is_dragging());
+
+    // 5. Alt+M mouse capture toggle works in Canvas & Overlay focus
+    let alt_m = KeyEvent::new(KeyCode::Char('m'), KeyModifiers::ALT);
+    assert_eq!(
+        crate::ui::event::key_to_action(
+            alt_m,
+            Focus::Canvas,
+            &ui.keymap,
+            false,
+            false,
+            DatabaseViewMode::Table
+        ),
+        Some(Action::ToggleMouseCapture)
+    );
+    assert_eq!(
+        crate::ui::event::key_to_action(
+            alt_m,
+            Focus::Overlay,
+            &ui.keymap,
+            false,
+            false,
+            DatabaseViewMode::Table
+        ),
+        Some(Action::ToggleMouseCapture)
+    );
+    assert!(ui.hover.capture_enabled);
+    dispatch(Action::ToggleMouseCapture, &mut app, &mut ui);
+    assert!(!ui.hover.capture_enabled);
+    assert!(ui.mouse_capture_sync_needed);
+    dispatch(Action::ToggleMouseCapture, &mut app, &mut ui);
+    assert!(ui.hover.capture_enabled);
+}
