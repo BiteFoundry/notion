@@ -13,9 +13,7 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
-    img_preview::{
-        preview_image_cache_key, FitBox, TerminalGraphicsCaps, TerminalImageProtocol,
-    },
+    img_preview::{preview_image_cache_key, FitBox, TerminalGraphicsCaps, TerminalImageProtocol},
     models::NotionPageDetail,
     ui::{
         action::Action,
@@ -471,7 +469,10 @@ mod tests {
         let png = make_tall_png(400, 2000);
         let area = Rect::new(0, 0, 100, 30);
 
-        for proto in [TerminalImageProtocol::Halfblock, TerminalImageProtocol::Sixel] {
+        for proto in [
+            TerminalImageProtocol::Halfblock,
+            TerminalImageProtocol::Sixel,
+        ] {
             let (mut app, mut ui) = make_test_state();
             ui.graphics_caps = TerminalGraphicsCaps {
                 protocol: proto,
@@ -530,7 +531,10 @@ mod tests {
                 let sym = buf[(sb_x, y)].symbol();
                 !sym.trim().is_empty()
             });
-            assert!(has_sb_cell, "expected scrollbar glyph in right inner column for {proto:?}");
+            assert!(
+                has_sb_cell,
+                "expected scrollbar glyph in right inner column for {proto:?}"
+            );
 
             if proto == TerminalImageProtocol::Sixel {
                 let pg0 = ui
@@ -556,7 +560,10 @@ mod tests {
             );
             assert_eq!(overlay.handle(&Action::MoveDown), OverlayOutcome::Handled);
             assert_eq!(overlay.handle(&Action::PageDown), OverlayOutcome::Handled);
-            assert_eq!(overlay.handle(&Action::ScrollBottom), OverlayOutcome::Handled);
+            assert_eq!(
+                overlay.handle(&Action::ScrollBottom),
+                OverlayOutcome::Handled
+            );
             assert_eq!(overlay.scroll_y, u16::MAX);
 
             terminal

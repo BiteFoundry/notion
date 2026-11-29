@@ -274,7 +274,9 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
     state.lock().unwrap().hits.clear();
     state.lock().unwrap().return_529_blocked = true;
     let blocked_err = client.get_page("page-a").await.unwrap_err();
-    assert!(blocked_err.to_string().contains("public_api_request_blocked"));
+    assert!(blocked_err
+        .to_string()
+        .contains("public_api_request_blocked"));
     assert_eq!(
         state
             .lock()
@@ -377,7 +379,10 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
             _ => {}
         }
     }
-    assert!(!periodic_busy, "unchanged periodic poll must not flash busy");
+    assert!(
+        !periodic_busy,
+        "unchanged periodic poll must not flash busy"
+    );
     assert_eq!(
         periodic_page_events, 0,
         "unchanged periodic poll must emit 0 PageDetailUpdated events"
@@ -412,7 +417,9 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
         }
     })
     .await
-    .expect("upgrading in-flight silent periodic fetch with RefreshPage must deliver PageDetailUpdated");
+    .expect(
+        "upgrading in-flight silent periodic fetch with RefreshPage must deliver PageDetailUpdated",
+    );
     assert_eq!(upgraded_ev.page.id, "page-a");
     tokio::time::sleep(std::time::Duration::from_millis(150)).await;
     let upgrade_block_gets = state
@@ -477,7 +484,8 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
     let (resume, release_response) = oneshot::channel();
     {
         let mut g = state.lock().unwrap();
-        g.para_by_page.insert("page-a".into(), "Concurrent refresh".into());
+        g.para_by_page
+            .insert("page-a".into(), "Concurrent refresh".into());
         g.block_response_gate = Some((received, release_response));
     }
     tokio::time::timeout(std::time::Duration::from_secs(5), request)
@@ -555,9 +563,14 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
     ui.canvas_scroll = 7;
     ui.sidebar_selected = 2;
 
-    let changed_redraw =
-        app.handle_core_event(&mut ui, CoreEvent::PageDetailUpdated(Box::new(detail_v2.clone())));
-    assert!(changed_redraw, "changed PageDetailUpdated must trigger redraw");
+    let changed_redraw = app.handle_core_event(
+        &mut ui,
+        CoreEvent::PageDetailUpdated(Box::new(detail_v2.clone())),
+    );
+    assert!(
+        changed_redraw,
+        "changed PageDetailUpdated must trigger redraw"
+    );
     let unchanged_redraw =
         app.handle_core_event(&mut ui, CoreEvent::PageDetailUpdated(Box::new(detail_v2)));
     assert!(
@@ -566,14 +579,20 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
     );
     assert_eq!(app.pages[0].title, "Alpha Renamed");
     assert_eq!(app.pages[0].icon.as_deref(), Some("🔥"));
-    assert!(app.pages[0].is_favorite, "local favorite flag must be preserved");
+    assert!(
+        app.pages[0].is_favorite,
+        "local favorite flag must be preserved"
+    );
     assert_eq!(
         app.active_page_detail.as_ref().unwrap().page.title,
         "Alpha Renamed"
     );
     assert_eq!(ui.selected_block, 1, "selected block must be preserved");
     assert_eq!(ui.canvas_scroll, 7, "canvas scroll must be preserved");
-    assert_eq!(ui.sidebar_selected, 2, "sidebar selection must be preserved");
+    assert_eq!(
+        ui.sidebar_selected, 2,
+        "sidebar selection must be preserved"
+    );
 
     // refresh_active_item dispatches RefreshPage for active page (FocusGained path)
     while cmd_rx.try_recv().is_ok() {}
@@ -587,4 +606,3 @@ async fn e2e_realtime_sync_dedup_churn_sidebar_merge_and_rate_limit() {
 
     srv_handle.abort();
 }
-

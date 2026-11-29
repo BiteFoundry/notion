@@ -33,12 +33,7 @@ use tokio::net::TcpListener;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 
 use crate::{
-    auth::AuthManager,
-    cli,
-    config::AppConfig,
-    notion::NotionClient,
-    storage::Storage,
-    sync,
+    auth::AuthManager, cli, config::AppConfig, notion::NotionClient, storage::Storage, sync,
 };
 
 pub struct ApiState {
@@ -628,7 +623,9 @@ async fn search_handler(
     )
     .await
     .map_err(ApiError::from_anyhow)?;
-    Ok(Json(json!({ "ok": true, "count": hits.len(), "results": hits })))
+    Ok(Json(
+        json!({ "ok": true, "count": hits.len(), "results": hits }),
+    ))
 }
 
 async fn list_pages_handler(
@@ -711,7 +708,11 @@ async fn patch_page_handler(
     Json(body): Json<PatchPageBody>,
 ) -> Result<Json<Value>, ApiError> {
     // An empty or whitespace icon is ignored, as before.
-    let icon = body.icon.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let icon = body
+        .icon
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
     let patch = cli::PagePatch {
         title: body.title.as_deref(),
         icon,
@@ -729,10 +730,16 @@ async fn get_page_blocks_handler(
     AxumPath(id): AxumPath<String>,
     Query(q): Query<OfflineParams>,
 ) -> Result<Json<Value>, ApiError> {
-    let blocks =
-        cli::op_list_blocks(&state.client, &state.storage, &id, q.offline, usize::MAX, None)
-            .await
-            .map_err(ApiError::from_anyhow)?;
+    let blocks = cli::op_list_blocks(
+        &state.client,
+        &state.storage,
+        &id,
+        q.offline,
+        usize::MAX,
+        None,
+    )
+    .await
+    .map_err(ApiError::from_anyhow)?;
     Ok(Json(
         json!({ "ok": true, "count": blocks.items.len(), "blocks": blocks.items }),
     ))
@@ -746,7 +753,9 @@ async fn append_page_blocks_handler(
     let blocks = cli::op_append_blocks(&state.client, &state.storage, &id, &body.markdown)
         .await
         .map_err(ApiError::from_anyhow)?;
-    Ok(Json(json!({ "ok": true, "appended": blocks.len(), "blocks": blocks })))
+    Ok(Json(
+        json!({ "ok": true, "appended": blocks.len(), "blocks": blocks }),
+    ))
 }
 
 async fn patch_block_handler(
@@ -804,7 +813,10 @@ async fn query_database_handler(
         body.filter,
         body.sorts,
         body.limit,
-        body.cursor.as_deref().map(str::trim).filter(|c| !c.is_empty()),
+        body.cursor
+            .as_deref()
+            .map(str::trim)
+            .filter(|c| !c.is_empty()),
         body.offline,
     )
     .await

@@ -319,7 +319,15 @@ fn page_semantic_fields(page: &NotionPage) -> impl PartialEq + '_ {
     } = page;
     (
         (
-            id, workspace_id, parent_type, parent_id, title, icon, cover_url, url, archived,
+            id,
+            workspace_id,
+            parent_type,
+            parent_id,
+            title,
+            icon,
+            cover_url,
+            url,
+            archived,
         ),
         (
             properties,
@@ -813,11 +821,7 @@ impl NotionPageDetail {
                 "comments" | "comments_error" | "comments_has_more" => {
                     needs_comments = true;
                 }
-                "blocks"
-                | "markdown"
-                | "body_markdown"
-                | "plain_text"
-                | "media"
+                "blocks" | "markdown" | "body_markdown" | "plain_text" | "media"
                 | "incomplete_blocks" => {
                     needs_blocks = true;
                 }
@@ -885,7 +889,10 @@ impl NotionPageDetail {
             match std_key {
                 "id" | "title" => {}
                 "workspace_id" => {
-                    out.insert("workspace_id".into(), serde_json::json!(self.page.workspace_id));
+                    out.insert(
+                        "workspace_id".into(),
+                        serde_json::json!(self.page.workspace_id),
+                    );
                 }
                 "url" => {
                     out.insert("url".into(), serde_json::json!(self.page.url));
@@ -900,7 +907,10 @@ impl NotionPageDetail {
                     );
                 }
                 "parent_type" => {
-                    out.insert("parent_type".into(), serde_json::json!(self.page.parent_type));
+                    out.insert(
+                        "parent_type".into(),
+                        serde_json::json!(self.page.parent_type),
+                    );
                 }
                 "parent_id" => {
                     out.insert("parent_id".into(), serde_json::json!(self.page.parent_id));
@@ -915,10 +925,16 @@ impl NotionPageDetail {
                     out.insert("archived".into(), serde_json::json!(self.page.archived));
                 }
                 "is_favorite" => {
-                    out.insert("is_favorite".into(), serde_json::json!(self.page.is_favorite));
+                    out.insert(
+                        "is_favorite".into(),
+                        serde_json::json!(self.page.is_favorite),
+                    );
                 }
                 "created_time" => {
-                    out.insert("created_time".into(), serde_json::json!(self.page.created_time));
+                    out.insert(
+                        "created_time".into(),
+                        serde_json::json!(self.page.created_time),
+                    );
                 }
                 "last_edited_time" => {
                     out.insert(
@@ -963,7 +979,10 @@ impl NotionPageDetail {
                     out.insert("media".into(), serde_json::json!(self.media));
                 }
                 "comments" => {
-                    let visible_len = self.comments.len().min(crate::notion::DETAIL_COMMENTS_LIMIT);
+                    let visible_len = self
+                        .comments
+                        .len()
+                        .min(crate::notion::DETAIL_COMMENTS_LIMIT);
                     out.insert(
                         "comments".into(),
                         serde_json::json!(&self.comments[..visible_len]),
@@ -1003,7 +1022,8 @@ impl NotionPageDetail {
         if all_properties {
             out.insert(
                 "properties".into(),
-                serde_json::to_value(&self.page.properties).unwrap_or_else(|_| serde_json::json!({})),
+                serde_json::to_value(&self.page.properties)
+                    .unwrap_or_else(|_| serde_json::json!({})),
             );
         } else if !selected_properties.is_empty() {
             out.insert("properties".into(), Value::Object(selected_properties));
@@ -1033,7 +1053,10 @@ impl NotionPageDetail {
             comments_has_more: bool,
         }
 
-        let visible_len = self.comments.len().min(crate::notion::DETAIL_COMMENTS_LIMIT);
+        let visible_len = self
+            .comments
+            .len()
+            .min(crate::notion::DETAIL_COMMENTS_LIMIT);
         let view = FullPageDetailView {
             page: &self.page,
             blocks: &self.blocks,
@@ -1401,7 +1424,11 @@ mod tests {
             (format!("https://example.com/{A}"), None, None),
             ("https://www.notion.so/acme/".to_string(), None, None),
             ("https://www.notion.so".to_string(), None, None),
-            (format!("https://www.notion.so/Spec-{}", &A[..31]), None, None),
+            (
+                format!("https://www.notion.so/Spec-{}", &A[..31]),
+                None,
+                None,
+            ),
         ];
         for (input, path_id, page_id) in cases {
             assert_eq!(extract_id_from_notion_url(&input), path_id, "path: {input}");
@@ -1432,7 +1459,10 @@ mod tests {
 
     #[test]
     fn test_notion_color_parsing() {
-        assert_eq!(NotionColor::from_notion_str(Some("blue")), NotionColor::Blue);
+        assert_eq!(
+            NotionColor::from_notion_str(Some("blue")),
+            NotionColor::Blue
+        );
         assert_eq!(
             NotionColor::from_notion_str(Some("yellow_background")),
             NotionColor::Yellow
@@ -1511,7 +1541,10 @@ mod tests {
             "Acceptance Criteria".into(),
             NotionPropertyValue::RichText("Must pass all unit tests".into()),
         );
-        props.insert("Empty Notes".into(), NotionPropertyValue::RichText(String::new()));
+        props.insert(
+            "Empty Notes".into(),
+            NotionPropertyValue::RichText(String::new()),
+        );
         props.insert("Empty Url".into(), NotionPropertyValue::Url(None));
         props.insert("Done".into(), NotionPropertyValue::Checkbox(false));
 
@@ -1572,9 +1605,15 @@ mod tests {
             projected["properties"]["Acceptance Criteria"]["value"],
             "Must pass all unit tests"
         );
-        assert_eq!(projected["properties"]["Status"]["value"]["name"], "In Progress");
+        assert_eq!(
+            projected["properties"]["Status"]["value"]["name"],
+            "In Progress"
+        );
         assert!(projected["properties"].get("Done").is_none());
-        assert_eq!(projected["missing_fields"], serde_json::json!(["Does Not Exist"]));
+        assert_eq!(
+            projected["missing_fields"],
+            serde_json::json!(["Does Not Exist"])
+        );
         assert!(projected.get("comments").is_none());
         assert!(projected.get("blocks").is_none());
 

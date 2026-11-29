@@ -1,15 +1,9 @@
-use notion_cli::{
-    auth::AuthManager,
-    notion::NotionClient,
-    storage::Storage,
-    sync,
-};
+use notion_cli::{auth::AuthManager, notion::NotionClient, storage::Storage, sync};
 
 use crate::server::test_config;
 
 #[tokio::test]
 async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section4_followups() {
-    use std::sync::{Arc, Mutex};
     use axum::{
         extract::{Path as AxumPath, Query as AxumQuery, State},
         http::StatusCode,
@@ -23,6 +17,7 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
     use notion_cli::ui::action::{self, Action};
     use notion_cli::ui::app::{AppState, UiMsg, UiState};
     use serde_json::{json, Value};
+    use std::sync::{Arc, Mutex};
 
     #[derive(Default)]
     struct SyncMockState {
@@ -503,19 +498,17 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
     sync::sync_workspace_tree_with_options(&client, &storage, true, |_, _, _| {})
         .await
         .unwrap();
-    let d_v2 = sync::sync_page_detail(&client, &storage, "page-a").await.unwrap();
+    let d_v2 = sync::sync_page_detail(&client, &storage, "page-a")
+        .await
+        .unwrap();
     assert_eq!(d_v2.blocks[0].plain_text(), "Body V2");
 
     // Idle conditional read reuses cached body (0 block GETs!)
     state.lock().unwrap().hits.clear();
-    let d_idle = sync::sync_page_detail_with_mode(
-        &client,
-        &storage,
-        "page-a",
-        DetailSyncMode::Conditional,
-    )
-    .await
-    .unwrap();
+    let d_idle =
+        sync::sync_page_detail_with_mode(&client, &storage, "page-a", DetailSyncMode::Conditional)
+            .await
+            .unwrap();
     assert_eq!(d_idle.blocks[0].plain_text(), "Body V2");
     assert!(!state
         .lock()
@@ -531,7 +524,9 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
         g.page_ts = "2026-11-20T03:00:00.000Z".into();
     }
     sync::sync_workspace_tree(&client, &storage).await.unwrap();
-    let d_v3 = sync::sync_page_detail(&client, &storage, "page-a").await.unwrap();
+    let d_v3 = sync::sync_page_detail(&client, &storage, "page-a")
+        .await
+        .unwrap();
     assert_eq!(d_v3.blocks[0].plain_text(), "Body V3 list-before-detail");
 
     // ② Detail -> List with V3 -> V4: MUST see V4!
@@ -540,10 +535,14 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
         g.para_text = "Body V4 detail-before-list".into();
         g.page_ts = "2026-11-20T04:00:00.000Z".into();
     }
-    let d_v4 = sync::sync_page_detail(&client, &storage, "page-a").await.unwrap();
+    let d_v4 = sync::sync_page_detail(&client, &storage, "page-a")
+        .await
+        .unwrap();
     assert_eq!(d_v4.blocks[0].plain_text(), "Body V4 detail-before-list");
     sync::sync_workspace_tree(&client, &storage).await.unwrap();
-    let d_v4_after_list = sync::sync_page_detail(&client, &storage, "page-a").await.unwrap();
+    let d_v4_after_list = sync::sync_page_detail(&client, &storage, "page-a")
+        .await
+        .unwrap();
     assert_eq!(
         d_v4_after_list.blocks[0].plain_text(),
         "Body V4 detail-before-list"
@@ -558,7 +557,9 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
     sync::sync_workspace_tree(&client, &storage).await.unwrap();
     drop(storage);
     let storage = Storage::open(&db_path).unwrap();
-    let d_v5 = sync::sync_page_detail(&client, &storage, "page-a").await.unwrap();
+    let d_v5 = sync::sync_page_detail(&client, &storage, "page-a")
+        .await
+        .unwrap();
     assert_eq!(d_v5.blocks[0].plain_text(), "Body V5 after-restart");
 
     // ③b F4c: same-minute edit with current `last_edited_time` is not frozen in cache.
@@ -599,7 +600,9 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
         g.para_text = "Body V5 after-restart".into();
         g.page_ts = "2026-11-20T05:00:00.000Z".into();
     }
-    let _ = sync::sync_page_detail(&client, &storage, "page-a").await.unwrap();
+    let _ = sync::sync_page_detail(&client, &storage, "page-a")
+        .await
+        .unwrap();
 
     // Frozen parent timestamp + nested toggle child edit + new comment:
     // RefreshAll on spawn_sync_engine MUST see both AND fetch block tree ONLY ONCE!
@@ -710,11 +713,10 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
 
     // Section 4A: Notion Search limitation safety & authoritative reconciliation + DB query cap
     // 1. Database query hitting its limit with has_more=true MUST NOT prune unseen cached rows!
-    let capped_rows =
-        cli::op_query_database(&client, &storage, "db-1", None, None, 1, None, false)
-            .await
-            .unwrap()
-            .items;
+    let capped_rows = cli::op_query_database(&client, &storage, "db-1", None, None, 1, None, false)
+        .await
+        .unwrap()
+        .items;
     assert_eq!(capped_rows.len(), 1);
     let offline_after_cap =
         cli::op_query_database(&client, &storage, "db-1", None, None, 50, None, true)
@@ -877,24 +879,41 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
     app.open_page("page-a", &mut ui, false);
     assert!(app.open_inline_editor(&mut ui));
     action::dispatch(Action::Input('X'), &mut app, &mut ui);
-    let user_draft = ui.inline_editor.as_ref().unwrap().composer.text().to_string();
+    let user_draft = ui
+        .inline_editor
+        .as_ref()
+        .unwrap()
+        .composer
+        .text()
+        .to_string();
     assert!(user_draft.starts_with('X'));
 
     let mut remote_detail = app.active_page_detail.clone().unwrap();
     remote_detail.page.last_edited_time = Some("2026-11-20T06:00:00.000Z".into());
     remote_detail.markdown = "Remote concurrent change".into();
-    app.handle_core_event(&mut ui, CoreEvent::PageDetailUpdated(Box::new(remote_detail)));
+    app.handle_core_event(
+        &mut ui,
+        CoreEvent::PageDetailUpdated(Box::new(remote_detail)),
+    );
 
     let ed = ui.inline_editor.as_ref().unwrap();
-    assert_eq!(ed.composer.text(), user_draft, "user editing buffer must be preserved");
+    assert_eq!(
+        ed.composer.text(),
+        user_draft,
+        "user editing buffer must be preserved"
+    );
     assert!(ed.remote_conflict.is_some());
 
     // First Ctrl+S warns and does NOT dispatch overwrite or write __optimistic_* to SQLite
     let dispatched_first = app.flush_inline_editor_sync(&mut ui, true);
     assert!(!dispatched_first);
     assert!(ui.inline_editor.as_ref().unwrap().confirm_overwrite);
-    let cached_blocks = storage.load_page_blocks(&app.workspace_id, "page-a").unwrap();
-    assert!(cached_blocks.iter().all(|b| !b.id.starts_with("__optimistic_")));
+    let cached_blocks = storage
+        .load_page_blocks(&app.workspace_id, "page-a")
+        .unwrap();
+    assert!(cached_blocks
+        .iter()
+        .all(|b| !b.id.starts_with("__optimistic_")));
 
     // TUI toggle_todo_block applies server block directly without reverting checked state
     app.discard_inline_editor(&mut ui);
@@ -912,4 +931,3 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
 
     server_handle.abort();
 }
-

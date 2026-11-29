@@ -317,7 +317,6 @@ pub(super) async fn handle_pages_cmd(
     }
 }
 
-
 pub async fn op_list_pages(
     client: &NotionClient,
     storage: &Storage,
@@ -514,7 +513,12 @@ pub async fn op_get_page_fields(
         storage
             .blocking(move |st| st.get_page(&ws_c, &id_c))
             .await?
-            .ok_or_else(|| coded("not_cached", format!("Page '{page}' not found in local cache")))?
+            .ok_or_else(|| {
+                coded(
+                    "not_cached",
+                    format!("Page '{page}' not found in local cache"),
+                )
+            })?
     } else {
         let fresh = client.get_page(&id).await?;
         let fresh_c = fresh.clone();
@@ -565,9 +569,9 @@ pub(super) fn title_key_from_database(db: &NotionDatabase) -> Option<String> {
 }
 
 pub(super) fn title_key_from_page(page: &NotionPage) -> Option<String> {
-    page.properties
-        .iter()
-        .find_map(|(name, prop)| matches!(prop, NotionPropertyValue::Title(_)).then(|| name.clone()))
+    page.properties.iter().find_map(|(name, prop)| {
+        matches!(prop, NotionPropertyValue::Title(_)).then(|| name.clone())
+    })
 }
 
 pub(super) fn page_property_columns(page: &NotionPage) -> Vec<(&str, &'static str)> {
@@ -626,8 +630,7 @@ pub async fn op_create_page(
                 key
             } else {
                 let db = op_get_database(client, storage, &parent_id, false).await?;
-                title_key_from_database(&db)
-                    .context("Database does not have a title property")?
+                title_key_from_database(&db).context("Database does not have a title property")?
             }
         } else {
             "title".to_string()
@@ -667,8 +670,8 @@ pub async fn op_create_page(
                 return Err(err);
             };
             let db = op_get_database(client, storage, &parent_id, false).await?;
-            let fresh_key = title_key_from_database(&db)
-                .context("Database does not have a title property")?;
+            let fresh_key =
+                title_key_from_database(&db).context("Database does not have a title property")?;
             if fresh_key != old_key {
                 if let Some(map) = payload.get_mut("properties").and_then(Value::as_object_mut) {
                     if let Some(val) = map.remove(&old_key) {
@@ -717,7 +720,9 @@ pub(crate) async fn op_update_page_metadata(
     let title_key = if title.is_some() {
         let ws_c = ws_id.clone();
         let id_c = id.clone();
-        let cached = storage.blocking(move |st| st.get_page(&ws_c, &id_c)).await?;
+        let cached = storage
+            .blocking(move |st| st.get_page(&ws_c, &id_c))
+            .await?;
         if let Some(key) = cached.and_then(|p| title_key_from_page(&p)) {
             used_cached_key = true;
             key
@@ -805,51 +810,57 @@ pub async fn op_patch_page(
         bail!("At least one of title, icon, archived, properties is required");
     }
     let ws_id = client.auth().active_workspace_id().await;
-    let id = resolver::resolve_page_id_for_write(storage, client, &ws_id, page, archived == Some(false))
-        .await?;
-    let build_patch_payload = |current: Option<&NotionPage>| -> Result<serde_json::Map<String, Value>> {
-        let mut payload = serde_json::Map::new();
-        if properties.is_some() {
-            // Same property building as `op_update_database_item`.
-            let props = if title.is_some() {
-                let page_ref = current.context("Page metadata required to resolve title property")?;
-                let cols = page_property_columns(page_ref);
-                database_item_properties(cols.into_iter(), title, None, properties.clone())?
-            } else {
-                property_map(properties.clone())?
-            };
-            if !props.is_empty() {
-                payload.insert("properties".into(), Value::Object(props));
+    let id =
+        resolver::resolve_page_id_for_write(storage, client, &ws_id, page, archived == Some(false))
+            .await?;
+    let build_patch_payload =
+        |current: Option<&NotionPage>| -> Result<serde_json::Map<String, Value>> {
+            let mut payload = serde_json::Map::new();
+            if properties.is_some() {
+                // Same property building as `op_update_database_item`.
+                let props = if title.is_some() {
+                    let page_ref =
+                        current.context("Page metadata required to resolve title property")?;
+                    let cols = page_property_columns(page_ref);
+                    database_item_properties(cols.into_iter(), title, None, properties.clone())?
+                } else {
+                    property_map(properties.clone())?
+                };
+                if !props.is_empty() {
+                    payload.insert("properties".into(), Value::Object(props));
+                }
+            } else if let Some(text) = title {
+                // Same title payload as `op_update_page_metadata`.
+                let page_ref =
+                    current.context("Page metadata required to resolve title property")?;
+                let key = title_key_from_page(page_ref)
+                    .context("Page has no accessible title property")?;
+                let spans = if text.is_empty() {
+                    json!([])
+                } else {
+                    json!([{ "type": "text", "text": { "content": text } }])
+                };
+                payload.insert("properties".into(), json!({ (key): { "title": spans } }));
             }
-        } else if let Some(text) = title {
-            // Same title payload as `op_update_page_metadata`.
-            let page_ref = current.context("Page metadata required to resolve title property")?;
-            let key = title_key_from_page(page_ref)
-                .context("Page has no accessible title property")?;
-            let spans = if text.is_empty() {
-                json!([])
-            } else {
-                json!([{ "type": "text", "text": { "content": text } }])
-            };
-            payload.insert("properties".into(), json!({ (key): { "title": spans } }));
-        }
-        if let Some(emoji) = icon {
-            payload.insert("icon".into(), json!({ "type": "emoji", "emoji": emoji }));
-        }
-        if let Some(archived) = archived {
-            payload.insert("archived".into(), json!(archived));
-        }
-        if payload.is_empty() {
-            bail!("At least one of title, icon, archived, properties is required");
-        }
-        Ok(payload)
-    };
+            if let Some(emoji) = icon {
+                payload.insert("icon".into(), json!({ "type": "emoji", "emoji": emoji }));
+            }
+            if let Some(archived) = archived {
+                payload.insert("archived".into(), json!(archived));
+            }
+            if payload.is_empty() {
+                bail!("At least one of title, icon, archived, properties is required");
+            }
+            Ok(payload)
+        };
 
     let mut used_cached_meta = false;
     let payload = if title.is_some() {
         let ws_c = ws_id.clone();
         let id_c = id.clone();
-        let cached = storage.blocking(move |st| st.get_page(&ws_c, &id_c)).await?;
+        let cached = storage
+            .blocking(move |st| st.get_page(&ws_c, &id_c))
+            .await?;
         let cached_attempt = cached.and_then(|cached| build_patch_payload(Some(&cached)).ok());
         if let Some(p) = cached_attempt {
             used_cached_meta = true;
@@ -870,7 +881,9 @@ pub async fn op_patch_page(
             let current_c = current.clone();
             let _ = storage.blocking(move |st| st.upsert_page(&current_c)).await;
             let fresh_payload = build_patch_payload(Some(&current))?;
-            client.update_page(&id, Value::Object(fresh_payload)).await?
+            client
+                .update_page(&id, Value::Object(fresh_payload))
+                .await?
         }
         Err(err) => return Err(err),
     };
@@ -886,11 +899,9 @@ pub async fn op_archive_page(
     archived: bool,
 ) -> Result<NotionPage> {
     let ws_id = client.auth().active_workspace_id().await;
-    let id =
-        resolver::resolve_page_id_for_write(storage, client, &ws_id, page, !archived).await?;
+    let id = resolver::resolve_page_id_for_write(storage, client, &ws_id, page, !archived).await?;
     let updated = client.set_page_archived(&id, archived).await?;
     let updated_c = updated.clone();
     let _ = storage.blocking(move |st| st.upsert_page(&updated_c)).await;
     Ok(updated)
 }
-

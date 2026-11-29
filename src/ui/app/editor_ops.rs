@@ -139,7 +139,8 @@ impl AppState {
         ed.last_sync_error = None;
         ed.confirm_discard = false;
         ed.confirm_overwrite = false;
-        ui.page_edit_generations.insert(ed.page_id.clone(), ed.edit_generation);
+        ui.page_edit_generations
+            .insert(ed.page_id.clone(), ed.edit_generation);
     }
 
     /// Builds the optimistic canvas detail for a save or external editor handoff.
@@ -188,7 +189,11 @@ impl AppState {
             return None;
         }
         let detail = self.active_page_detail.as_ref()?;
-        if let Some(ed) = ui.inline_editor.as_ref().filter(|ed| ed.page_id == detail.page.id) {
+        if let Some(ed) = ui
+            .inline_editor
+            .as_ref()
+            .filter(|ed| ed.page_id == detail.page.id)
+        {
             let markdown = ed.composer.text();
             if markdown != detail.markdown
                 && !crate::parser::has_column_blocks(&detail.blocks)
@@ -232,7 +237,9 @@ impl AppState {
             ed.remote_blocks.clone()
         };
         if !baseline_blocks.is_empty() {
-            if let Err(err) = crate::page_edit::PageEdit::plan(&page_id, &baseline_blocks, &snapshot) {
+            if let Err(err) =
+                crate::page_edit::PageEdit::plan(&page_id, &baseline_blocks, &snapshot)
+            {
                 ed.last_sync_error = Some(err.to_string());
                 ui.error(format!("Cannot save: {err}"));
                 return false;
@@ -374,7 +381,11 @@ impl AppState {
         if ui.page_confirmed_blocks.contains_key(page_id) {
             return;
         }
-        if let Some(detail) = self.active_page_detail.as_ref().filter(|d| d.page.id == page_id) {
+        if let Some(detail) = self
+            .active_page_detail
+            .as_ref()
+            .filter(|d| d.page.id == page_id)
+        {
             if !detail.blocks.is_empty() && all_blocks_have_server_ids(&detail.blocks) {
                 ui.page_confirmed_blocks
                     .insert(page_id.to_string(), detail.blocks.clone());
@@ -650,20 +661,28 @@ impl AppState {
         // Determine sibling block kind (Notion-native: headings/quotes/callouts continue as paragraph;
         // lists and to-dos continue with the same list/to-do kind).
         let (next_type, mut next_kind) = match &current_kind {
-            NotionBlockKind::BulletedListItem { color, .. } if !before.is_empty() || !after.is_empty() => (
-                "bulleted_list_item".to_string(),
-                NotionBlockKind::BulletedListItem {
-                    rich_text: Vec::new(),
-                    color: *color,
-                },
-            ),
-            NotionBlockKind::NumberedListItem { color, .. } if !before.is_empty() || !after.is_empty() => (
-                "numbered_list_item".to_string(),
-                NotionBlockKind::NumberedListItem {
-                    rich_text: Vec::new(),
-                    color: *color,
-                },
-            ),
+            NotionBlockKind::BulletedListItem { color, .. }
+                if !before.is_empty() || !after.is_empty() =>
+            {
+                (
+                    "bulleted_list_item".to_string(),
+                    NotionBlockKind::BulletedListItem {
+                        rich_text: Vec::new(),
+                        color: *color,
+                    },
+                )
+            }
+            NotionBlockKind::NumberedListItem { color, .. }
+                if !before.is_empty() || !after.is_empty() =>
+            {
+                (
+                    "numbered_list_item".to_string(),
+                    NotionBlockKind::NumberedListItem {
+                        rich_text: Vec::new(),
+                        color: *color,
+                    },
+                )
+            }
             NotionBlockKind::ToDo { color, .. } if !before.is_empty() || !after.is_empty() => (
                 "to_do".to_string(),
                 NotionBlockKind::ToDo {
@@ -834,7 +853,11 @@ impl AppState {
     /// Coalesced background diff-sync for Notion Native Block-Live edits. Safe to call even while
     /// a previous sync is in flight or when new blocks still have `__optimistic_live_*` IDs.
     pub fn sync_block_live_page(&mut self, ui: &mut UiState, page_id: &str) -> bool {
-        let Some(detail) = self.active_page_detail.as_ref().filter(|d| d.page.id == page_id) else {
+        let Some(detail) = self
+            .active_page_detail
+            .as_ref()
+            .filter(|d| d.page.id == page_id)
+        else {
             return false;
         };
         let edited_markdown = crate::page_edit::editor_markdown_for_detail(detail);
@@ -858,10 +881,11 @@ impl AppState {
             .copied()
             .unwrap_or(0)
             .saturating_add(1);
-        ui.page_edit_generations.insert(page_id.to_string(), next_gen);
+        ui.page_edit_generations
+            .insert(page_id.to_string(), next_gen);
 
-        let known_blocks = confirmed
-            .filter(|blocks| !blocks.is_empty() && all_blocks_have_server_ids(blocks));
+        let known_blocks =
+            confirmed.filter(|blocks| !blocks.is_empty() && all_blocks_have_server_ids(blocks));
 
         if ui.page_sync_in_flight.contains(page_id) {
             ui.pending_page_sync.insert(
@@ -1031,7 +1055,6 @@ impl AppState {
         });
     }
 
-
     pub fn toggle_todo_block(&mut self, block_id: &str, next_checked: bool, ui: &mut UiState) {
         // Optimistic local update for instant feedback
         if let Some(ref mut detail) = self.active_page_detail {
@@ -1112,5 +1135,4 @@ impl AppState {
             }
         });
     }
-
 }

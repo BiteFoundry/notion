@@ -58,7 +58,10 @@ fn page_created_renders_preview_immediately_without_persisting_optimistic_ids() 
         .expect("active_page_detail should be populated immediately");
     assert_eq!(active.page.id, "page-created-1");
     assert_eq!(active.blocks.len(), 2);
-    assert!(active.blocks.iter().all(|b| b.id.starts_with("__optimistic_create_")));
+    assert!(active
+        .blocks
+        .iter()
+        .all(|b| b.id.starts_with("__optimistic_create_")));
     assert!(active.markdown.contains("Kickoff"));
     assert!(active.markdown.contains("Ship v1"));
 
@@ -146,7 +149,9 @@ fn sidebar_page(id: &str, parent_type: &str, parent_id: Option<&str>) -> NotionP
 }
 
 fn sidebar_index(items: &[SidebarItem], id: &str) -> Option<usize> {
-    items.iter().position(|it| it.id == id && !it.is_section_header)
+    items
+        .iter()
+        .position(|it| it.id == id && !it.is_section_header)
 }
 
 #[test]
@@ -174,8 +179,7 @@ fn sidebar_lists_depth_seven_page_with_capped_indent_and_clickable_toggle() {
     assert!(items[d7].collapsible && !items[d7].collapsed);
 
     // Indentation stops growing at the cap, and the arrow hit rect sits on the drawn arrow.
-    let mut terminal =
-        ratatui::Terminal::new(ratatui::backend::TestBackend::new(48, 20)).unwrap();
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(48, 20)).unwrap();
     let mut hitmap = HitMap::new();
     terminal
         .draw(|f| crate::ui::nav_pane::draw(f, f.area(), &app, &ui, &mut hitmap))
@@ -188,7 +192,9 @@ fn sidebar_lists_depth_seven_page_with_capped_indent_and_clickable_toggle() {
     let buf = terminal.backend().buffer();
     assert_eq!(buf[(arrow.x + 1, arrow.y)].symbol(), "▾");
     let d8_row = hitmap
-        .region_of(HitTarget::SidebarRow(sidebar_index(&items, "page-depth-8").unwrap()))
+        .region_of(HitTarget::SidebarRow(
+            sidebar_index(&items, "page-depth-8").unwrap(),
+        ))
         .unwrap();
     assert_eq!(buf[(capped + 1, d8_row.y)].symbol(), "└");
 
@@ -213,7 +219,10 @@ fn sidebar_lists_depth_seven_page_with_capped_indent_and_clickable_toggle() {
     click(&mut app, &mut ui);
     assert!(!ui.collapsed_nodes.contains("page-depth-7"));
     let expanded = app.build_sidebar_items(&ui);
-    assert_eq!(expanded[sidebar_index(&expanded, "page-depth-8").unwrap()].depth, 8);
+    assert_eq!(
+        expanded[sidebar_index(&expanded, "page-depth-8").unwrap()].depth,
+        8
+    );
 }
 
 #[test]
@@ -259,10 +268,12 @@ fn sidebar_lists_subpages_nested_inside_database_rows() {
         .iter()
         .position(|it| it.id == "__sec_workspace")
         .expect("WORKSPACE section");
-    let pos = |id: &str| {
-        sidebar_index(&items, id).unwrap_or_else(|| panic!("{id} must not be orphaned"))
-    };
-    assert!(sidebar_index(&items, "db-row-1").is_none(), "database rows stay out of WORKSPACE");
+    let pos =
+        |id: &str| sidebar_index(&items, id).unwrap_or_else(|| panic!("{id} must not be orphaned"));
+    assert!(
+        sidebar_index(&items, "db-row-1").is_none(),
+        "database rows stay out of WORKSPACE"
+    );
     for id in ["page-in-row", "page-in-row-block"] {
         assert!(pos(id) > workspace);
         assert_eq!(items[pos(id)].depth, 0);
@@ -284,7 +295,12 @@ fn para(id: &str, text: &str) -> NotionBlock {
     }
 }
 
-fn wrapper(id: &str, block_type: &str, kind: NotionBlockKind, children: Vec<NotionBlock>) -> NotionBlock {
+fn wrapper(
+    id: &str,
+    block_type: &str,
+    kind: NotionBlockKind,
+    children: Vec<NotionBlock>,
+) -> NotionBlock {
     NotionBlock {
         id: id.into(),
         block_type: block_type.into(),
@@ -303,8 +319,18 @@ fn flatten_visible_blocks_skips_zero_line_container_wrappers() {
             "column_list",
             NotionBlockKind::ColumnList,
             vec![
-                wrapper("col-1", "column", NotionBlockKind::Column, vec![para("a", "A")]),
-                wrapper("col-2", "column", NotionBlockKind::Column, vec![para("b", "B")]),
+                wrapper(
+                    "col-1",
+                    "column",
+                    NotionBlockKind::Column,
+                    vec![para("a", "A")],
+                ),
+                wrapper(
+                    "col-2",
+                    "column",
+                    NotionBlockKind::Column,
+                    vec![para("b", "B")],
+                ),
             ],
         ),
         wrapper(
@@ -319,8 +345,7 @@ fn flatten_visible_blocks_skips_zero_line_container_wrappers() {
     ];
     let mut out = Vec::new();
     flatten_visible_blocks(&blocks, 0, &HashSet::new(), &mut out);
-    let stops: Vec<(&str, usize)> =
-        out.iter().map(|v| (v.block.id.as_str(), v.depth)).collect();
+    let stops: Vec<(&str, usize)> = out.iter().map(|v| (v.block.id.as_str(), v.depth)).collect();
     assert_eq!(stops, vec![("a", 2), ("b", 2), ("c", 1), ("d", 0)]);
 }
 

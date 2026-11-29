@@ -129,25 +129,68 @@ async fn test_sidebar_classification_block_id_nesting_db_exclusion_and_natural_s
         )
         .unwrap();
 
-    let mk_page = |id: &str, title: &str, ptype: &str, pid: Option<&str>, edited: &str| NotionPage {
-        id: id.into(),
-        workspace_id: ws_id.clone(),
-        parent_type: ptype.into(),
-        parent_id: pid.map(str::to_string),
-        title: title.into(),
-        last_edited_time: Some(edited.into()),
-        ..Default::default()
-    };
+    let mk_page =
+        |id: &str, title: &str, ptype: &str, pid: Option<&str>, edited: &str| NotionPage {
+            id: id.into(),
+            workspace_id: ws_id.clone(),
+            parent_type: ptype.into(),
+            parent_id: pid.map(str::to_string),
+            title: title.into(),
+            last_edited_time: Some(edited.into()),
+            ..Default::default()
+        };
 
     storage
         .upsert_pages(&[
-            mk_page("page-untitled", "Untitled", "workspace", None, "2026-11-20T09:00:00Z"),
-            mk_page("page-alpha", "Alpha Root", "workspace", None, "2026-11-20T01:00:00Z"),
-            mk_page("page-db-row", "Orphan DB Row", "database_id", Some("db-unloaded"), "2026-11-20T09:30:00Z"),
-            mk_page("sub-05", "05. Fifth", "page_id", Some("page-parent-a"), "2026-11-20T08:00:00Z"),
-            mk_page("sub-02", "02. Second", "block_id", Some("blk-local-toggle"), "2026-11-20T07:00:00Z"),
-            mk_page("sub-01", "01. First", "block_id", Some("blk-local-toggle"), "2026-11-20T02:00:00Z"),
-            mk_page("sub-04", "04. Fourth", "page_id", Some("page-parent-a"), "2026-11-20T06:00:00Z"),
+            mk_page(
+                "page-untitled",
+                "Untitled",
+                "workspace",
+                None,
+                "2026-11-20T09:00:00Z",
+            ),
+            mk_page(
+                "page-alpha",
+                "Alpha Root",
+                "workspace",
+                None,
+                "2026-11-20T01:00:00Z",
+            ),
+            mk_page(
+                "page-db-row",
+                "Orphan DB Row",
+                "database_id",
+                Some("db-unloaded"),
+                "2026-11-20T09:30:00Z",
+            ),
+            mk_page(
+                "sub-05",
+                "05. Fifth",
+                "page_id",
+                Some("page-parent-a"),
+                "2026-11-20T08:00:00Z",
+            ),
+            mk_page(
+                "sub-02",
+                "02. Second",
+                "block_id",
+                Some("blk-local-toggle"),
+                "2026-11-20T07:00:00Z",
+            ),
+            mk_page(
+                "sub-01",
+                "01. First",
+                "block_id",
+                Some("blk-local-toggle"),
+                "2026-11-20T02:00:00Z",
+            ),
+            mk_page(
+                "sub-04",
+                "04. Fourth",
+                "page_id",
+                Some("page-parent-a"),
+                "2026-11-20T06:00:00Z",
+            ),
         ])
         .unwrap();
 
@@ -160,7 +203,10 @@ async fn test_sidebar_classification_block_id_nesting_db_exclusion_and_natural_s
     let mut app = AppState::new(cfg, auth, client, storage, sync_ctrl, ui_tx);
     app.workspace_id = ws_id.clone();
     app.load_cached_initial();
-    assert!(app.databases.is_empty(), "databases intentionally empty for exclusion test");
+    assert!(
+        app.databases.is_empty(),
+        "databases intentionally empty for exclusion test"
+    );
 
     let items = app.build_sidebar_items(&ui);
     let ws_items: Vec<&crate::ui::app::SidebarItem> =
@@ -178,7 +224,10 @@ async fn test_sidebar_classification_block_id_nesting_db_exclusion_and_natural_s
         .filter(|i| i.depth == 0)
         .map(|i| i.id.as_str())
         .collect();
-    assert_eq!(root_ids, vec!["page-alpha", "page-parent-a", "page-untitled"]);
+    assert_eq!(
+        root_ids,
+        vec!["page-alpha", "page-parent-a", "page-untitled"]
+    );
 
     // All 5 sub-pages (2 from local toggle block_id, 1 from API block_owners, 2 from page_id)
     // must nest at depth 1 under Idea Pet in exact natural order: 01 -> 02 -> 03 -> 04 -> 05!
@@ -246,13 +295,23 @@ async fn tree_updates_of_the_previous_workspace_are_dropped_after_a_switch() {
     while cmd_rx.try_recv().is_ok() {}
     app.handle_ui_msg(
         &mut ui_state,
-        UiMsg::WorkspaceSwitched { name: "b".into(), workspace_id: "B".into() },
+        UiMsg::WorkspaceSwitched {
+            name: "b".into(),
+            workspace_id: "B".into(),
+        },
     );
     assert!(matches!(cmd_rx.try_recv(), Ok(SyncCommand::RefreshAll)));
     assert_eq!(app.workspace_id, "B");
     assert_eq!(app.config.active_workspace, "b");
-    assert_eq!(*focus_rx.borrow(), FocusTarget::default(), "the old page is no longer polled");
-    assert!(page_ids(&app).is_empty(), "the new workspace's cache is empty");
+    assert_eq!(
+        *focus_rx.borrow(),
+        FocusTarget::default(),
+        "the old page is no longer polled"
+    );
+    assert!(
+        page_ids(&app).is_empty(),
+        "the new workspace's cache is empty"
+    );
 
     // A sync of the previous workspace that finishes late changes nothing.
     assert!(!app.handle_core_event(&mut ui_state, tree("A", "page-late")));
@@ -270,7 +329,10 @@ async fn tree_updates_of_the_previous_workspace_are_dropped_after_a_switch() {
     while cmd_rx.try_recv().is_ok() {}
     app.handle_ui_msg(
         &mut ui_state,
-        UiMsg::WorkspaceSwitched { name: "c".into(), workspace_id: "C".into() },
+        UiMsg::WorkspaceSwitched {
+            name: "c".into(),
+            workspace_id: "C".into(),
+        },
     );
     assert_eq!(switch_rx.try_recv().unwrap(), "C");
     assert!(cmd_rx.try_recv().is_err());
@@ -375,7 +437,9 @@ fn regression_p0_kanban_oob_clamp_windowing_hover_column_and_no_status_skip() {
 
     // BoardColumn for "No Status" is synthetic, while schema columns ("Todo", "Done") are not.
     let cols = app.build_board_columns(&ui);
-    assert!(cols.iter().any(|c| c.label == "No Status" && c.is_synthetic));
+    assert!(cols
+        .iter()
+        .any(|c| c.label == "No Status" && c.is_synthetic));
     assert!(cols.iter().any(|c| c.label == "Done" && !c.is_synthetic));
 
     // BoardCardMoveFailed rolls back optimistic col/row selection.
@@ -426,8 +490,7 @@ fn regression_p0_sidebar_skips_headers_and_never_opens_synthetic_header() {
         assert!(
             !cur_items[ui.sidebar_selected].is_section_header,
             "sidebar_selected={} landed on header {:?}",
-            ui.sidebar_selected,
-            cur_items[ui.sidebar_selected].id
+            ui.sidebar_selected, cur_items[ui.sidebar_selected].id
         );
     }
 }
@@ -435,7 +498,11 @@ fn regression_p0_sidebar_skips_headers_and_never_opens_synthetic_header() {
 #[test]
 fn regression_p0_settings_page_width_and_inline_hrefs_toggle_via_keyboard_and_mouse() {
     let (mut app, mut ui) = make_test_app_and_ui();
-    dispatch(Action::OpenOverlay(OverlayKind::Settings), &mut app, &mut ui);
+    dispatch(
+        Action::OpenOverlay(OverlayKind::Settings),
+        &mut app,
+        &mut ui,
+    );
 
     // Keyboard: move to index 1 ("Page Width Mode") and activate
     let before_width = ui.page_width;
@@ -567,7 +634,10 @@ fn regression_p0_cross_workspace_events_dropped_and_truncated_db_poll_preserves_
         },
         ..Default::default()
     };
-    assert!(!app.handle_core_event(&mut ui, crate::models::CoreEvent::PageDetailUpdated(Box::new(stale_page))));
+    assert!(!app.handle_core_event(
+        &mut ui,
+        crate::models::CoreEvent::PageDetailUpdated(Box::new(stale_page))
+    ));
 
     // Late DatabaseRowsUpdated from ws-A does NOT pollute self.databases.
     let stale_db = NotionDatabase {
@@ -644,7 +714,10 @@ fn regression_p1_right_click_targets_clicked_item_and_blocks_modal_stacking() {
         Some(Overlay::ContextMenu(menu)) => {
             assert_eq!(menu.context, ContextTarget::Sidebar);
             assert!(menu.items.iter().any(|i| i.label.contains("Open Page")));
-            assert!(menu.items.iter().any(|i| i.label.contains("Toggle Favorite")));
+            assert!(menu
+                .items
+                .iter()
+                .any(|i| i.label.contains("Toggle Favorite")));
             assert!(menu.items.iter().any(|i| i.label.contains("Archive Page")));
         }
         other => panic!("expected Sidebar ContextMenu, got {other:?}"),
@@ -671,7 +744,11 @@ fn regression_p1_right_click_targets_clicked_item_and_blocks_modal_stacking() {
 
     // When a non-ContextMenu modal (Settings) is open, RightClick must NOT stack a ContextMenu.
     ui.overlays.clear();
-    dispatch(Action::OpenOverlay(OverlayKind::Settings), &mut app, &mut ui);
+    dispatch(
+        Action::OpenOverlay(OverlayKind::Settings),
+        &mut app,
+        &mut ui,
+    );
     dispatch(
         Action::RightClick {
             col: sb_rect.x + 1,
@@ -758,7 +835,10 @@ fn regression_p1_toggleable_heading_hit_target_narrow_guards_html_toggle_and_seq
     );
     match ui.overlays.last() {
         Some(Overlay::HtmlPreview(ov)) => {
-            assert!(ov.session.raw_mode, "button click must toggle raw mode instead of typing 'm'");
+            assert!(
+                ov.session.raw_mode,
+                "button click must toggle raw mode instead of typing 'm'"
+            );
             assert!(ov.session.editing_input.is_none());
         }
         other => panic!("expected HtmlPreview, got {other:?}"),
@@ -777,7 +857,10 @@ fn regression_p1_toggleable_heading_hit_target_narrow_guards_html_toggle_and_seq
             mime: None,
         },
     );
-    assert!(ui.overlays.is_empty(), "stale HtmlPreviewLoaded must not hijack screen");
+    assert!(
+        ui.overlays.is_empty(),
+        "stale HtmlPreviewLoaded must not hijack screen"
+    );
 
     // Monotonic PageRefreshed guard drops stale refresh and only finishes matching task label.
     let s1 = ui.next_page_refresh_seq("page-root");
@@ -820,7 +903,10 @@ fn regression_p1_toggleable_heading_hit_target_narrow_guards_html_toggle_and_seq
     app.handle_ui_msg(&mut ui, UiMsg::PageArchived("page-root".into()));
     assert!(ui.inline_editor.is_none());
     assert!(app.active_page_detail.as_ref().unwrap().page.archived);
-    assert!(app.active_database_rows.iter().all(|r| r.id != "page-root" || r.archived));
+    assert!(app
+        .active_database_rows
+        .iter()
+        .all(|r| r.id != "page-root" || r.archived));
 }
 
 #[tokio::test]
@@ -965,7 +1051,10 @@ async fn test_markdown_file_block_preview_and_raw_toggle() {
         panic!("expected Overlay::HtmlPreview for README.md");
     };
     assert_eq!(ov.session.source_kind(), SourceKind::Markdown);
-    assert!(!ov.session.js_active, "Markdown preview must not spawn QuickJS");
+    assert!(
+        !ov.session.js_active,
+        "Markdown preview must not spawn QuickJS"
+    );
 
     // Rendered mode: Title, bold, link shown; 0 raw `**`
     let html_theme =
@@ -1101,9 +1190,7 @@ fn test_equation_block_inline_math_and_comment_rich_text_rendering() {
     let find_word_cell = |word: &str| {
         let first_ch = word.chars().next().unwrap().to_string();
         for y in 0..area.height {
-            let row: String = (0..area.width)
-                .map(|x| buf[(x, y)].symbol())
-                .collect();
+            let row: String = (0..area.width).map(|x| buf[(x, y)].symbol()).collect();
             if let Some(byte_idx) = row.find(word) {
                 let col = row[..byte_idx].chars().count() as u16;
                 if buf[(col, y)].symbol() == first_ch {
@@ -1129,8 +1216,7 @@ fn test_equation_block_inline_math_and_comment_rich_text_rendering() {
         "inline equation must have distinct italic math styling"
     );
     assert_ne!(
-        inline_math_cell.fg,
-        ui.theme.code_fg,
+        inline_math_cell.fg, ui.theme.code_fg,
         "math styling should be visually distinct from plain code_fg"
     );
 
@@ -1142,9 +1228,7 @@ fn test_equation_block_inline_math_and_comment_rich_text_rendering() {
     );
     let code_comment = find_word_cell("CodeWord").expect("code comment span rendered");
     assert_eq!(
-        code_comment.fg,
-        ui.theme.code_fg,
+        code_comment.fg, ui.theme.code_fg,
         "comment rich_text code annotation must apply code_fg"
     );
 }
-

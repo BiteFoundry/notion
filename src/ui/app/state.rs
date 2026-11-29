@@ -14,8 +14,8 @@ use crate::{
     config::{AppConfig, DensityMode, PageWidthMode},
     img_preview::{RenderedTerminalImage, TerminalGraphicsCaps, TerminalImageProtocol},
     models::{
-        DatabaseSortMode, DatabaseViewMode, NotionBlock, NotionColor, NotionComment, NotionDatabase,
-        NotionPage, NotionPageDetail, NotionPageSummary, NotionUser,
+        DatabaseSortMode, DatabaseViewMode, NotionBlock, NotionColor, NotionComment,
+        NotionDatabase, NotionPage, NotionPageDetail, NotionPageSummary, NotionUser,
     },
     notion::NotionClient,
     storage::Storage,
@@ -378,7 +378,10 @@ impl UiState {
     }
 
     pub fn next_page_refresh_seq(&mut self, page_id: &str) -> u64 {
-        let entry = self.page_refresh_seq.entry(page_id.to_string()).or_insert(0);
+        let entry = self
+            .page_refresh_seq
+            .entry(page_id.to_string())
+            .or_insert(0);
         *entry = entry.wrapping_add(1);
         *entry
     }
@@ -725,7 +728,6 @@ impl AppState {
         ui.selected_block = ui.selected_block.min(count.saturating_sub(1));
     }
 
-
     pub(super) fn push_current_to_nav_stack(&mut self) {
         let current = match self.active_view {
             CanvasView::Page => self.active_page_id.clone().map(NavTarget::Page),
@@ -740,5 +742,4 @@ impl AppState {
             }
         }
     }
-
 }

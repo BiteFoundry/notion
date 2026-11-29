@@ -218,12 +218,18 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, "/v1/pages");
     assert_eq!(
-        reqs[0].body.pointer("/properties/title/title/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/properties/title/title/0/text/content"),
         Some(&json!(ko))
     );
     let children = reqs[0].body["children"].as_array().unwrap();
@@ -237,7 +243,11 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, format!("/v1/blocks/{page_uuid}/children"));
@@ -260,13 +270,19 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, format!("/v1/blocks/{blk_uuid}/children"));
     assert_eq!(reqs[0].body["children"][0]["type"], "bulleted_list_item");
     assert_eq!(
-        reqs[0].body.pointer("/children/0/bulleted_list_item/rich_text/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/children/0/bulleted_list_item/rich_text/0/text/content"),
         Some(&json!("목록 항목"))
     );
 
@@ -276,7 +292,11 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, format!("/v1/blocks/{blk_uuid}"));
@@ -291,7 +311,11 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, "/v1/comments");
@@ -303,17 +327,30 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
     // 6. db create-item --title / --body
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
         .args([
-            "db", "create-item", db_uuid, "--title", ko, "--body", two_lines, "--json",
+            "db",
+            "create-item",
+            db_uuid,
+            "--title",
+            ko,
+            "--body",
+            two_lines,
+            "--json",
         ])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, "/v1/pages");
     assert_eq!(
-        reqs[0].body.pointer("/properties/Name/title/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/properties/Name/title/0/text/content"),
         Some(&json!(ko))
     );
     assert_eq!(reqs[0].body["children"][0]["type"], "bulleted_list_item");
@@ -325,12 +362,18 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, format!("/v1/pages/{page_uuid}"));
     assert_eq!(
-        reqs[0].body.pointer("/properties/title/title/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/properties/title/title/0/text/content"),
         Some(&json!(ko))
     );
 
@@ -340,12 +383,18 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, format!("/v1/pages/{row_uuid}"));
     assert_eq!(
-        reqs[0].body.pointer("/properties/Name/title/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/properties/Name/title/0/text/content"),
         Some(&json!(ko))
     );
 
@@ -355,7 +404,11 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, "/v1/search");
@@ -367,7 +420,11 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(
@@ -380,11 +437,17 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(
-        reqs[0].body.pointer("/children/0/paragraph/rich_text/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/children/0/paragraph/rich_text/0/text/content"),
         Some(&json!("--dry-run"))
     );
 
@@ -392,7 +455,16 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
     for bad in [
         vec!["blocks", "edit", blk_uuid, "--text", "--json"],
         vec!["blocks", "edit", blk_uuid, "--text", "--help"],
-        vec!["pages", "create", "--parent", page_uuid, "--title", "Test", "--body", "--dry-run"],
+        vec![
+            "pages",
+            "create",
+            "--parent",
+            page_uuid,
+            "--title",
+            "Test",
+            "--body",
+            "--dry-run",
+        ],
         vec!["pages", "append", page_uuid, "--json"],
         vec!["pages", "append", page_uuid, "--dry-run"],
         vec!["search", "--dry-run"],
@@ -411,7 +483,9 @@ async fn e2e_cli_hyphen_inputs_and_flags_against_mock_server() {
 
     // 12. Real `--help` calls print help with exit 0 and 0 network requests.
     for help in [
-        vec!["pages", "create", "--parent", page_uuid, "--title", "Test", "--body", ko, "--help"],
+        vec![
+            "pages", "create", "--parent", page_uuid, "--title", "Test", "--body", ko, "--help",
+        ],
         vec!["pages", "append", page_uuid, ko, "--help"],
         vec!["blocks", "edit", blk_uuid, "--text", ko, "--help"],
         vec!["blocks", "edit", "--help"],
@@ -531,7 +605,11 @@ async fn regression_notion_bug_02_nested_multiline_code_file_and_empty_para_roun
     );
     map.insert(
         BULLET_ID.to_string(),
-        vec![paragraph_json(BULLET_MULTI_ID, BULLET_ID, "Bullet A\nBullet B")],
+        vec![paragraph_json(
+            BULLET_MULTI_ID,
+            BULLET_ID,
+            "Bullet A\nBullet B",
+        )],
     );
 
     let state = ColumnMockState {
@@ -679,21 +757,54 @@ $text = $text.Replace('Toggle Title', 'Toggle Title v2')
         String::from_utf8_lossy(&out.stderr)
     );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "expected exactly 1 PATCH on toggle, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "expected exactly 1 PATCH on toggle, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{TOGGLE_ID}"));
 
     {
         let map = state.blocks_by_parent.lock().unwrap();
         let root_ids: Vec<&str> = map[PAGE].iter().filter_map(|b| b["id"].as_str()).collect();
-        assert_eq!(root_ids, vec![TOGGLE_ID, BULLET_ID, EMPTY_PARA_ID, ROOT_MULTI_ID, TAIL_PARA_ID]);
+        assert_eq!(
+            root_ids,
+            vec![
+                TOGGLE_ID,
+                BULLET_ID,
+                EMPTY_PARA_ID,
+                ROOT_MULTI_ID,
+                TAIL_PARA_ID
+            ]
+        );
         let t_children = &map[TOGGLE_ID];
         let child_ids: Vec<&str> = t_children.iter().filter_map(|b| b["id"].as_str()).collect();
-        assert_eq!(child_ids, vec![CHILD_MULTI_ID, CHILD_CODE1_ID, CHILD_CODE3_ID, CHILD_FILE_ID]);
-        assert_eq!(t_children[0].pointer("/paragraph/rich_text/0/plain_text"), Some(&json!("Line A\nLine B")));
-        assert_eq!(t_children[1].pointer("/code/rich_text/0/plain_text"), Some(&json!("x = 1")));
-        assert_eq!(t_children[2].pointer("/code/rich_text/0/plain_text"), Some(&json!("def f():\n    return 1\n# end")));
-        assert_eq!(t_children[3].pointer("/file/name"), Some(&json!("spec.pdf")));
+        assert_eq!(
+            child_ids,
+            vec![
+                CHILD_MULTI_ID,
+                CHILD_CODE1_ID,
+                CHILD_CODE3_ID,
+                CHILD_FILE_ID
+            ]
+        );
+        assert_eq!(
+            t_children[0].pointer("/paragraph/rich_text/0/plain_text"),
+            Some(&json!("Line A\nLine B"))
+        );
+        assert_eq!(
+            t_children[1].pointer("/code/rich_text/0/plain_text"),
+            Some(&json!("x = 1"))
+        );
+        assert_eq!(
+            t_children[2].pointer("/code/rich_text/0/plain_text"),
+            Some(&json!("def f():\n    return 1\n# end"))
+        );
+        assert_eq!(
+            t_children[3].pointer("/file/name"),
+            Some(&json!("spec.pdf"))
+        );
     }
 
     // 2. Edit ONLY the bullet parent title -> 1 PATCH on BULLET_ID; multiline child intact.
@@ -713,16 +824,27 @@ $text = $text.Replace('Bullet Title', 'Bullet Title v2')
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "bullet title edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "bullet title edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "expected 1 PATCH on bullet, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "expected 1 PATCH on bullet, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{BULLET_ID}"));
     {
         let map = state.blocks_by_parent.lock().unwrap();
         assert_eq!(map[BULLET_ID].len(), 1);
         assert_eq!(map[BULLET_ID][0]["id"], BULLET_MULTI_ID);
-        assert_eq!(map[BULLET_ID][0].pointer("/paragraph/rich_text/0/plain_text"), Some(&json!("Bullet A\nBullet B")));
+        assert_eq!(
+            map[BULLET_ID][0].pointer("/paragraph/rich_text/0/plain_text"),
+            Some(&json!("Bullet A\nBullet B"))
+        );
     }
 
     // 3. Edit one line of multiline paragraph after empty paragraph -> 1 PATCH on ROOT_MULTI_ID, 0 inserts, 0 archives.
@@ -742,9 +864,17 @@ $text = $text.Replace('Root Line 2', 'Root Line 2 edited')
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "multiline edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "multiline edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "expected 1 PATCH on ROOT_MULTI_ID, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "expected 1 PATCH on ROOT_MULTI_ID, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{ROOT_MULTI_ID}"));
     let patched_text: String = writes[0]
@@ -774,7 +904,11 @@ $text = $text.Replace('Tail Stable', 'Tail Revised')
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "tail edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "tail edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].method, "PATCH");
@@ -802,11 +936,20 @@ $text = $text.Replace($line, "") + "`n" + $root + "`n"
         .output()
         .await
         .unwrap();
-    assert!(!out.status.success(), "moving protected file block must fail");
-    assert!(state.take_writes().is_empty(), "moving protected block must send 0 writes");
+    assert!(
+        !out.status.success(),
+        "moving protected file block must fail"
+    );
+    assert!(
+        state.take_writes().is_empty(),
+        "moving protected block must send 0 writes"
+    );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let rec = extract_recovery_path(&stderr).unwrap_or_else(|| panic!("expected recovery path: {stderr}"));
-    assert!(std::fs::read_to_string(&rec).unwrap().contains("[📎 spec.pdf]"));
+    let rec = extract_recovery_path(&stderr)
+        .unwrap_or_else(|| panic!("expected recovery path: {stderr}"));
+    assert!(std::fs::read_to_string(&rec)
+        .unwrap()
+        .contains("[📎 spec.pdf]"));
 
     #[cfg(windows)]
     let edit_file_script = r#"param([string]$Path)
@@ -828,11 +971,20 @@ $text = $text.Replace($line, $edited)
         .output()
         .await
         .unwrap();
-    assert!(!out.status.success(), "editing protected file block display must fail");
-    assert!(state.take_writes().is_empty(), "editing protected block must send 0 writes");
+    assert!(
+        !out.status.success(),
+        "editing protected file block display must fail"
+    );
+    assert!(
+        state.take_writes().is_empty(),
+        "editing protected block must send 0 writes"
+    );
     let stderr = String::from_utf8_lossy(&out.stderr);
-    let rec = extract_recovery_path(&stderr).unwrap_or_else(|| panic!("expected recovery path: {stderr}"));
-    assert!(std::fs::read_to_string(&rec).unwrap().contains("Toggle Title v2"));
+    let rec = extract_recovery_path(&stderr)
+        .unwrap_or_else(|| panic!("expected recovery path: {stderr}"));
+    assert!(std::fs::read_to_string(&rec)
+        .unwrap()
+        .contains("Toggle Title v2"));
 
     #[cfg(windows)]
     let omit_file_script = r#"param([string]$Path)
@@ -853,8 +1005,15 @@ $text = $text.Replace($line, "")
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "omitting protected file anchor keeps it untouched: {}", String::from_utf8_lossy(&out.stderr));
-    assert!(state.take_writes().is_empty(), "omitting protected file must issue 0 writes (no DELETE)");
+    assert!(
+        out.status.success(),
+        "omitting protected file anchor keeps it untouched: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(
+        state.take_writes().is_empty(),
+        "omitting protected file must issue 0 writes (no DELETE)"
+    );
     assert!(
         state.blocks_by_parent.lock().unwrap()[TOGGLE_ID]
             .iter()
@@ -864,4 +1023,3 @@ $text = $text.Replace($line, "")
 
     server.abort();
 }
-

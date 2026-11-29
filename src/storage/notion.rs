@@ -307,7 +307,9 @@ impl Storage {
             .prepare_cached(
                 "SELECT body_synced_edited_time FROM pages WHERE workspace_id = ?1 AND id = ?2",
             )?
-            .query_row(params![workspace_id, page_id], |r| r.get::<_, Option<String>>(0))
+            .query_row(params![workspace_id, page_id], |r| {
+                r.get::<_, Option<String>>(0)
+            })
             .optional()?
             .flatten()
             .filter(|s| !s.trim().is_empty());
@@ -328,7 +330,9 @@ impl Storage {
                          WHERE workspace_id = ?1 AND page_id = ?2)
                  FROM pages WHERE workspace_id = ?1 AND id = ?2",
             )?
-            .query_row(params![workspace_id, page_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .query_row(params![workspace_id, page_id], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
             .optional()?;
         Ok(match row {
             None => CommentsSummary {
@@ -372,12 +376,14 @@ impl Storage {
             conn.transaction()?
         };
         if check_current && page_detail_matches(&tx, detail)? {
-            tx.prepare_cached("UPDATE pages SET synced_at = ?1 WHERE workspace_id = ?2 AND id = ?3")?
-                .execute(params![
-                    chrono::Utc::now().to_rfc3339(),
-                    detail.page.workspace_id,
-                    detail.page.id
-                ])?;
+            tx.prepare_cached(
+                "UPDATE pages SET synced_at = ?1 WHERE workspace_id = ?2 AND id = ?3",
+            )?
+            .execute(params![
+                chrono::Utc::now().to_rfc3339(),
+                detail.page.workspace_id,
+                detail.page.id
+            ])?;
             tx.commit()?;
             return Ok(false);
         }
@@ -531,7 +537,11 @@ impl Storage {
 
     /// Removes a deleted/archived block (and any nested descendants) from the SQLite cache,
     /// recomputing `pages.plain_text` and `pages_fts`. Returns the owning `page_id` if cached.
-    pub fn delete_cached_block(&self, workspace_id: &str, block_id: &str) -> Result<Option<String>> {
+    pub fn delete_cached_block(
+        &self,
+        workspace_id: &str,
+        block_id: &str,
+    ) -> Result<Option<String>> {
         let mut conn = self.writer();
         let tx = conn.transaction()?;
         let page_id: Option<String> = tx
@@ -603,14 +613,17 @@ impl Storage {
                  WHERE workspace_id = ?1 AND parent_type = 'database_id' AND parent_id = ?2 AND archived = 0",
             )?;
             let ids = stmt
-                .query_map(params![workspace_id, database_id], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .query_map(params![workspace_id, database_id], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })?
                 .filter_map(|r| r.ok())
                 .collect();
             ids
         };
         let mut archived_rows = 0usize;
         {
-            let mut archive_stmt = tx.prepare_cached("UPDATE pages SET archived = 1 WHERE rowid = ?1")?;
+            let mut archive_stmt =
+                tx.prepare_cached("UPDATE pages SET archived = 1 WHERE rowid = ?1")?;
             let mut fts_del_stmt = tx.prepare_cached("DELETE FROM pages_fts WHERE rowid = ?1")?;
             for (page_rowid, rid) in cached_rows {
                 if !active_row_ids.contains(&rid) {
@@ -629,7 +642,9 @@ impl Storage {
         let conn = self.writer();
         let current: bool = conn
             .prepare_cached("SELECT is_favorite FROM pages WHERE workspace_id = ?1 AND id = ?2")?
-            .query_row(params![workspace_id, page_id], |r| Ok(r.get::<_, i64>(0)? != 0))
+            .query_row(params![workspace_id, page_id], |r| {
+                Ok(r.get::<_, i64>(0)? != 0)
+            })
             .optional()?
             .unwrap_or(false);
         let next = !current;
@@ -659,7 +674,11 @@ impl Storage {
         Ok(next)
     }
 
-    pub fn list_pages(&self, workspace_id: &str, include_archived: bool) -> Result<Vec<NotionPage>> {
+    pub fn list_pages(
+        &self,
+        workspace_id: &str,
+        include_archived: bool,
+    ) -> Result<Vec<NotionPage>> {
         let conn = self.reader();
         let sql = if include_archived {
             "SELECT id, workspace_id, parent_type, parent_id, title, icon, cover_url, url,
@@ -709,7 +728,11 @@ impl Storage {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn list_database_rows(&self, workspace_id: &str, database_id: &str) -> Result<Vec<NotionPage>> {
+    pub fn list_database_rows(
+        &self,
+        workspace_id: &str,
+        database_id: &str,
+    ) -> Result<Vec<NotionPage>> {
         let conn = self.reader();
         let mut stmt = conn.prepare_cached(
             "SELECT id, workspace_id, parent_type, parent_id, title, icon, cover_url, url,
@@ -748,7 +771,11 @@ impl Storage {
         Ok(out)
     }
 
-    pub fn get_database(&self, workspace_id: &str, database_id: &str) -> Result<Option<NotionDatabase>> {
+    pub fn get_database(
+        &self,
+        workspace_id: &str,
+        database_id: &str,
+    ) -> Result<Option<NotionDatabase>> {
         let conn = self.reader();
         let res = conn
             .prepare_cached(
@@ -770,7 +797,10 @@ impl Storage {
     pub(crate) fn has_cached_block(&self, workspace_id: &str, block_id: &str) -> bool {
         let conn = self.reader();
         conn.prepare_cached("SELECT 1 FROM blocks WHERE workspace_id = ?1 AND id = ?2 LIMIT 1")
-            .and_then(|mut stmt| stmt.query_row(params![workspace_id, block_id], |_| Ok(())).optional())
+            .and_then(|mut stmt| {
+                stmt.query_row(params![workspace_id, block_id], |_| Ok(()))
+                    .optional()
+            })
             .ok()
             .flatten()
             .is_some()
@@ -800,7 +830,9 @@ impl Storage {
                 "SELECT EXISTS (SELECT 1 FROM block_children_fetched
                  WHERE workspace_id = ?1 AND parent_id = ?2)",
             )?
-            .query_row(params![workspace_id, parent_id], |row| row.get::<_, bool>(0))?;
+            .query_row(params![workspace_id, parent_id], |row| {
+                row.get::<_, bool>(0)
+            })?;
         Ok(fetched.then_some(blocks))
     }
 
@@ -1137,12 +1169,18 @@ fn get_page(conn: &Connection, workspace_id: &str, page_id: &str) -> Result<Opti
     .map_err(Into::into)
 }
 
-fn detail_sync_marker(conn: &Connection, workspace_id: &str, page_id: &str) -> Result<Option<String>> {
+fn detail_sync_marker(
+    conn: &Connection,
+    workspace_id: &str,
+    page_id: &str,
+) -> Result<Option<String>> {
     let ts: Option<String> = conn
         .prepare_cached(
             "SELECT detail_synced_edited_time FROM pages WHERE workspace_id = ?1 AND id = ?2",
         )?
-        .query_row(params![workspace_id, page_id], |r| r.get::<_, Option<String>>(0))
+        .query_row(params![workspace_id, page_id], |r| {
+            r.get::<_, Option<String>>(0)
+        })
         .optional()?
         .flatten()
         .filter(|s| !s.trim().is_empty());
@@ -1182,7 +1220,11 @@ fn page_detail_matches(conn: &Connection, detail: &NotionPageDetail) -> Result<b
         .query_row(params![page_fts_rowid(rid)], |row| row.get(0))?)
 }
 
-fn load_page_blocks(conn: &Connection, workspace_id: &str, page_id: &str) -> Result<Vec<NotionBlock>> {
+fn load_page_blocks(
+    conn: &Connection,
+    workspace_id: &str,
+    page_id: &str,
+) -> Result<Vec<NotionBlock>> {
     load_blocks_under(conn, workspace_id, page_id, None)
 }
 
@@ -1228,7 +1270,9 @@ fn cached_child_parent(
                AND block_type NOT IN ('child_page', 'child_database')
                AND NOT EXISTS (SELECT 1 FROM pages WHERE workspace_id = ?1 AND id = ?2)",
         )?
-        .query_row(params![workspace_id, parent_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .query_row(params![workspace_id, parent_id], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
         .optional()?)
 }
 
@@ -1279,7 +1323,9 @@ fn upsert_page_in_tx(tx: &Connection, page: &NotionPage) -> Result<()> {
         .prepare_cached(
             "SELECT is_favorite, plain_text FROM pages WHERE workspace_id = ?1 AND id = ?2",
         )?
-        .query_row(params![page.workspace_id, page.id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row(params![page.workspace_id, page.id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
         .optional()?;
     let is_fav = page.is_favorite || existing.as_ref().is_some_and(|(f, _)| *f != 0);
     let effective_plain = if page.plain_text.trim().is_empty() {
@@ -1460,7 +1506,14 @@ fn replace_nested_children(
     )?
     .execute(params![workspace_id, parent_id])?;
     let mut position = 0;
-    insert_blocks_recursive(tx, workspace_id, owner_id, Some(parent_id), blocks, &mut position)?;
+    insert_blocks_recursive(
+        tx,
+        workspace_id,
+        owner_id,
+        Some(parent_id),
+        blocks,
+        &mut position,
+    )?;
     tx.prepare_cached(
         "UPDATE blocks SET has_children = ?1, content_json = json_set(content_json, '$.has_children', json(?2))
          WHERE workspace_id = ?3 AND id = ?4",
@@ -1551,7 +1604,12 @@ fn update_page_plain_text_in_tx(
     tx.prepare_cached(
         "UPDATE pages SET plain_text = ?1, synced_at = ?2 WHERE workspace_id = ?3 AND id = ?4",
     )?
-    .execute(params![plain, chrono::Utc::now().to_rfc3339(), workspace_id, page_id])?;
+    .execute(params![
+        plain,
+        chrono::Utc::now().to_rfc3339(),
+        workspace_id,
+        page_id
+    ])?;
     let row: Option<(i64, String, String, i64)> = tx
         .prepare_cached(
             "SELECT rowid, title, properties_summary, archived FROM pages WHERE workspace_id = ?1 AND id = ?2",
@@ -1612,9 +1670,18 @@ fn insert_blocks_recursive(
         ])?;
         *position += 1;
         if !blk.children.is_empty() {
-            insert_blocks_recursive(tx, workspace_id, page_id, Some(&blk.id), &blk.children, position)?;
+            insert_blocks_recursive(
+                tx,
+                workspace_id,
+                page_id,
+                Some(&blk.id),
+                &blk.children,
+                position,
+            )?;
             mark_children_fetched(tx, workspace_id, &blk.id)?;
-        } else if blk.has_children && !matches!(blk.block_type.as_str(), "child_page" | "child_database") {
+        } else if blk.has_children
+            && !matches!(blk.block_type.as_str(), "child_page" | "child_database")
+        {
             // A depth-limited snapshot indicates children that it did not cache.
             tx.prepare_cached(
                 "DELETE FROM block_children_fetched WHERE workspace_id = ?1 AND parent_id = ?2",
@@ -1625,7 +1692,10 @@ fn insert_blocks_recursive(
     Ok(())
 }
 
-fn rebuild_block_tree(flat: Vec<(String, Option<String>, NotionBlock)>, root: Option<String>) -> Vec<NotionBlock> {
+fn rebuild_block_tree(
+    flat: Vec<(String, Option<String>, NotionBlock)>,
+    root: Option<String>,
+) -> Vec<NotionBlock> {
     let mut children_map: HashMap<Option<String>, Vec<NotionBlock>> = HashMap::new();
     for (_id, parent_id, blk) in flat {
         children_map.entry(parent_id).or_default().push(blk);
@@ -1776,15 +1846,20 @@ mod tests {
         detail.page.plain_text = blocks_to_plain_text(&detail.blocks);
         assert!(storage.save_page_detail_if_changed(&detail).unwrap());
 
-        storage.writer().execute(
-            "UPDATE pages SET synced_at = 'previous' WHERE id = 'poll'",
-            [],
-        ).unwrap();
+        storage
+            .writer()
+            .execute(
+                "UPDATE pages SET synced_at = 'previous' WHERE id = 'poll'",
+                [],
+            )
+            .unwrap();
         assert!(!storage.save_page_detail_if_changed(&detail).unwrap());
         let saved = storage.get_page("ws", "poll").unwrap().unwrap();
         assert_ne!(saved.synced_at.as_deref(), Some("previous"));
         assert_eq!(
-            storage.get_page_detail_synced_edited_time("ws", "poll").unwrap(),
+            storage
+                .get_page_detail_synced_edited_time("ws", "poll")
+                .unwrap(),
             detail.page.last_edited_time,
         );
 
@@ -1800,9 +1875,15 @@ mod tests {
         assert_eq!(saved.blocks, detail.blocks);
         assert_eq!(saved.comments, detail.comments);
 
-        storage.writer().execute("DELETE FROM blocks WHERE id = 'image'", []).unwrap();
+        storage
+            .writer()
+            .execute("DELETE FROM blocks WHERE id = 'image'", [])
+            .unwrap();
         assert!(storage.save_page_detail_if_changed(&detail).unwrap());
-        storage.writer().execute("DELETE FROM pages_fts WHERE page_id = 'poll'", []).unwrap();
+        storage
+            .writer()
+            .execute("DELETE FROM pages_fts WHERE page_id = 'poll'", [])
+            .unwrap();
         assert!(storage.save_page_detail_if_changed(&detail).unwrap());
         storage.invalidate_page_detail("ws", "poll").unwrap();
         assert!(storage.save_page_detail_if_changed(&detail).unwrap());
@@ -1892,7 +1973,9 @@ mod tests {
             }],
             ..Default::default()
         };
-        storage.replace_page_blocks("ws-1", "p-1", &[toggle]).unwrap();
+        storage
+            .replace_page_blocks("ws-1", "p-1", &[toggle])
+            .unwrap();
         let loaded = storage.load_page_blocks("ws-1", "p-1").unwrap();
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].children.len(), 1);
@@ -1902,21 +1985,41 @@ mod tests {
     #[test]
     fn offline_children_keep_verified_empty_and_nested_page_cache() {
         let storage = Storage::open_in_memory().unwrap();
-        assert!(storage.load_cached_children("ws", "empty").unwrap().is_none());
+        assert!(storage
+            .load_cached_children("ws", "empty")
+            .unwrap()
+            .is_none());
         storage.replace_page_blocks("ws", "empty", &[]).unwrap();
-        assert_eq!(storage.load_cached_children("ws", "empty").unwrap(), Some(Vec::new()));
-        assert!(storage.load_cached_children("other", "empty").unwrap().is_none());
+        assert_eq!(
+            storage.load_cached_children("ws", "empty").unwrap(),
+            Some(Vec::new())
+        );
+        assert!(storage
+            .load_cached_children("other", "empty")
+            .unwrap()
+            .is_none());
 
-        let block = |id: &str| NotionBlock { id: id.into(), block_type: "paragraph".into(), ..Default::default() };
+        let block = |id: &str| NotionBlock {
+            id: id.into(),
+            block_type: "paragraph".into(),
+            ..Default::default()
+        };
         let mut parent = block("parent");
         parent.has_children = true;
         parent.children = vec![block("old-child")];
-        storage.replace_page_blocks("ws", "page", &[parent, block("sibling")]).unwrap();
-        let cached = storage.load_cached_children("ws", "parent").unwrap().unwrap();
+        storage
+            .replace_page_blocks("ws", "page", &[parent, block("sibling")])
+            .unwrap();
+        let cached = storage
+            .load_cached_children("ws", "parent")
+            .unwrap()
+            .unwrap();
         assert_eq!(cached[0].id, "old-child");
         assert_eq!(cached[0].page_id, "parent");
 
-        storage.replace_page_blocks("ws", "parent", &[block("new-child")]).unwrap();
+        storage
+            .replace_page_blocks("ws", "parent", &[block("new-child")])
+            .unwrap();
         let tree = storage.load_page_blocks("ws", "page").unwrap();
         assert_eq!(tree[0].id, "parent");
         assert_eq!(tree[0].children[0].id, "new-child");
@@ -1925,11 +2028,19 @@ mod tests {
 
         let mut depth_limited = block("parent");
         depth_limited.has_children = true;
-        storage.replace_page_blocks("ws", "page", &[depth_limited, block("sibling")]).unwrap();
-        assert!(storage.load_cached_children("ws", "parent").unwrap().is_none());
+        storage
+            .replace_page_blocks("ws", "page", &[depth_limited, block("sibling")])
+            .unwrap();
+        assert!(storage
+            .load_cached_children("ws", "parent")
+            .unwrap()
+            .is_none());
 
         storage.replace_page_blocks("ws", "parent", &[]).unwrap();
-        assert_eq!(storage.load_cached_children("ws", "parent").unwrap(), Some(Vec::new()));
+        assert_eq!(
+            storage.load_cached_children("ws", "parent").unwrap(),
+            Some(Vec::new())
+        );
         let tree = storage.load_page_blocks("ws", "page").unwrap();
         assert!(!tree[0].has_children);
         assert!(tree[0].children.is_empty());
@@ -2018,7 +2129,10 @@ mod tests {
                 .unwrap(),
             None
         );
-        let offline = storage.load_page_detail("ws-1", "p-legacy").unwrap().unwrap();
+        let offline = storage
+            .load_page_detail("ws-1", "p-legacy")
+            .unwrap()
+            .unwrap();
         assert_eq!(offline.page.title, "Legacy Spec");
         assert_eq!(offline.blocks.len(), 1);
         assert_eq!(offline.blocks[0].plain_text(), "Cached body from v13");
@@ -2326,18 +2440,26 @@ mod tests {
         let storage = Storage::open(&db_file).unwrap();
         for pid in ["p-3", "p-synced", "p-cold", "p-2000"] {
             assert_eq!(
-                storage.get_page_body_synced_edited_time("ws-1", pid).unwrap(),
+                storage
+                    .get_page_body_synced_edited_time("ws-1", pid)
+                    .unwrap(),
                 None
             );
         }
 
         match storage.load_cached_comments("ws-1", "p-3").unwrap() {
             CachedComments::Complete(list) => assert_eq!(list.len(), 3),
-            other => panic!("expected Complete(3), got {:?}", std::mem::discriminant(&other)),
+            other => panic!(
+                "expected Complete(3), got {:?}",
+                std::mem::discriminant(&other)
+            ),
         }
         match storage.load_cached_comments("ws-1", "p-synced").unwrap() {
             CachedComments::Complete(list) => assert_eq!(list.len(), 0),
-            other => panic!("expected Complete(0), got {:?}", std::mem::discriminant(&other)),
+            other => panic!(
+                "expected Complete(0), got {:?}",
+                std::mem::discriminant(&other)
+            ),
         }
         assert!(matches!(
             storage.load_cached_comments("ws-1", "p-cold").unwrap(),
@@ -2345,7 +2467,10 @@ mod tests {
         ));
         match storage.load_cached_comments("ws-1", "p-2000").unwrap() {
             CachedComments::Partial(list) => assert_eq!(list.len(), 2000),
-            other => panic!("expected Partial(2000), got {:?}", std::mem::discriminant(&other)),
+            other => panic!(
+                "expected Partial(2000), got {:?}",
+                std::mem::discriminant(&other)
+            ),
         }
         assert_eq!(
             storage

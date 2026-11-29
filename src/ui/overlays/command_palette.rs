@@ -49,9 +49,9 @@ impl CommandPalette {
             if let Ok(hits) = app.storage.search_local(&app.workspace_id, q, 12) {
                 for h in hits {
                     let is_db = h.item_type == "database";
-                    let icon = h
-                        .icon
-                        .unwrap_or_else(|| if is_db { "🗂".into() } else { "📄".into() });
+                    let icon =
+                        h.icon
+                            .unwrap_or_else(|| if is_db { "🗂".into() } else { "📄".into() });
                     out.push(PaletteEntry {
                         badge: if is_db { "DB".into() } else { "PAGE".into() },
                         label: format!("{icon} {}", h.title),
@@ -85,22 +85,70 @@ impl CommandPalette {
 
         // 2. Workspace commands
         let commands = [
-            ("Quick Append Block (/h1, /todo, /callout)", "a", Action::OpenQuickAppend),
-            ("New Child Page / Database Item", "n", Action::OpenNewPageModal),
-            ("Edit Active Page (In-Terminal Markdown)", "e", Action::OpenPageEditor),
-            ("Open in External $EDITOR", "Ctrl+E", Action::RequestExternalEditor),
-            ("Toggle Page Width (Centered / Full)", "w", Action::TogglePageWidth),
+            (
+                "Quick Append Block (/h1, /todo, /callout)",
+                "a",
+                Action::OpenQuickAppend,
+            ),
+            (
+                "New Child Page / Database Item",
+                "n",
+                Action::OpenNewPageModal,
+            ),
+            (
+                "Edit Active Page (In-Terminal Markdown)",
+                "e",
+                Action::OpenPageEditor,
+            ),
+            (
+                "Open in External $EDITOR",
+                "Ctrl+E",
+                Action::RequestExternalEditor,
+            ),
+            (
+                "Toggle Page Width (Centered / Full)",
+                "w",
+                Action::TogglePageWidth,
+            ),
             ("Toggle Favorite Star", "f", Action::ToggleFavorite),
-            ("Toggle Comments Peek Drawer", "C", Action::ToggleCommentsDrawer),
-            ("Switch Notion Workspace", "Ctrl+S", Action::OpenOverlay(OverlayKind::WorkspaceSwitcher)),
+            (
+                "Toggle Comments Peek Drawer",
+                "C",
+                Action::ToggleCommentsDrawer,
+            ),
+            (
+                "Switch Notion Workspace",
+                "Ctrl+S",
+                Action::OpenOverlay(OverlayKind::WorkspaceSwitcher),
+            ),
             ("Sync Workspace Now", "Ctrl+R", Action::RefreshAll),
-            ("Full Resync Workspace (slow, finds older pages)", "", Action::FullResync),
+            (
+                "Full Resync Workspace (slow, finds older pages)",
+                "",
+                Action::FullResync,
+            ),
             ("Extract Links from Page", "u", Action::OpenLinkExtractor),
             ("Preview Page Images (HD)", "v", Action::OpenImagePreview),
-            ("Open File Picker (zoxide)", "Ctrl+F", Action::OpenFilePicker),
-            ("Open Active Item in Browser", "o", Action::OpenActiveInBrowser),
-            ("Settings & Palettes", "Ctrl+,", Action::OpenOverlay(OverlayKind::Settings)),
-            ("Keyboard Shortcuts Help", "?", Action::OpenOverlay(OverlayKind::Help)),
+            (
+                "Open File Picker (zoxide)",
+                "Ctrl+F",
+                Action::OpenFilePicker,
+            ),
+            (
+                "Open Active Item in Browser",
+                "o",
+                Action::OpenActiveInBrowser,
+            ),
+            (
+                "Settings & Palettes",
+                "Ctrl+,",
+                Action::OpenOverlay(OverlayKind::Settings),
+            ),
+            (
+                "Keyboard Shortcuts Help",
+                "?",
+                Action::OpenOverlay(OverlayKind::Help),
+            ),
         ];
 
         for (label, sc, act) in commands {
@@ -153,7 +201,8 @@ impl CommandPalette {
                 OverlayOutcome::Handled
             }
             Action::MouseScroll { delta, .. } => {
-                self.selected = scroll_selection_clamped(self.selected, items.len(), *delta as isize);
+                self.selected =
+                    scroll_selection_clamped(self.selected, items.len(), *delta as isize);
                 OverlayOutcome::Handled
             }
             Action::Backspace => {
@@ -236,9 +285,13 @@ impl CommandPalette {
                 Style::default().bg(theme.bg_elevated).fg(theme.fg_primary)
             };
             let badge_style = if entry.badge == "DB" {
-                Style::default().fg(theme.accent_soft).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .fg(theme.accent_soft)
+                    .add_modifier(Modifier::BOLD)
             } else if entry.badge == "PAGE" {
-                Style::default().fg(theme.success).add_modifier(Modifier::BOLD)
+                Style::default()
+                    .fg(theme.success)
+                    .add_modifier(Modifier::BOLD)
             } else {
                 theme.muted_style()
             };
@@ -256,7 +309,12 @@ impl CommandPalette {
                 Paragraph::new(line).style(style),
                 Rect::new(inner.x, y, inner.width, 1),
             );
-            hitmap.add_line(inner.x, y, inner.width, HitTarget::OverlayItem { index: idx });
+            hitmap.add_line(
+                inner.x,
+                y,
+                inner.width,
+                HitTarget::OverlayItem { index: idx },
+            );
         }
     }
 }

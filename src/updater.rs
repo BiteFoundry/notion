@@ -101,12 +101,12 @@ pub async fn check_or_apply_update_at(
         req = req.header(AUTHORIZATION, format!("Bearer {tok}"));
     }
 
-    let resp = req
-        .send()
-        .await
-        .map_err(|err| {
-            crate::http::transport_error(err, format!("GitHub Release lookup request failed: {release_api_url}"))
-        })?;
+    let resp = req.send().await.map_err(|err| {
+        crate::http::transport_error(
+            err,
+            format!("GitHub Release lookup request failed: {release_api_url}"),
+        )
+    })?;
 
     if !resp.status().is_success() {
         let status = resp.status();
@@ -165,12 +165,11 @@ pub async fn check_or_apply_update_at(
         );
     };
 
-    let asset_bytes =
-        download_asset_bytes(&client, asset, &ua, token.as_deref(), api_base).await?;
+    let asset_bytes = download_asset_bytes(&client, asset, &ua, token.as_deref(), api_base).await?;
     let sums_bytes =
         download_asset_bytes(&client, sums_asset, &ua, token.as_deref(), api_base).await?;
-    let sums_text = String::from_utf8(sums_bytes)
-        .context("SHA256SUMS.txt is not valid UTF-8 text")?;
+    let sums_text =
+        String::from_utf8(sums_bytes).context("SHA256SUMS.txt is not valid UTF-8 text")?;
     verify_sha256_sums(&sums_text, &asset.name, &asset_bytes)?;
 
     let extracted_bytes = extract_binary_from_asset(&asset.name, &asset_bytes)?;
@@ -189,11 +188,7 @@ pub async fn check_or_apply_update_at(
 }
 
 async fn discover_github_token(api_base_url: &str) -> Option<String> {
-    for var in [
-        "NOTION_GITHUB_TOKEN",
-        "GH_TOKEN",
-        "GITHUB_TOKEN",
-    ] {
+    for var in ["NOTION_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"] {
         if let Ok(val) = std::env::var(var) {
             let trimmed = val.trim();
             if !trimmed.is_empty() {
@@ -301,12 +296,12 @@ async fn download_asset_bytes(
                 req = req.header(AUTHORIZATION, format!("Bearer {tok}"));
             }
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|err| {
-                crate::http::transport_error(err, format!("Asset download request failed: {}", asset.name))
-            })?;
+        let resp = req.send().await.map_err(|err| {
+            crate::http::transport_error(
+                err,
+                format!("Asset download request failed: {}", asset.name),
+            )
+        })?;
         if resp.status().is_success() {
             return resp
                 .bytes()
@@ -329,12 +324,12 @@ async fn download_asset_bytes(
                 req = req.header(AUTHORIZATION, format!("Bearer {tok}"));
             }
         }
-        let resp = req
-            .send()
-            .await
-            .map_err(|err| {
-                crate::http::transport_error(err, format!("Asset API download request failed: {}", asset.name))
-            })?;
+        let resp = req.send().await.map_err(|err| {
+            crate::http::transport_error(
+                err,
+                format!("Asset API download request failed: {}", asset.name),
+            )
+        })?;
         if resp.status().is_success() {
             return resp
                 .bytes()
@@ -343,7 +338,10 @@ async fn download_asset_bytes(
                 .with_context(|| format!("Failed to download asset body: {}", asset.name));
         }
         let status = resp.status();
-        bail!("Failed to download asset '{}' via API (HTTP {status})", asset.name);
+        bail!(
+            "Failed to download asset '{}' via API (HTTP {status})",
+            asset.name
+        );
     }
 
     bail!("Asset '{}' has no download URL", asset.name);
@@ -351,11 +349,7 @@ async fn download_asset_bytes(
 
 pub(crate) fn parse_semver(version: &str) -> Result<(u64, u64, u64)> {
     let stripped = strip_tag_v(version.trim());
-    let core = stripped
-        .split(['-', '+'])
-        .next()
-        .unwrap_or(stripped)
-        .trim();
+    let core = stripped.split(['-', '+']).next().unwrap_or(stripped).trim();
     let mut parts = core.split('.');
     let major: u64 = parts
         .next()
@@ -439,7 +433,10 @@ fn select_platform_asset_for<'a>(
         }
     }
     for candidate in &candidates {
-        if let Some(found) = assets.iter().find(|a| a.name.eq_ignore_ascii_case(candidate)) {
+        if let Some(found) = assets
+            .iter()
+            .find(|a| a.name.eq_ignore_ascii_case(candidate))
+        {
             return Some(found);
         }
     }
@@ -466,10 +463,7 @@ pub(crate) fn verify_sha256_sums(
         };
         let clean_name = file_part.trim_start_matches(['*', '.', '/']);
         if clean_name == asset_name
-            || Path::new(clean_name)
-                .file_name()
-                .and_then(|n| n.to_str())
-                == Some(asset_name)
+            || Path::new(clean_name).file_name().and_then(|n| n.to_str()) == Some(asset_name)
         {
             expected_hex = Some(hash.to_ascii_lowercase());
             break;
@@ -482,9 +476,7 @@ pub(crate) fn verify_sha256_sums(
 
     let actual = hex::encode(Sha256::digest(asset_bytes));
     if !actual.eq_ignore_ascii_case(&expected) {
-        bail!(
-            "SHA-256 verification failed ({asset_name}): expected {expected}, actual {actual}"
-        );
+        bail!("SHA-256 verification failed ({asset_name}): expected {expected}, actual {actual}");
     }
     Ok(())
 }
@@ -564,8 +556,12 @@ fn extract_binary_from_asset(asset_name: &str, asset_bytes: &[u8]) -> Result<Vec
     let tmp = TempExtractDir::create()
         .context("Failed to create temporary directory for update extraction")?;
     let archive_path = tmp.path().join(asset_name);
-    std::fs::write(&archive_path, asset_bytes)
-        .with_context(|| format!("Failed to save temporary archive: {}", archive_path.display()))?;
+    std::fs::write(&archive_path, asset_bytes).with_context(|| {
+        format!(
+            "Failed to save temporary archive: {}",
+            archive_path.display()
+        )
+    })?;
 
     let extract_dir = tmp.path().join("extracted");
     std::fs::create_dir_all(&extract_dir)?;
@@ -645,15 +641,23 @@ pub(crate) fn replace_executable_at(target_exe: &Path, new_bytes: &[u8]) -> Resu
         })?;
     }
 
-    std::fs::write(&new_path, new_bytes)
-        .with_context(|| format!("Failed to write temporary new binary: {}", new_path.display()))?;
+    std::fs::write(&new_path, new_bytes).with_context(|| {
+        format!(
+            "Failed to write temporary new binary: {}",
+            new_path.display()
+        )
+    })?;
 
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let perms = std::fs::Permissions::from_mode(0o755);
-        std::fs::set_permissions(&new_path, perms)
-            .with_context(|| format!("Failed to set executable permissions: {}", new_path.display()))?;
+        std::fs::set_permissions(&new_path, perms).with_context(|| {
+            format!(
+                "Failed to set executable permissions: {}",
+                new_path.display()
+            )
+        })?;
     }
 
     if old_path.symlink_metadata().is_ok() {

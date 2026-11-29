@@ -65,7 +65,10 @@ impl PathInputState {
             .borders(Borders::ALL)
             .border_type(BorderType::Rounded)
             .style(Style::default().bg(theme.bg_elevated).fg(theme.fg))
-            .title(Line::from(Span::styled(" File Path · Enter Open · Esc Cancel ", theme.title(true))))
+            .title(Line::from(Span::styled(
+                " File Path · Enter Open · Esc Cancel ",
+                theme.title(true),
+            )))
             .border_style(theme.border_style(true));
         let inner = block.inner(rect);
         frame.render_widget(block, rect);

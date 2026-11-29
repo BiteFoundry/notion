@@ -120,7 +120,8 @@ pub(crate) fn paragraph_json(id: &str, parent_block_id: &str, content: &str) -> 
     })
 }
 
-pub(crate) async fn start_column_mock_server() -> (String, ColumnMockState, tokio::task::JoinHandle<()>) {
+pub(crate) async fn start_column_mock_server(
+) -> (String, ColumnMockState, tokio::task::JoinHandle<()>) {
     let state = ColumnMockState::seeded();
     let ret = state.clone();
 
@@ -154,29 +155,35 @@ pub(crate) async fn start_column_mock_server() -> (String, ColumnMockState, toki
         )
         .route(
             "/v1/blocks/{id}/children",
-            get(|State(st): State<ColumnMockState>, AxumPath(id): AxumPath<String>| async move {
-                if id == PAGE_ID && st.drift_on_next_root_get.swap(false, Ordering::SeqCst) {
-                    let mut map = st.blocks_by_parent.lock().unwrap();
-                    if let Some(right_children) = map.get_mut(COL_RIGHT_ID) {
-                        if let Some(p) = right_children.first_mut() {
-                            *p = paragraph_json(PARA_RIGHT_ID, COL_RIGHT_ID, "RIGHT REMOTE DRIFT");
+            get(
+                |State(st): State<ColumnMockState>, AxumPath(id): AxumPath<String>| async move {
+                    if id == PAGE_ID && st.drift_on_next_root_get.swap(false, Ordering::SeqCst) {
+                        let mut map = st.blocks_by_parent.lock().unwrap();
+                        if let Some(right_children) = map.get_mut(COL_RIGHT_ID) {
+                            if let Some(p) = right_children.first_mut() {
+                                *p = paragraph_json(
+                                    PARA_RIGHT_ID,
+                                    COL_RIGHT_ID,
+                                    "RIGHT REMOTE DRIFT",
+                                );
+                            }
                         }
                     }
-                }
-                let list = st
-                    .blocks_by_parent
-                    .lock()
-                    .unwrap()
-                    .get(&id)
-                    .cloned()
-                    .unwrap_or_default();
-                Json(json!({
-                    "object": "list",
-                    "results": list,
-                    "has_more": false,
-                    "next_cursor": Value::Null
-                }))
-            })
+                    let list = st
+                        .blocks_by_parent
+                        .lock()
+                        .unwrap()
+                        .get(&id)
+                        .cloned()
+                        .unwrap_or_default();
+                    Json(json!({
+                        "object": "list",
+                        "results": list,
+                        "has_more": false,
+                        "next_cursor": Value::Null
+                    }))
+                },
+            )
             .patch(
                 |State(st): State<ColumnMockState>,
                  AxumPath(id): AxumPath<String>,
@@ -218,15 +225,21 @@ pub(crate) async fn start_column_mock_server() -> (String, ColumnMockState, toki
         )
         .route(
             "/v1/blocks/{id}",
-            get(|State(st): State<ColumnMockState>, AxumPath(id): AxumPath<String>| async move {
-                let map = st.blocks_by_parent.lock().unwrap();
-                for list in map.values() {
-                    if let Some(blk) = list.iter().find(|b| b["id"] == id) {
-                        return (StatusCode::OK, Json(blk.clone())).into_response();
+            get(
+                |State(st): State<ColumnMockState>, AxumPath(id): AxumPath<String>| async move {
+                    let map = st.blocks_by_parent.lock().unwrap();
+                    for list in map.values() {
+                        if let Some(blk) = list.iter().find(|b| b["id"] == id) {
+                            return (StatusCode::OK, Json(blk.clone())).into_response();
+                        }
                     }
-                }
-                (StatusCode::NOT_FOUND, Json(json!({ "code": "object_not_found" }))).into_response()
-            })
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({ "code": "object_not_found" })),
+                    )
+                        .into_response()
+                },
+            )
             .patch(
                 |State(st): State<ColumnMockState>,
                  AxumPath(id): AxumPath<String>,
@@ -262,7 +275,10 @@ pub(crate) async fn start_column_mock_server() -> (String, ColumnMockState, toki
                             return (StatusCode::OK, Json(blk.clone())).into_response();
                         }
                     }
-                    (StatusCode::NOT_FOUND, Json(json!({ "code": "object_not_found" })))
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({ "code": "object_not_found" })),
+                    )
                         .into_response()
                 },
             )
@@ -309,7 +325,11 @@ pub(crate) fn write_editor_script(dir: &std::path::Path, name: &str, body_script
     }
 }
 
-pub(crate) fn notion_cli_cmd(base_url: &str, cfg_dir: &std::path::Path, data_dir: &std::path::Path) -> Command {
+pub(crate) fn notion_cli_cmd(
+    base_url: &str,
+    cfg_dir: &std::path::Path,
+    data_dir: &std::path::Path,
+) -> Command {
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_notion"));
     cmd.env("NOTION_API_BASE_URL", format!("{base_url}/v1"))
         .env("NOTION_TOKEN", "ntn_mock_token")

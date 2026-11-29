@@ -1,7 +1,7 @@
 use super::*;
 use crate::models::{NotionBlock, NotionComment, NotionDatabase, NotionPage, NotionPageDetail};
-use serde_json::Value;
 use clap::error::ErrorKind;
+use serde_json::Value;
 
 #[test]
 fn offset_page_boundaries() {
@@ -52,8 +52,8 @@ const TWO_LINES: &str = "- first\n- second";
 fn parses_hyphen_text_for_all_audited_notion_commands() {
     // 1. pages create --title / --body
     let cli = parse_cli_from([
-        "notion", "pages", "create", "--parent", "page", "--title", KO_ITEM, "--body",
-        TWO_LINES, "--json",
+        "notion", "pages", "create", "--parent", "page", "--title", KO_ITEM, "--body", TWO_LINES,
+        "--json",
     ])
     .unwrap();
     match cli.command {
@@ -76,11 +76,12 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
     }
 
     // 2. pages append
-    let cli = parse_cli_from(["notion", "pages", "append", "page", TWO_LINES, "--json"])
-        .unwrap();
+    let cli = parse_cli_from(["notion", "pages", "append", "page", TWO_LINES, "--json"]).unwrap();
     match cli.command {
         Some(Command::Pages {
-            action: PagesCommand::Append { page, body, json, .. },
+            action: PagesCommand::Append {
+                page, body, json, ..
+            },
         }) => {
             assert_eq!(page, "page");
             assert_eq!(body.as_deref(), Some(TWO_LINES));
@@ -90,11 +91,16 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
     }
 
     // 3. blocks append
-    let cli = parse_cli_from(["notion", "blocks", "append", "block", KO_ITEM, "--json"])
-        .unwrap();
+    let cli = parse_cli_from(["notion", "blocks", "append", "block", KO_ITEM, "--json"]).unwrap();
     match cli.command {
         Some(Command::Blocks {
-            action: BlocksCommand::Append { block_id, body, json, .. },
+            action:
+                BlocksCommand::Append {
+                    block_id,
+                    body,
+                    json,
+                    ..
+                },
         }) => {
             assert_eq!(block_id, "block");
             assert_eq!(body.as_deref(), Some(KO_ITEM));
@@ -104,11 +110,18 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
     }
 
     // 4. blocks edit --text
-    let cli = parse_cli_from(["notion", "blocks", "edit", "block", "--text", KO_ITEM, "--json"])
-        .unwrap();
+    let cli = parse_cli_from([
+        "notion", "blocks", "edit", "block", "--text", KO_ITEM, "--json",
+    ])
+    .unwrap();
     match cli.command {
         Some(Command::Blocks {
-            action: BlocksCommand::Edit { block_id, text, json },
+            action:
+                BlocksCommand::Edit {
+                    block_id,
+                    text,
+                    json,
+                },
         }) => {
             assert_eq!(block_id, "block");
             assert_eq!(text, KO_ITEM);
@@ -119,12 +132,25 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
 
     // 5. comments add
     let cli = parse_cli_from([
-        "notion", "comments", "add", "page", KO_ITEM, "--discussion", "disc-1", "--json",
+        "notion",
+        "comments",
+        "add",
+        "page",
+        KO_ITEM,
+        "--discussion",
+        "disc-1",
+        "--json",
     ])
     .unwrap();
     match cli.command {
         Some(Command::Comments {
-            action: CommentsCommand::Add { page, text, discussion, json },
+            action:
+                CommentsCommand::Add {
+                    page,
+                    text,
+                    discussion,
+                    json,
+                },
         }) => {
             assert_eq!(page, "page");
             assert_eq!(text, KO_ITEM);
@@ -136,12 +162,27 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
 
     // 6. db create-item --title / --body
     let cli = parse_cli_from([
-        "notion", "db", "create-item", "db", "--title", KO_ITEM, "--body", TWO_LINES, "--json",
+        "notion",
+        "db",
+        "create-item",
+        "db",
+        "--title",
+        KO_ITEM,
+        "--body",
+        TWO_LINES,
+        "--json",
     ])
     .unwrap();
     match cli.command {
         Some(Command::Db {
-            action: DbCommand::CreateItem { database, title, body, json, .. },
+            action:
+                DbCommand::CreateItem {
+                    database,
+                    title,
+                    body,
+                    json,
+                    ..
+                },
         }) => {
             assert_eq!(database, "db");
             assert_eq!(title, KO_ITEM);
@@ -152,11 +193,15 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
     }
 
     // 7. pages edit --title
-    let cli = parse_cli_from(["notion", "pages", "edit", "page", "--title", KO_ITEM, "--json"])
-        .unwrap();
+    let cli = parse_cli_from([
+        "notion", "pages", "edit", "page", "--title", KO_ITEM, "--json",
+    ])
+    .unwrap();
     match cli.command {
         Some(Command::Pages {
-            action: PagesCommand::Edit { page, title, json, .. },
+            action: PagesCommand::Edit {
+                page, title, json, ..
+            },
         }) => {
             assert_eq!(page, "page");
             assert_eq!(title.as_deref(), Some(KO_ITEM));
@@ -167,12 +212,24 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
 
     // 8. db update-item --title
     let cli = parse_cli_from([
-        "notion", "db", "update-item", "page", "--title", KO_ITEM, "--json",
+        "notion",
+        "db",
+        "update-item",
+        "page",
+        "--title",
+        KO_ITEM,
+        "--json",
     ])
     .unwrap();
     match cli.command {
         Some(Command::Db {
-            action: DbCommand::UpdateItem { page_id, title, json, .. },
+            action:
+                DbCommand::UpdateItem {
+                    page_id,
+                    title,
+                    json,
+                    ..
+                },
         }) => {
             assert_eq!(page_id, "page");
             assert_eq!(title.as_deref(), Some(KO_ITEM));
@@ -182,8 +239,10 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
     }
 
     // 9. search
-    let cli = parse_cli_from(["notion", "search", KO_ITEM, "--remote", "--limit", "5", "--json"])
-        .unwrap();
+    let cli = parse_cli_from([
+        "notion", "search", KO_ITEM, "--remote", "--limit", "5", "--json",
+    ])
+    .unwrap();
     match cli.command {
         Some(Command::Search {
             query,
@@ -204,8 +263,15 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
 #[test]
 fn preserves_flags_missing_values_equals_separator_and_help() {
     // Explicit `--flag=value` and positional `--` still allow flag-looking text.
-    let cli = parse_cli_from(["notion", "blocks", "edit", "blk", "--text=--dry-run", "--json"])
-        .unwrap();
+    let cli = parse_cli_from([
+        "notion",
+        "blocks",
+        "edit",
+        "blk",
+        "--text=--dry-run",
+        "--json",
+    ])
+    .unwrap();
     match cli.command {
         Some(Command::Blocks {
             action: BlocksCommand::Edit { text, json, .. },
@@ -216,8 +282,7 @@ fn preserves_flags_missing_values_equals_separator_and_help() {
         other => panic!("unexpected command: {other:?}"),
     }
 
-    let cli = parse_cli_from(["notion", "pages", "append", "page", "--", "--dry-run"])
-        .unwrap();
+    let cli = parse_cli_from(["notion", "pages", "append", "page", "--", "--dry-run"]).unwrap();
     match cli.command {
         Some(Command::Pages {
             action: PagesCommand::Append { body, .. },
@@ -236,7 +301,9 @@ fn preserves_flags_missing_values_equals_separator_and_help() {
         vec!["notion", "blocks", "edit", "blk", "--text", "--json"],
         vec!["notion", "blocks", "edit", "blk", "--text", "--dry-run"],
         vec!["notion", "blocks", "edit", "blk", "--text", "--help"],
-        vec!["notion", "pages", "create", "--parent", "p", "--title", "T", "--body", "--json"],
+        vec![
+            "notion", "pages", "create", "--parent", "p", "--title", "T", "--body", "--json",
+        ],
         vec!["notion", "pages", "edit", "p", "--title", "--editor"],
         vec!["notion", "db", "create-item", "db", "--title", "--json"],
         vec!["notion", "pages", "append", "page", "--dry-run"],
@@ -265,14 +332,39 @@ fn preserves_flags_missing_values_equals_separator_and_help() {
 
     // Help works both alone and after hyphen text values.
     for help_args in [
-        vec!["notion", "pages", "create", "--parent", "p", "--title", "T", "--body", KO_ITEM, "--help"],
+        vec![
+            "notion", "pages", "create", "--parent", "p", "--title", "T", "--body", KO_ITEM,
+            "--help",
+        ],
         vec!["notion", "pages", "append", "page", KO_ITEM, "--help"],
         vec!["notion", "blocks", "append", "blk", KO_ITEM, "--help"],
-        vec!["notion", "blocks", "edit", "blk", "--text", KO_ITEM, "--help"],
+        vec![
+            "notion", "blocks", "edit", "blk", "--text", KO_ITEM, "--help",
+        ],
         vec!["notion", "comments", "add", "page", KO_ITEM, "--help"],
-        vec!["notion", "db", "create-item", "db", "--title", "T", "--body", KO_ITEM, "--help"],
-        vec!["notion", "pages", "edit", "page", "--title", KO_ITEM, "--help"],
-        vec!["notion", "db", "update-item", "page", "--title", KO_ITEM, "--help"],
+        vec![
+            "notion",
+            "db",
+            "create-item",
+            "db",
+            "--title",
+            "T",
+            "--body",
+            KO_ITEM,
+            "--help",
+        ],
+        vec![
+            "notion", "pages", "edit", "page", "--title", KO_ITEM, "--help",
+        ],
+        vec![
+            "notion",
+            "db",
+            "update-item",
+            "page",
+            "--title",
+            KO_ITEM,
+            "--help",
+        ],
         vec!["notion", "search", KO_ITEM, "--help"],
         vec!["notion", "search", "--help"],
         vec!["notion", "blocks", "edit", "--help"],
@@ -288,7 +380,9 @@ fn preserves_flags_missing_values_equals_separator_and_help() {
 
     // Non-text ID, number, and enum parsers stay unchanged.
     for rejected in [
-        vec!["notion", "pages", "create", "--parent", "-bad-id", "--title", "T"],
+        vec![
+            "notion", "pages", "create", "--parent", "-bad-id", "--title", "T",
+        ],
         vec!["notion", "pages", "append", "-bad-page", KO_ITEM],
         vec!["notion", "pages", "list", "--limit", "-5"],
         vec!["notion", "pages", "get", "page", "--format", "-md"],
@@ -302,10 +396,6 @@ fn preserves_flags_missing_values_equals_separator_and_help() {
 
 #[tokio::test]
 async fn write_ops_use_cached_schema_and_retry_once_on_validation_error() {
-    use std::sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc,
-    };
     use axum::{
         extract::Path as AxumPath,
         http::StatusCode,
@@ -314,6 +404,10 @@ async fn write_ops_use_cached_schema_and_retry_once_on_validation_error() {
         Json, Router,
     };
     use serde_json::json;
+    use std::sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
+    };
     use tokio::net::TcpListener;
 
     let db_gets = Arc::new(AtomicUsize::new(0));
@@ -508,16 +602,31 @@ async fn write_ops_use_cached_schema_and_retry_once_on_validation_error() {
     )
     .await
     .unwrap();
-    assert_eq!(db_gets.load(Ordering::SeqCst), 0, "cached DB schema must skip GET /v1/databases");
-    assert_eq!(page_gets.load(Ordering::SeqCst), 0, "cached page properties must skip GET /v1/pages");
+    assert_eq!(
+        db_gets.load(Ordering::SeqCst),
+        0,
+        "cached DB schema must skip GET /v1/databases"
+    );
+    assert_eq!(
+        page_gets.load(Ordering::SeqCst),
+        0,
+        "cached page properties must skip GET /v1/pages"
+    );
 
     // Stale cache recovery: server renamed title column -> HTTP 400 validation_error ->
     // refreshes DB schema once and retries POST /v1/pages successfully.
     renamed_title_col.store(true, Ordering::SeqCst);
-    let created =
-        op_create_database_item(&client, &storage, "db-1", "Item After Rename", None, None, None)
-            .await
-            .unwrap();
+    let created = op_create_database_item(
+        &client,
+        &storage,
+        "db-1",
+        "Item After Rename",
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
     assert_eq!(created.id, "row-created");
     assert_eq!(
         db_gets.load(Ordering::SeqCst),
@@ -529,16 +638,12 @@ async fn write_ops_use_cached_schema_and_retry_once_on_validation_error() {
 
 #[tokio::test]
 async fn append_blocks_and_add_comment_update_warm_cache_without_refetch() {
+    use axum::{extract::Path as AxumPath, routing::get, Json, Router};
+    use serde_json::json;
     use std::sync::{
         atomic::{AtomicUsize, Ordering},
         Arc,
     };
-    use axum::{
-        extract::Path as AxumPath,
-        routing::get,
-        Json, Router,
-    };
-    use serde_json::json;
     use tokio::net::TcpListener;
 
     let block_gets = Arc::new(AtomicUsize::new(0));

@@ -32,30 +32,66 @@ impl AppState {
             UiMsg::DaemonDetached => {
                 ui.warning("Sync daemon detached; switched to local sync");
             }
-            UiMsg::PageRefreshed { detail, seq, task_label } => {
+            UiMsg::PageRefreshed {
+                detail,
+                seq,
+                task_label,
+            } => {
                 self.handle_page_refreshed_msg(ui, detail, seq, task_label);
             }
-            UiMsg::TodoToggleFailed { page_id, block_id, revert_checked, error } => {
+            UiMsg::TodoToggleFailed {
+                page_id,
+                block_id,
+                revert_checked,
+                error,
+            } => {
                 self.handle_todo_toggle_failed_msg(ui, &page_id, &block_id, revert_checked, error);
             }
-            UiMsg::PageEdited { page_id, generation, synced_markdown, detail } => {
+            UiMsg::PageEdited {
+                page_id,
+                generation,
+                synced_markdown,
+                detail,
+            } => {
                 self.handle_page_edited_msg(ui, page_id, generation, synced_markdown, detail);
             }
-            UiMsg::PageEditFailed { page_id, generation: _, error, edited_markdown } => {
+            UiMsg::PageEditFailed {
+                page_id,
+                generation: _,
+                error,
+                edited_markdown,
+            } => {
                 self.handle_page_edit_failed_msg(ui, page_id, error, edited_markdown);
             }
-            UiMsg::MediaUrlRefreshed { page_id, block_id, url } => {
+            UiMsg::MediaUrlRefreshed {
+                page_id,
+                block_id,
+                url,
+            } => {
                 self.handle_media_url_refreshed_msg(ui, &page_id, &block_id, &url);
             }
             UiMsg::AppendFailed { page_id, error } => {
                 self.handle_append_failed_msg(ui, &page_id, error);
             }
-            UiMsg::PageCreated { page, preview_detail } => {
+            UiMsg::PageCreated {
+                page,
+                preview_detail,
+            } => {
                 self.handle_page_created_msg(ui, page, preview_detail);
             }
-            UiMsg::WorkspaceTreeRefreshed { workspace_id, pages, databases, task_label, toast } => {
+            UiMsg::WorkspaceTreeRefreshed {
+                workspace_id,
+                pages,
+                databases,
+                task_label,
+                toast,
+            } => {
                 ui.tasks.finish(task_label, None);
-                if self.expected_workspace_id.as_ref().is_some_and(|e| *e != workspace_id) {
+                if self
+                    .expected_workspace_id
+                    .as_ref()
+                    .is_some_and(|e| *e != workspace_id)
+                {
                     return;
                 }
                 self.workspace_id = workspace_id;
@@ -78,18 +114,32 @@ impl AppState {
                 }
                 ui.success("Comment posted");
             }
-            UiMsg::BoardCardMoved { database_id, updated, column_label } => {
+            UiMsg::BoardCardMoved {
+                database_id,
+                updated,
+                column_label,
+            } => {
                 ui.tasks.finish("move card", None);
-                if let Some(row) = self.active_database_rows.iter_mut().find(|r| r.id == updated.id) {
+                if let Some(row) = self
+                    .active_database_rows
+                    .iter_mut()
+                    .find(|r| r.id == updated.id)
+                {
                     *row = updated;
                 }
                 self.clamp_db_selection(ui);
                 if !database_id.is_empty() {
-                    self.sync_ctrl.request(SyncCommand::RefreshDatabase { database_id });
+                    self.sync_ctrl
+                        .request(SyncCommand::RefreshDatabase { database_id });
                 }
                 ui.success(format!("Moved card -> {column_label}"));
             }
-            UiMsg::BoardCardMoveFailed { database_id, prev_col, prev_row, error } => {
+            UiMsg::BoardCardMoveFailed {
+                database_id,
+                prev_col,
+                prev_row,
+                error,
+            } => {
                 ui.tasks.finish("move card", Some(error.clone()));
                 if self.active_database_id.as_deref() == Some(database_id.as_str()) {
                     ui.db_board_col = prev_col;
@@ -101,7 +151,10 @@ impl AppState {
             UiMsg::WorkspaceSwitched { name, workspace_id } => {
                 self.handle_workspace_switched_msg(ui, name, workspace_id);
             }
-            UiMsg::ImageRendered { cache_key, rendered } => {
+            UiMsg::ImageRendered {
+                cache_key,
+                rendered,
+            } => {
                 let sz = rendered.approx_heap_bytes();
                 if self.image_cache_bytes + sz > MAX_IMAGE_CACHE_BYTES {
                     self.clear_image_cache();
@@ -116,7 +169,12 @@ impl AppState {
                     }
                 }
             }
-            UiMsg::HtmlPreviewLoaded { seq, title, html, mime } => {
+            UiMsg::HtmlPreviewLoaded {
+                seq,
+                title,
+                html,
+                mime,
+            } => {
                 self.handle_html_preview_loaded_msg(ui, seq, title, html, mime);
             }
             UiMsg::HtmlServed { url } => {
@@ -134,7 +192,11 @@ impl AppState {
                 ui.tasks.finish(&label, Some(error.clone()));
                 ui.error(format!("{label}: {error}"));
             }
-            UiMsg::BlockChildrenHydrated { page_id, block_id, children } => {
+            UiMsg::BlockChildrenHydrated {
+                page_id,
+                block_id,
+                children,
+            } => {
                 ui.hydrating_blocks.remove(&block_id);
                 if ui.hydrating_blocks.is_empty() {
                     ui.tasks.finish("hydrate", None);
@@ -158,8 +220,7 @@ impl AppState {
     ) {
         ui.tasks.finish(task_label, None);
         if let Some(expected) = self.expected_workspace_id.as_deref() {
-            if !detail.page.workspace_id.is_empty() && detail.page.workspace_id != expected
-            {
+            if !detail.page.workspace_id.is_empty() && detail.page.workspace_id != expected {
                 return;
             }
         }
@@ -189,9 +250,7 @@ impl AppState {
             ui.page_confirmed_blocks
                 .insert(detail.page.id.clone(), detail.blocks.clone());
         }
-        if self.active_page_id.as_deref() == Some(detail.page.id.as_str())
-            && !editing_this_page
-        {
+        if self.active_page_id.as_deref() == Some(detail.page.id.as_str()) && !editing_this_page {
             self.active_page_detail = Some(*detail);
             self.bump_blocks_gen();
             self.clamp_canvas_selection(ui);
@@ -242,11 +301,7 @@ impl AppState {
         ui.page_synced_generations
             .insert(page_id.clone(), prev_synced.max(generation));
 
-        let current_gen = ui
-            .page_edit_generations
-            .get(&page_id)
-            .copied()
-            .unwrap_or(0);
+        let current_gen = ui.page_edit_generations.get(&page_id).copied().unwrap_or(0);
 
         if generation >= current_gen {
             self.merge_page_summary(&detail.page);
@@ -288,11 +343,9 @@ impl AppState {
             }
 
             // Only launch a follow-up sync if an explicit save was queued while in flight.
-            if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id)
-            {
+            if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id) {
                 if pending_gen > generation {
-                    let known = (!synced_detail.blocks.is_empty())
-                        .then_some(synced_detail.blocks);
+                    let known = (!synced_detail.blocks.is_empty()).then_some(synced_detail.blocks);
                     if let Some(ed) = ui.inline_editor.as_mut() {
                         ed.sync_in_flight = true;
                     }
@@ -311,11 +364,10 @@ impl AppState {
                 ui.success("Saved to Notion");
             }
         } else if active_block_matches {
-            if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id)
-            {
+            if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id) {
                 if pending_gen > generation {
-                    let known = (!synced_detail.blocks.is_empty())
-                        .then_some(synced_detail.blocks.clone());
+                    let known =
+                        (!synced_detail.blocks.is_empty()).then_some(synced_detail.blocks.clone());
                     ui.page_sync_in_flight.insert(page_id.clone());
                     self.spawn_page_diff_sync(ui, page_id.clone(), pending_gen, pending_md, known);
                 }
@@ -334,11 +386,9 @@ impl AppState {
             }
             ui.success("Saved to Notion");
         } else if generation < current_gen {
-            if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id)
-            {
+            if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id) {
                 if pending_gen > generation {
-                    let known = (!synced_detail.blocks.is_empty())
-                        .then_some(synced_detail.blocks);
+                    let known = (!synced_detail.blocks.is_empty()).then_some(synced_detail.blocks);
                     ui.page_sync_in_flight.insert(page_id.clone());
                     self.spawn_page_diff_sync(ui, page_id, pending_gen, pending_md, known);
                 }
@@ -628,8 +678,12 @@ impl AppState {
         ui.tasks.begin("hydrate");
         handle.spawn(async move {
             let fetched = async {
-                let mut children = client.list_block_children(&bid, &page_id, Some(&bid)).await?;
-                client.hydrate_block_subtrees(&mut children, &page_id).await?;
+                let mut children = client
+                    .list_block_children(&bid, &page_id, Some(&bid))
+                    .await?;
+                client
+                    .hydrate_block_subtrees(&mut children, &page_id)
+                    .await?;
                 Ok::<_, anyhow::Error>(children)
             }
             .await;
@@ -684,5 +738,4 @@ impl AppState {
         self.clamp_canvas_selection(ui);
         true
     }
-
 }

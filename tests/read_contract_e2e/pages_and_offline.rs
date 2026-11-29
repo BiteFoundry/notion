@@ -853,4 +853,3 @@ async fn db_query_pages_with_cursor_without_dropping_rows() {
 
     server.abort();
 }
-

@@ -319,7 +319,9 @@ async fn e2e_http_api_server_and_mcp_tools() {
     .unwrap();
     assert_eq!(append_ok["result"]["isError"], false);
     assert_eq!(append_ok["result"]["structuredContent"]["appended"], 1);
-    assert!(append_ok["result"]["structuredContent"].get("blocks").is_none());
+    assert!(append_ok["result"]["structuredContent"]
+        .get("blocks")
+        .is_none());
     assert_eq!(
         append_ok["result"]["structuredContent"]["block_ids"]
             .as_array()
@@ -473,7 +475,10 @@ async fn e2e_tui_mouse_scroll_clamping_hitmap_and_sidebar_toggle() {
         .hitmap
         .region_of(ui::hitmap::HitTarget::SidebarToggle(roadmap_idx))
         .expect("page-roadmap should have a clickable SidebarToggle region");
-    let toggle_hit = ui_state.hitmap.hit(toggle_rect.y, toggle_rect.x + 1).unwrap();
+    let toggle_hit = ui_state
+        .hitmap
+        .hit(toggle_rect.y, toggle_rect.x + 1)
+        .unwrap();
     assert_eq!(
         toggle_hit,
         ui::hitmap::HitTarget::SidebarToggle(roadmap_idx)
@@ -532,4 +537,3 @@ async fn e2e_tui_mouse_scroll_clamping_hitmap_and_sidebar_toggle() {
 
     mock_server.abort();
 }
-

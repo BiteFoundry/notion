@@ -78,7 +78,8 @@ pub(super) fn try_dispatch(
             };
         }
         Action::SetFocus(f) => {
-            if f != Focus::Comments || (ui.comments_drawer_open && can_show_comments_drawer(app, ui))
+            if f != Focus::Comments
+                || (ui.comments_drawer_open && can_show_comments_drawer(app, ui))
             {
                 ui.focus = f;
             }
@@ -347,9 +348,18 @@ pub(super) fn try_dispatch(
             if let Some(vblk) = visible.get(idx) {
                 match &vblk.block.kind {
                     NotionBlockKind::Toggle { .. }
-                    | NotionBlockKind::Heading1 { is_toggleable: true, .. }
-                    | NotionBlockKind::Heading2 { is_toggleable: true, .. }
-                    | NotionBlockKind::Heading3 { is_toggleable: true, .. } => {
+                    | NotionBlockKind::Heading1 {
+                        is_toggleable: true,
+                        ..
+                    }
+                    | NotionBlockKind::Heading2 {
+                        is_toggleable: true,
+                        ..
+                    }
+                    | NotionBlockKind::Heading3 {
+                        is_toggleable: true,
+                        ..
+                    } => {
                         let id = vblk.block.id.clone();
                         let children_unloaded =
                             vblk.block.has_children && vblk.block.children.is_empty();
@@ -376,11 +386,8 @@ pub(super) fn try_dispatch(
                     }
                     NotionBlockKind::Image { url, .. } => {
                         if is_html_or_xml_ref(url, None) {
-                            let title = url
-                                .rsplit('/')
-                                .next()
-                                .unwrap_or("HTML Preview")
-                                .to_string();
+                            let title =
+                                url.rsplit('/').next().unwrap_or("HTML Preview").to_string();
                             let u = url.clone();
                             let bid = vblk.block.id.clone();
                             let pid = app.active_page_id.clone();
@@ -656,7 +663,8 @@ pub(super) fn try_dispatch(
             let ui_tx = app.ui_tx.clone();
             ui.tasks.begin("comment");
             tokio::spawn(async move {
-                let res = crate::cli::op_add_comment(&client, &storage, &page_id, None, &text).await;
+                let res =
+                    crate::cli::op_add_comment(&client, &storage, &page_id, None, &text).await;
                 match res {
                     Ok(comment) => {
                         let _ = ui_tx.send(UiMsg::CommentAdded { page_id, comment });

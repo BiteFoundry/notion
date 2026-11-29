@@ -126,7 +126,9 @@ where
         if client.auth().active_workspace_id().await != expected_workspace_id {
             return Err((
                 fetched_so_far,
-                anyhow::anyhow!("Active workspace changed during sync; aborted before writing cache"),
+                anyhow::anyhow!(
+                    "Active workspace changed during sync; aborted before writing cache"
+                ),
             ));
         }
 
@@ -471,9 +473,7 @@ where
     let (pages, databases, existing_owners) = tokio::task::spawn_blocking(move || -> Result<_> {
         let pages = st_read.list_page_summaries(&ws_read)?;
         let databases = st_read.list_databases(&ws_read)?;
-        let (owners, _) = st_read
-            .load_page_parent_hints(&ws_read)
-            .unwrap_or_default();
+        let (owners, _) = st_read.load_page_parent_hints(&ws_read).unwrap_or_default();
         Ok((pages, databases, owners))
     })
     .await??;
@@ -685,8 +685,8 @@ pub async fn sync_page_body(
                 if meta_changed {
                     let st_meta = storage.clone();
                     let page_meta = cached_detail.page.clone();
-                    let _ = tokio::task::spawn_blocking(move || st_meta.upsert_page(&page_meta))
-                        .await;
+                    let _ =
+                        tokio::task::spawn_blocking(move || st_meta.upsert_page(&page_meta)).await;
                 }
                 return Ok(NotionPageDetail {
                     page: cached_detail.page,
@@ -855,7 +855,8 @@ async fn fetch_and_save_forced_page_detail(
                 let st = storage.clone();
                 let ws_id = client.auth().active_workspace_id().await;
                 let id = page_id.to_owned();
-                let _ = tokio::task::spawn_blocking(move || st.mark_page_archived(&ws_id, &id)).await;
+                let _ =
+                    tokio::task::spawn_blocking(move || st.mark_page_archived(&ws_id, &id)).await;
             }
             return Err(err);
         }
@@ -871,7 +872,6 @@ async fn fetch_and_save_forced_page_detail(
     })
     .await?
 }
-
 
 /// Syncs a database schema and all its rows into SQLite (in parallel).
 /// Rows the TUI reads from a database on every background poll.
@@ -1048,7 +1048,16 @@ fn database_semantic_fields(database: &NotionDatabase) -> impl PartialEq + Seria
         synced_at: _,
     } = database;
     (
-        id, workspace_id, parent_type, parent_id, title, icon, description, schema, url, archived,
+        id,
+        workspace_id,
+        parent_type,
+        parent_id,
+        title,
+        icon,
+        description,
+        schema,
+        url,
+        archived,
         last_edited_time,
     )
 }
@@ -1170,7 +1179,8 @@ pub fn spawn_sync_engine(
                     let needs_db_upgrade = matches!(target, ActiveTarget::Database(_))
                         && db_max_rows > cur.db_max_rows;
                     if !needs_db_upgrade
-                        && (cur.mode == DetailSyncMode::Force || mode == DetailSyncMode::Conditional)
+                        && (cur.mode == DetailSyncMode::Force
+                            || mode == DetailSyncMode::Conditional)
                     {
                         // Share the single in-flight network fetch and upgrade delivery/busy semantics.
                         cur.emit_unchanged |= emit_unchanged;
@@ -1187,10 +1197,7 @@ pub fn spawn_sync_engine(
                                 summary: summary.to_string(),
                             });
                         }
-                        if pending_active
-                            .as_ref()
-                            .is_some_and(|p| p.target != target)
-                        {
+                        if pending_active.as_ref().is_some_and(|p| p.target != target) {
                             *pending_active = None;
                         }
                         return;
@@ -2026,8 +2033,8 @@ async fn run_db_refresh(
 
 #[cfg(test)]
 mod tests {
-    use std::sync::Arc;
     use super::*;
+    use std::sync::Arc;
 
     #[test]
     fn tree_digest_tracks_displayed_metadata_at_the_same_edit_time() {
@@ -2101,7 +2108,10 @@ mod tests {
 
     #[tokio::test]
     async fn run_tree_refresh_overlaps_get_me_and_workspace_search() {
-        use axum::{routing::{get, post}, Json, Router};
+        use axum::{
+            routing::{get, post},
+            Json, Router,
+        };
         use serde_json::json;
         use tokio::net::TcpListener;
         use tokio::sync::Barrier;
@@ -2175,7 +2185,9 @@ mod tests {
         .expect("get_me and workspace search must overlap via tokio::join!");
 
         assert!(result.profile_loaded, "profile_loaded should be true");
-        let (_, tree) = result.result.expect("run_tree_refresh should return tree snapshot");
+        let (_, tree) = result
+            .result
+            .expect("run_tree_refresh should return tree snapshot");
         let (_, pages, _) = tree.expect("loud tree refresh should return workspace tree");
         assert_eq!(pages.len(), 1);
         let mut saw_profile = false;
@@ -2190,7 +2202,11 @@ mod tests {
 
     #[tokio::test]
     async fn sync_workspace_tree_resolves_block_owners_concurrently() {
-        use axum::{extract::Path as AxumPath, routing::{get, post}, Json, Router};
+        use axum::{
+            extract::Path as AxumPath,
+            routing::{get, post},
+            Json, Router,
+        };
         use serde_json::json;
         use tokio::net::TcpListener;
         use tokio::sync::Barrier;
@@ -2300,7 +2316,11 @@ mod tests {
 
     #[tokio::test]
     async fn interactive_focus_prefetches_uncached_siblings_and_periodic_poll_does_not() {
-        use axum::{extract::Path as AxumPath, routing::{get, post}, Json, Router};
+        use axum::{
+            extract::Path as AxumPath,
+            routing::{get, post},
+            Json, Router,
+        };
         use serde_json::json;
         use tokio::net::TcpListener;
 
@@ -2434,13 +2454,21 @@ mod tests {
         let mut page_events = Vec::new();
         let deadline = tokio::time::Instant::now() + Duration::from_secs(3);
         loop {
-            let b_warm = storage.load_cached_children(&ws_id, "p-b").unwrap().is_some();
-            let c_warm = storage.load_cached_children(&ws_id, "p-c").unwrap().is_some();
+            let b_warm = storage
+                .load_cached_children(&ws_id, "p-b")
+                .unwrap()
+                .is_some();
+            let c_warm = storage
+                .load_cached_children(&ws_id, "p-c")
+                .unwrap()
+                .is_some();
             if b_warm && c_warm {
                 break;
             }
             if tokio::time::Instant::now() >= deadline {
-                panic!("timed out waiting for interactive sibling prefetch (b={b_warm}, c={c_warm})");
+                panic!(
+                    "timed out waiting for interactive sibling prefetch (b={b_warm}, c={c_warm})"
+                );
             }
             while let Ok(ev) = ev_rx.try_recv() {
                 if let CoreEvent::PageDetailUpdated(d) = ev {
@@ -2455,7 +2483,10 @@ mod tests {
             }
         }
         assert!(
-            storage.load_cached_children(&ws_id, "p-d").unwrap().is_none(),
+            storage
+                .load_cached_children(&ws_id, "p-d")
+                .unwrap()
+                .is_none(),
             "3rd sibling p-d must stay uncached due to SIBLING_PAGE_PREFETCH_LIMIT=2"
         );
         assert!(
@@ -2470,7 +2501,10 @@ mod tests {
             .unwrap();
         tokio::time::sleep(Duration::from_millis(280)).await;
         assert!(
-            storage.load_cached_children(&ws_id, "p-e").unwrap().is_none(),
+            storage
+                .load_cached_children(&ws_id, "p-e")
+                .unwrap()
+                .is_none(),
             "periodic background poll must never trigger sibling prefetch"
         );
 
@@ -2481,8 +2515,14 @@ mod tests {
         });
         let db_deadline = tokio::time::Instant::now() + Duration::from_secs(3);
         loop {
-            let r1 = storage.load_cached_children(&ws_id, "row-1").unwrap().is_some();
-            let r2 = storage.load_cached_children(&ws_id, "row-2").unwrap().is_some();
+            let r1 = storage
+                .load_cached_children(&ws_id, "row-1")
+                .unwrap()
+                .is_some();
+            let r2 = storage
+                .load_cached_children(&ws_id, "row-2")
+                .unwrap()
+                .is_some();
             if r1 && r2 {
                 break;
             }
@@ -2492,7 +2532,10 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         assert!(
-            storage.load_cached_children(&ws_id, "row-3").unwrap().is_none(),
+            storage
+                .load_cached_children(&ws_id, "row-3")
+                .unwrap()
+                .is_none(),
             "3rd database row must stay uncached due to SIBLING_PAGE_PREFETCH_LIMIT=2"
         );
 

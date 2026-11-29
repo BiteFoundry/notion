@@ -12,6 +12,7 @@ mod views;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use self::views::hash_string_set;
 pub use self::{
     editor_state::{
         apply_text_to_block_kind, block_editable_text, block_type_for_kind,
@@ -24,4 +25,3 @@ pub use self::{
     },
     views::{build_created_page_preview, build_optimistic_append_blocks},
 };
-pub(crate) use self::views::hash_string_set;

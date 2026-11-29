@@ -285,11 +285,9 @@ impl HtmlPreviewOverlay {
             }
             Action::MouseScroll { delta, .. } => {
                 if *delta < 0 {
-                    self.session.scroll_y =
-                        self.session.scroll_y.saturating_sub((-*delta) as u16);
+                    self.session.scroll_y = self.session.scroll_y.saturating_sub((-*delta) as u16);
                 } else {
-                    self.session.scroll_y =
-                        self.session.scroll_y.saturating_add(*delta as u16);
+                    self.session.scroll_y = self.session.scroll_y.saturating_add(*delta as u16);
                 }
                 OverlayOutcome::Handled
             }
@@ -381,12 +379,18 @@ impl HtmlPreviewOverlay {
 
         let (icon, mode_badge) = match self.session.source_kind() {
             SourceKind::Markdown => ("📝", "MD"),
-            SourceKind::Html => ("🌐", if self.session.js_active { "JS" } else { "Static" }),
+            SourceKind::Html => (
+                "🌐",
+                if self.session.js_active {
+                    "JS"
+                } else {
+                    "Static"
+                },
+            ),
         };
-        let title_budget = rect
-            .width
-            .saturating_sub(2 + if show_pills { pills_w + 2 } else { 0 })
-            as usize;
+        let title_budget =
+            rect.width
+                .saturating_sub(2 + if show_pills { pills_w + 2 } else { 0 }) as usize;
         let header = format!(
             " {icon} {} · {} ",
             crate::ui::truncate_width(&self.title, 34),
@@ -478,7 +482,9 @@ impl HtmlPreviewOverlay {
             )
         };
         let show_scrollbar = total_rows > body_h as usize && inner.width > 3;
-        let max_scroll = total_rows.saturating_sub(body_h as usize).min(u16::MAX as usize) as u16;
+        let max_scroll = total_rows
+            .saturating_sub(body_h as usize)
+            .min(u16::MAX as usize) as u16;
         self.last_max_scroll = max_scroll;
         self.session.scroll_y = sy;
         let view_start = sy as usize;
@@ -580,8 +586,7 @@ impl HtmlPreviewOverlay {
                                 let unique_id = img_preview::KITTY_PREVIEW_IMAGE_ID
                                     .saturating_add(1)
                                     .saturating_add((g.node_id.0 % 60_000) as u32);
-                                let old_id =
-                                    format!(",i={},", img_preview::KITTY_PREVIEW_IMAGE_ID);
+                                let old_id = format!(",i={},", img_preview::KITTY_PREVIEW_IMAGE_ID);
                                 let new_id = format!(",i={unique_id},");
                                 raw_payload.replacen(&old_id, &new_id, 1)
                             } else {
@@ -632,8 +637,8 @@ impl HtmlPreviewOverlay {
 
         if show_scrollbar {
             let sb_area = Rect::new(inner.right().saturating_sub(1), inner.y, 1, body_h);
-            let mut sb_state = ScrollbarState::new(max_scroll.saturating_add(1) as usize)
-                .position(sy as usize);
+            let mut sb_state =
+                ScrollbarState::new(max_scroll.saturating_add(1) as usize).position(sy as usize);
             let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
                 .thumb_style(Style::default().fg(theme.accent))
                 .track_style(theme.muted_style());
@@ -718,7 +723,10 @@ mod tests {
 
         let (app, mut ui) = make_test_state();
         let mut ov = HtmlPreviewOverlay::new("counter.html", html.to_string());
-        assert!(ov.session.js_active, "onclick handler must activate QuickJS");
+        assert!(
+            ov.session.js_active,
+            "onclick handler must activate QuickJS"
+        );
 
         let area = Rect::new(0, 0, 100, 28);
         let mut terminal = Terminal::new(TestBackend::new(100, 28)).unwrap();
@@ -769,7 +777,10 @@ mod tests {
             })
             .unwrap();
         let screen1 = buffer_text(&terminal);
-        assert!(screen1.contains("Count: 1"), "DOM mutation should show Count: 1");
+        assert!(
+            screen1.contains("Count: 1"),
+            "DOM mutation should show Count: 1"
+        );
 
         // Toggle Raw mode with 'm'
         assert_eq!(ov.handle(&Action::Input('m')), OverlayOutcome::Handled);
@@ -825,7 +836,10 @@ mod tests {
             <details><summary>More Info</summary><p>Hidden detail text</p></details>
         "#;
         let mut ov = HtmlPreviewOverlay::new("Form Test", html.to_string());
-        assert!(!ov.session.js_active, "static HTML should not spawn QuickJS");
+        assert!(
+            !ov.session.js_active,
+            "static HTML should not spawn QuickJS"
+        );
 
         // Tab to text input, Enter to edit, type & backspace, Enter to finish
         assert_eq!(ov.handle(&Action::Tab), OverlayOutcome::Handled);
@@ -956,7 +970,10 @@ mod tests {
         let pg = &ui.pending_pixel_graphics[0];
         assert!(pg.cache_key.starts_with("html:"));
         assert_eq!(pg.protocol, TerminalImageProtocol::Kitty);
-        assert!(pg.payload.as_deref().is_some_and(|p| p.starts_with("\x1b_G")));
+        assert!(pg
+            .payload
+            .as_deref()
+            .is_some_and(|p| p.starts_with("\x1b_G")));
         assert!(
             frame_cell_skipped,
             "pixel graphic cells must be marked skip=true in frame buffer"

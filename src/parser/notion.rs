@@ -122,7 +122,10 @@ fn parse_rich_text_item(item: &Value) -> RichTextSpan {
 fn parse_icon(val: Option<&Value>) -> Option<String> {
     let icon = val?;
     match icon.get("type").and_then(Value::as_str) {
-        Some("emoji") => icon.get("emoji").and_then(Value::as_str).map(str::to_string),
+        Some("emoji") => icon
+            .get("emoji")
+            .and_then(Value::as_str)
+            .map(str::to_string),
         Some("external") => icon
             .get("external")
             .and_then(|e| e.get("url"))
@@ -229,9 +232,9 @@ pub fn parse_property_value(val: &Value) -> NotionPropertyValue {
     };
     let ptype = val.get("type").and_then(Value::as_str).unwrap_or(inferred);
     match ptype {
-        "title" => NotionPropertyValue::Title(spans_plain_text(&parse_rich_text_array(
-            val.get("title"),
-        ))),
+        "title" => {
+            NotionPropertyValue::Title(spans_plain_text(&parse_rich_text_array(val.get("title"))))
+        }
         "rich_text" => NotionPropertyValue::RichText(spans_plain_text(&parse_rich_text_array(
             val.get("rich_text"),
         ))),
@@ -265,7 +268,9 @@ pub fn parse_property_value(val: &Value) -> NotionPropertyValue {
             }
         }
         "checkbox" => NotionPropertyValue::Checkbox(
-            val.get("checkbox").and_then(Value::as_bool).unwrap_or(false),
+            val.get("checkbox")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         ),
         "number" => NotionPropertyValue::Number(val.get("number").and_then(Value::as_f64)),
         "people" => NotionPropertyValue::People(
@@ -283,7 +288,9 @@ pub fn parse_property_value(val: &Value) -> NotionPropertyValue {
                 })
                 .unwrap_or_default(),
         ),
-        "url" => NotionPropertyValue::Url(val.get("url").and_then(Value::as_str).map(str::to_string)),
+        "url" => {
+            NotionPropertyValue::Url(val.get("url").and_then(Value::as_str).map(str::to_string))
+        }
         "email" => {
             NotionPropertyValue::Email(val.get("email").and_then(Value::as_str).map(str::to_string))
         }
@@ -341,7 +348,11 @@ pub fn parse_property_value(val: &Value) -> NotionPropertyValue {
                     x.get("string")
                         .and_then(Value::as_str)
                         .map(str::to_string)
-                        .or_else(|| x.get("number").and_then(Value::as_f64).map(|n| n.to_string()))
+                        .or_else(|| {
+                            x.get("number")
+                                .and_then(Value::as_f64)
+                                .map(|n| n.to_string())
+                        })
                         .or_else(|| {
                             x.get("boolean")
                                 .and_then(Value::as_bool)
@@ -723,11 +734,8 @@ pub fn parse_notion_block(
             .and_then(Value::as_bool)
             .unwrap_or(false);
     let inner = val.get(&block_type);
-    let color = NotionColor::from_notion_str(
-        inner
-            .and_then(|i| i.get("color"))
-            .and_then(Value::as_str),
-    );
+    let color =
+        NotionColor::from_notion_str(inner.and_then(|i| i.get("color")).and_then(Value::as_str));
     let rt = || parse_rich_text_array(inner.and_then(|i| i.get("rich_text")));
     let cap = || parse_rich_text_array(inner.and_then(|i| i.get("caption")));
 
@@ -1035,7 +1043,8 @@ fn collect_media_refs_rec(blocks: &[NotionBlock], out: &mut Vec<NotionMediaRef>)
                 let display_name = if !cap.trim().is_empty() {
                     cap
                 } else {
-                    file_name_from_url(url).unwrap_or_else(|| format!("image-{}.png", out.len() + 1))
+                    file_name_from_url(url)
+                        .unwrap_or_else(|| format!("image-{}.png", out.len() + 1))
                 };
                 let url_kind = sniff_content_kind(None, Some(url), None);
                 let (mime_type, is_image) = match url_kind {
@@ -1043,7 +1052,8 @@ fn collect_media_refs_rec(blocks: &[NotionBlock], out: &mut Vec<NotionMediaRef>)
                     ContentKind::Svg => ("image/svg+xml".to_string(), true),
                     _ => {
                         let mime = guess_mime_from_url(url, true);
-                        let safe = crate::img_preview::is_image_mime_or_name(&mime, Some(&display_name));
+                        let safe =
+                            crate::img_preview::is_image_mime_or_name(&mime, Some(&display_name));
                         (mime, safe)
                     }
                 };
@@ -1064,7 +1074,8 @@ fn collect_media_refs_rec(blocks: &[NotionBlock], out: &mut Vec<NotionMediaRef>)
                     .or_else(|| file_name_from_url(url))
                     .unwrap_or_else(|| format!("file-{}", out.len() + 1));
                 let mime_type = guess_mime_from_url_and_name(url, Some(&display_name), false);
-                let is_img = crate::img_preview::is_image_mime_or_name(&mime_type, Some(&display_name));
+                let is_img =
+                    crate::img_preview::is_image_mime_or_name(&mime_type, Some(&display_name));
                 out.push(NotionMediaRef {
                     block_id: blk.id.clone(),
                     url: url.clone(),
@@ -1078,7 +1089,8 @@ fn collect_media_refs_rec(blocks: &[NotionBlock], out: &mut Vec<NotionMediaRef>)
                 let display_name = if !cap.trim().is_empty() {
                     cap
                 } else {
-                    file_name_from_url(url).unwrap_or_else(|| format!("video-{}.mp4", out.len() + 1))
+                    file_name_from_url(url)
+                        .unwrap_or_else(|| format!("video-{}.mp4", out.len() + 1))
                 };
                 out.push(NotionMediaRef {
                     block_id: blk.id.clone(),
@@ -1093,7 +1105,8 @@ fn collect_media_refs_rec(blocks: &[NotionBlock], out: &mut Vec<NotionMediaRef>)
                 let display_name = if !cap.trim().is_empty() {
                     cap
                 } else {
-                    file_name_from_url(url).unwrap_or_else(|| format!("audio-{}.mp3", out.len() + 1))
+                    file_name_from_url(url)
+                        .unwrap_or_else(|| format!("audio-{}.mp3", out.len() + 1))
                 };
                 out.push(NotionMediaRef {
                     block_id: blk.id.clone(),
@@ -1108,7 +1121,8 @@ fn collect_media_refs_rec(blocks: &[NotionBlock], out: &mut Vec<NotionMediaRef>)
                 let display_name = if !cap.trim().is_empty() {
                     cap
                 } else {
-                    file_name_from_url(url).unwrap_or_else(|| format!("document-{}.pdf", out.len() + 1))
+                    file_name_from_url(url)
+                        .unwrap_or_else(|| format!("document-{}.pdf", out.len() + 1))
                 };
                 out.push(NotionMediaRef {
                     block_id: blk.id.clone(),
@@ -1269,13 +1283,22 @@ pub(crate) fn markdown_edit_ranges_with_options(
 ) -> (String, Vec<std::ops::Range<usize>>) {
     let mut lines = Vec::new();
     let mut ranges = Vec::new();
-    render_blocks_md_with_options(blocks, 0, &mut lines, Some(&mut ranges), include_column_markers);
+    render_blocks_md_with_options(
+        blocks,
+        0,
+        &mut lines,
+        Some(&mut ranges),
+        include_column_markers,
+    );
     // A rendered item (such as a code block's content) can contain multiple lines.
     let mut offsets = vec![0];
     for line in &lines {
         offsets.push(offsets.last().unwrap() + line.bytes().filter(|&b| b == b'\n').count() + 1);
     }
-    let ranges = ranges.into_iter().map(|r| offsets[r.start]..offsets[r.end]).collect();
+    let ranges = ranges
+        .into_iter()
+        .map(|r| offsets[r.start]..offsets[r.end])
+        .collect();
     (lines.join("\n"), ranges)
 }
 
@@ -1434,7 +1457,10 @@ fn render_blocks_md_with_options(
                 rich_text, icon, ..
             } => {
                 let ic = icon.as_deref().unwrap_or("💡");
-                out.push(format!("{indent}> {ic} {}", rich_text_to_markdown(rich_text)));
+                out.push(format!(
+                    "{indent}> {ic} {}",
+                    rich_text_to_markdown(rich_text)
+                ));
                 if !blk.children.is_empty() {
                     render_blocks_md_with_options(
                         &blk.children,
@@ -1635,7 +1661,10 @@ pub(crate) fn block_inline_markdown<'a>(block_type: &str, line: &'a str) -> &'a 
         "bulleted_list_item" => line.get(2..).unwrap_or_default(),
         "numbered_list_item" => strip_numbered_prefix(line).unwrap_or(line),
         "toggle" => line.strip_prefix("> ▸ ").unwrap_or(line),
-        "callout" => line.strip_prefix("> ").and_then(split_leading_emoji).map_or(line, |(_, s)| s),
+        "callout" => line
+            .strip_prefix("> ")
+            .and_then(split_leading_emoji)
+            .map_or(line, |(_, s)| s),
         "quote" => line.strip_prefix("> ").unwrap_or(line),
         _ => line,
     }
@@ -1698,7 +1727,10 @@ fn find_closing_underscore(chars: &[char], from: usize, count: usize) -> Option<
 /// `___both___`, `` `code` ``, `~~strike~~`, `$equation$`, `[text](url)`, and `\<punct>` escapes)
 /// into a Notion API `rich_text` JSON array.
 pub fn parse_inline_markdown_rich_text(input: &str) -> Vec<Value> {
-    inline_markdown_spans(input).into_iter().map(|(_, span)| span).collect()
+    inline_markdown_spans(input)
+        .into_iter()
+        .map(|(_, span)| span)
+        .collect()
 }
 
 /// Source ranges use Unicode scalar offsets, matching the editor's inline diff.
@@ -1746,10 +1778,13 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
                         let href: String = chars[close_br + 2..close_par].iter().collect();
                         if href.starts_with("http://") || href.starts_with("https://") {
                             flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                            spans.push((i..close_par + 1, json!({
-                                "type": "text",
-                                "text": { "content": label, "link": { "url": href } }
-                            })));
+                            spans.push((
+                                i..close_par + 1,
+                                json!({
+                                    "type": "text",
+                                    "text": { "content": label, "link": { "url": href } }
+                                }),
+                            ));
                             i = close_par + 1;
                             continue;
                         }
@@ -1763,22 +1798,21 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = (i + 1..len).find(|&j| chars[j] == '`') {
                 let code: String = chars[i + 1..end].iter().collect();
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 1, json!({
-                    "type": "text",
-                    "text": { "content": code },
-                    "annotations": { "code": true }
-                })));
+                spans.push((
+                    i..end + 1,
+                    json!({
+                        "type": "text",
+                        "text": { "content": code },
+                        "annotations": { "code": true }
+                    }),
+                ));
                 i = end + 1;
                 continue;
             }
         }
 
         // Inline math: $expression$ -> Notion equation rich_text span
-        if chars[i] == '$'
-            && i + 1 < len
-            && chars[i + 1] != '$'
-            && !chars[i + 1].is_whitespace()
-        {
+        if chars[i] == '$' && i + 1 < len && chars[i + 1] != '$' && !chars[i + 1].is_whitespace() {
             let mut j = i + 1;
             let mut found_end = None;
             while j < len {
@@ -1792,8 +1826,7 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
                 if chars[j] == '$' {
                     if j > i + 1
                         && !chars[j - 1].is_whitespace()
-                        && (j + 1 >= len
-                            || (chars[j + 1] != '$' && !chars[j + 1].is_ascii_digit()))
+                        && (j + 1 >= len || (chars[j + 1] != '$' && !chars[j + 1].is_ascii_digit()))
                     {
                         found_end = Some(j);
                     }
@@ -1804,10 +1837,13 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = found_end {
                 let expr: String = chars[i + 1..end].iter().collect();
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 1, json!({
-                    "type": "equation",
-                    "equation": { "expression": expr }
-                })));
+                spans.push((
+                    i..end + 1,
+                    json!({
+                        "type": "equation",
+                        "equation": { "expression": expr }
+                    }),
+                ));
                 i = end + 1;
                 continue;
             }
@@ -1818,11 +1854,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_delim(&chars, i + 3, &['*', '*', '*']) {
                 let text = unescape_inline_chars(&chars[i + 3..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 3, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "bold": true, "italic": true }
-                })));
+                spans.push((
+                    i..end + 3,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "bold": true, "italic": true }
+                    }),
+                ));
                 i = end + 3;
                 continue;
             }
@@ -1840,11 +1879,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_underscore(&chars, i + 3, 3) {
                 let text = unescape_inline_chars(&chars[i + 3..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 3, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "bold": true, "italic": true }
-                })));
+                spans.push((
+                    i..end + 3,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "bold": true, "italic": true }
+                    }),
+                ));
                 i = end + 3;
                 continue;
             }
@@ -1855,11 +1897,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_delim(&chars, i + 2, &['*', '*']) {
                 let text = unescape_inline_chars(&chars[i + 2..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 2, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "bold": true }
-                })));
+                spans.push((
+                    i..end + 2,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "bold": true }
+                    }),
+                ));
                 i = end + 2;
                 continue;
             }
@@ -1876,11 +1921,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_underscore(&chars, i + 2, 2) {
                 let text = unescape_inline_chars(&chars[i + 2..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 2, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "bold": true }
-                })));
+                spans.push((
+                    i..end + 2,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "bold": true }
+                    }),
+                ));
                 i = end + 2;
                 continue;
             }
@@ -1891,11 +1939,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_delim(&chars, i + 2, &['~', '~']) {
                 let text = unescape_inline_chars(&chars[i + 2..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 2, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "strikethrough": true }
-                })));
+                spans.push((
+                    i..end + 2,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "strikethrough": true }
+                    }),
+                ));
                 i = end + 2;
                 continue;
             }
@@ -1906,11 +1957,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_delim(&chars, i + 1, &['*']) {
                 let text = unescape_inline_chars(&chars[i + 1..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 1, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "italic": true }
-                })));
+                spans.push((
+                    i..end + 1,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "italic": true }
+                    }),
+                ));
                 i = end + 1;
                 continue;
             }
@@ -1926,11 +1980,14 @@ pub(crate) fn inline_markdown_spans(input: &str) -> Vec<(std::ops::Range<usize>,
             if let Some(end) = find_closing_underscore(&chars, i + 1, 1) {
                 let text = unescape_inline_chars(&chars[i + 1..end]);
                 flush_plain(&mut plain_buf, &mut plain_start, i, &mut spans);
-                spans.push((i..end + 1, json!({
-                    "type": "text",
-                    "text": { "content": text },
-                    "annotations": { "italic": true }
-                })));
+                spans.push((
+                    i..end + 1,
+                    json!({
+                        "type": "text",
+                        "text": { "content": text },
+                        "annotations": { "italic": true }
+                    }),
+                ));
                 i = end + 1;
                 continue;
             }
@@ -1964,7 +2021,9 @@ fn leading_indent_level(raw: &str) -> usize {
 
 /// Keeps a cell on one table row: `|` would start a new cell and a newline a new row.
 fn escape_table_cell(cell: &str) -> String {
-    cell.replace('|', "\\|").replace("\r\n", "<br>").replace('\n', "<br>")
+    cell.replace('|', "\\|")
+        .replace("\r\n", "<br>")
+        .replace('\n', "<br>")
 }
 
 fn split_markdown_table_row(line: &str) -> Vec<String> {
@@ -2003,9 +2062,7 @@ pub(crate) fn is_markdown_table_separator(line: &str) -> bool {
     !cells.is_empty()
         && cells.iter().all(|cell| {
             let t = cell.trim();
-            !t.is_empty()
-                && t.chars().all(|ch| ch == '-' || ch == ':')
-                && t.contains('-')
+            !t.is_empty() && t.chars().all(|ch| ch == '-' || ch == ':') && t.contains('-')
         })
 }
 
@@ -2081,10 +2138,7 @@ fn push_list_block(
     if let Some((root_idx, root_indent)) = *active_list_root {
         if indent > root_indent {
             if let Some(root) = blocks.get_mut(root_idx) {
-                if let Some(root_type) = root
-                    .get("type")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
+                if let Some(root_type) = root.get("type").and_then(Value::as_str).map(str::to_owned)
                 {
                     if let Some(obj) = root.get_mut(&root_type).and_then(Value::as_object_mut) {
                         let entry = obj
@@ -2468,7 +2522,8 @@ pub fn parse_slash_command_blocks(input: &str) -> Vec<Value> {
         })];
     }
     if let Some(rest) = trimmed.strip_prefix("/callout ") {
-        let (icon, body) = split_leading_emoji(rest.trim()).unwrap_or(("💡".to_string(), rest.trim()));
+        let (icon, body) =
+            split_leading_emoji(rest.trim()).unwrap_or(("💡".to_string(), rest.trim()));
         return vec![json!({
             "object": "block",
             "type": "callout",
@@ -2834,9 +2889,9 @@ pub fn partition_blocks_around_anchors(
                     let next_keys: Vec<(String, String)> =
                         seg.iter().map(block_comparison_key).collect();
                     find_key_subslice(&new_keys, &next_keys, cursor).or_else(|| {
-                        next_keys
-                            .first()
-                            .and_then(|k| find_key_subslice(&new_keys, std::slice::from_ref(k), cursor))
+                        next_keys.first().and_then(|k| {
+                            find_key_subslice(&new_keys, std::slice::from_ref(k), cursor)
+                        })
                     })
                 });
                 if let Some(pos) = next_match {
@@ -2955,9 +3010,16 @@ fn set_heading_toggleable(blk: &mut NotionBlock) {
 fn is_toggleable_heading(blk: &NotionBlock) -> bool {
     matches!(
         blk.kind,
-        NotionBlockKind::Heading1 { is_toggleable: true, .. }
-            | NotionBlockKind::Heading2 { is_toggleable: true, .. }
-            | NotionBlockKind::Heading3 { is_toggleable: true, .. }
+        NotionBlockKind::Heading1 {
+            is_toggleable: true,
+            ..
+        } | NotionBlockKind::Heading2 {
+            is_toggleable: true,
+            ..
+        } | NotionBlockKind::Heading3 {
+            is_toggleable: true,
+            ..
+        }
     )
 }
 
@@ -3112,11 +3174,10 @@ fn merge_optimistic_blocks(
 
     let mut final_blocks: Vec<NotionBlock> = Vec::with_capacity(new_parsed.len() + anchors.len());
 
-    for (seg_idx, (old_editable, range)) in
-        old_segments.into_iter().zip(new_ranges).enumerate()
-    {
+    for (seg_idx, (old_editable, range)) in old_segments.into_iter().zip(new_ranges).enumerate() {
         let mut seg_new: Vec<NotionBlock> = new_parsed[range].to_vec();
-        let old_keys: Vec<(String, String)> = old_editable.iter().map(block_comparison_key).collect();
+        let old_keys: Vec<(String, String)> =
+            old_editable.iter().map(block_comparison_key).collect();
         let new_keys: Vec<(String, String)> = seg_new.iter().map(block_comparison_key).collect();
 
         let mut prefix_len = 0usize;
@@ -3141,7 +3202,12 @@ fn merge_optimistic_blocks(
         {
             let old_idx = old_editable.len() - 1 - suffix_len;
             let new_idx = seg_new.len() - 1 - suffix_len;
-            adopt_existing_block(&old_editable[old_idx], &mut seg_new[new_idx], page_id, opt_counter);
+            adopt_existing_block(
+                &old_editable[old_idx],
+                &mut seg_new[new_idx],
+                page_id,
+                opt_counter,
+            );
             suffix_len += 1;
         }
 
@@ -3178,7 +3244,10 @@ mod tests {
             id: format!("row-{}", cells[0]),
             block_type: "table_row".into(),
             kind: NotionBlockKind::TableRow {
-                cells: cells.iter().map(|c| vec![RichTextSpan::plain(*c)]).collect(),
+                cells: cells
+                    .iter()
+                    .map(|c| vec![RichTextSpan::plain(*c)])
+                    .collect(),
             },
             ..Default::default()
         };
@@ -3328,7 +3397,10 @@ mod tests {
                 "date": { "start": "2026-01-01", "end": null }
             }
         }));
-        assert_eq!(single_date, NotionPropertyValue::Rollup("2026-01-01".into()));
+        assert_eq!(
+            single_date,
+            NotionPropertyValue::Rollup("2026-01-01".into())
+        );
 
         let incomplete = parse_property_value(&json!({
             "type": "rollup",
@@ -3399,7 +3471,10 @@ mod tests {
         ];
         assert_eq!(
             incomplete_block_ids(&blocks),
-            vec!["blk-nested-missing".to_string(), "blk-top-missing".to_string()]
+            vec![
+                "blk-nested-missing".to_string(),
+                "blk-top-missing".to_string()
+            ]
         );
     }
 
@@ -3462,9 +3537,18 @@ mod tests {
         let rows = blocks[0]["table"]["children"].as_array().unwrap();
         assert_eq!(rows.len(), 4); // header + 3 body rows
         assert_eq!(rows[0]["type"], "table_row");
-        assert_eq!(rows[0]["table_row"]["cells"][0][0]["text"]["content"], "Area");
-        assert_eq!(rows[1]["table_row"]["cells"][0][0]["text"]["content"], "CLI");
-        assert_eq!(rows[1]["table_row"]["cells"][0][0]["annotations"]["bold"], true);
+        assert_eq!(
+            rows[0]["table_row"]["cells"][0][0]["text"]["content"],
+            "Area"
+        );
+        assert_eq!(
+            rows[1]["table_row"]["cells"][0][0]["text"]["content"],
+            "CLI"
+        );
+        assert_eq!(
+            rows[1]["table_row"]["cells"][0][0]["annotations"]["bold"],
+            true
+        );
         // Truncated extra cell to width 3
         assert_eq!(rows[2]["table_row"]["cells"].as_array().unwrap().len(), 3);
         // Padded missing cell to width 3
@@ -3679,7 +3763,8 @@ mod tests {
         );
 
         // 2. H4..H6 down-mapped to heading_3 + single-line and multi-line `$$...$$` equation blocks
-        let doc_md = "#### H4 Title\n##### H5 Title\n###### H6 Title\n\n$$x+y$$\n\n$$\nE = mc^2\n+ 1\n$$";
+        let doc_md =
+            "#### H4 Title\n##### H5 Title\n###### H6 Title\n\n$$x+y$$\n\n$$\nE = mc^2\n+ 1\n$$";
         let doc_blocks = markdown_to_notion_blocks(doc_md);
         assert_eq!(doc_blocks.len(), 5);
         assert_eq!(doc_blocks[0]["type"], "heading_3");
@@ -3714,8 +3799,12 @@ mod tests {
         let rich = parse_inline_markdown_rich_text(
             "pre _italic_ __bold__ ***both*** ___also___ $a+b$ \\*lit\\* snake_case_var $5 and $10",
         );
-        assert!(rich.iter().any(|v| v["text"]["content"] == "italic" && v["annotations"]["italic"] == true));
-        assert!(rich.iter().any(|v| v["text"]["content"] == "bold" && v["annotations"]["bold"] == true));
+        assert!(rich
+            .iter()
+            .any(|v| v["text"]["content"] == "italic" && v["annotations"]["italic"] == true));
+        assert!(rich
+            .iter()
+            .any(|v| v["text"]["content"] == "bold" && v["annotations"]["bold"] == true));
         assert!(rich.iter().any(|v| {
             v["text"]["content"] == "both"
                 && v["annotations"]["bold"] == true
@@ -3762,7 +3851,12 @@ mod tests {
         );
     }
 
-    fn opt_block(id: &str, block_type: &str, kind: NotionBlockKind, children: Vec<NotionBlock>) -> NotionBlock {
+    fn opt_block(
+        id: &str,
+        block_type: &str,
+        kind: NotionBlockKind,
+        children: Vec<NotionBlock>,
+    ) -> NotionBlock {
         NotionBlock {
             id: id.into(),
             page_id: "page-opt".into(),
@@ -3843,32 +3937,49 @@ mod tests {
         // Editing a sibling leaves the unchanged toggle's subtree exactly as it was.
         let edited = detail.markdown.replace("Outro", "Outro edited");
         apply_optimistic_markdown_to_detail(&mut detail, &edited);
-        assert_eq!(ids(&detail.blocks), vec!["blk-intro", "blk-toggle", "blk-outro"]);
+        assert_eq!(
+            ids(&detail.blocks),
+            vec!["blk-intro", "blk-toggle", "blk-outro"]
+        );
         assert_eq!(detail.blocks[2].plain_text(), "Outro edited");
         let toggle = &detail.blocks[1];
         assert!(toggle.has_children);
-        assert_eq!(ids(&toggle.children), vec!["blk-child-a", "blk-bullet", "blk-code"]);
+        assert_eq!(
+            ids(&toggle.children),
+            vec!["blk-child-a", "blk-bullet", "blk-code"]
+        );
         assert_eq!(ids(&toggle.children[1].children), vec!["blk-grand"]);
         assert_eq!(toggle.children[2].plain_text(), "fn a() {\n\n    x\n}");
 
         // Editing a child line updates it in place under its toggle (same ID, no copies).
         let edited = detail.markdown.replace("Child A", "Child A2");
         apply_optimistic_markdown_to_detail(&mut detail, &edited);
-        assert_eq!(ids(&detail.blocks), vec!["blk-intro", "blk-toggle", "blk-outro"]);
+        assert_eq!(
+            ids(&detail.blocks),
+            vec!["blk-intro", "blk-toggle", "blk-outro"]
+        );
         let toggle = &detail.blocks[1];
-        assert_eq!(ids(&toggle.children), vec!["blk-child-a", "blk-bullet", "blk-code"]);
+        assert_eq!(
+            ids(&toggle.children),
+            vec!["blk-child-a", "blk-bullet", "blk-code"]
+        );
         assert_eq!(toggle.children[0].plain_text(), "Child A2");
         assert_eq!(ids(&toggle.children[1].children), vec!["blk-grand"]);
 
         // A child added under the toggle stays nested with a placeholder ID.
-        let edited = detail.markdown.replace("  Child A2", "  Child A2\n\n  Child New");
+        let edited = detail
+            .markdown
+            .replace("  Child A2", "  Child A2\n\n  Child New");
         apply_optimistic_markdown_to_detail(&mut detail, &edited);
         assert_eq!(detail.blocks.len(), 3);
         let toggle = &detail.blocks[1];
         assert_eq!(toggle.children.len(), 4);
         assert_eq!(toggle.children[1].plain_text(), "Child New");
         assert!(toggle.children[1].id.starts_with("__optimistic_"));
-        assert_eq!(toggle.children[1].parent_block_id.as_deref(), Some("blk-toggle"));
+        assert_eq!(
+            toggle.children[1].parent_block_id.as_deref(),
+            Some("blk-toggle")
+        );
     }
 
     #[test]
@@ -3909,7 +4020,10 @@ mod tests {
                 is_toggleable,
                 ..
             } => {
-                assert!(*is_toggleable, "edited toggleable heading must stay toggleable");
+                assert!(
+                    *is_toggleable,
+                    "edited toggleable heading must stay toggleable"
+                );
                 assert_eq!(spans_plain_text(rich_text), "Section renamed");
             }
             other => panic!("expected heading_2, got {other:?}"),
@@ -3917,9 +4031,15 @@ mod tests {
         assert_eq!(ids(&detail.blocks[0].children), vec!["blk-h2-child"]);
         assert!(matches!(
             detail.blocks[1].kind,
-            NotionBlockKind::Heading3 { is_toggleable: true, .. }
+            NotionBlockKind::Heading3 {
+                is_toggleable: true,
+                ..
+            }
         ));
-        assert!(detail.blocks[1].has_children, "unloaded children stay fetchable");
+        assert!(
+            detail.blocks[1].has_children,
+            "unloaded children stay fetchable"
+        );
         assert!(detail.blocks[1].children.is_empty());
         assert!(!detail.blocks.iter().any(|b| b.plain_text() == "Inside"));
     }

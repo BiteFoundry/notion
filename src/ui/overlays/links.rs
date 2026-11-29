@@ -163,9 +163,16 @@ impl LinkExtractorOverlay {
 
         let visible_rows = inner.height.saturating_sub(1) as usize;
         let selected = self.selected.min(self.links.len() - 1);
-        let offset = crate::ui::nav_pane::selection_offset(selected, visible_rows, self.links.len());
+        let offset =
+            crate::ui::nav_pane::selection_offset(selected, visible_rows, self.links.len());
 
-        for (i, link) in self.links.iter().skip(offset).take(visible_rows).enumerate() {
+        for (i, link) in self
+            .links
+            .iter()
+            .skip(offset)
+            .take(visible_rows)
+            .enumerate()
+        {
             let idx = offset + i;
             let row_y = inner.y + i as u16;
             let is_sel = idx == selected;
@@ -195,7 +202,12 @@ impl LinkExtractorOverlay {
                 Paragraph::new(line).style(row_style),
                 Rect::new(inner.x, row_y, inner.width, 1),
             );
-            hitmap.add_line(inner.x, row_y, inner.width, HitTarget::OverlayItem { index: idx });
+            hitmap.add_line(
+                inner.x,
+                row_y,
+                inner.width,
+                HitTarget::OverlayItem { index: idx },
+            );
         }
 
         let footer_y = inner.y + inner.height.saturating_sub(1);
@@ -217,7 +229,12 @@ pub fn extract_links_from_notion_page(detail: &NotionPageDetail) -> Vec<Extracte
         push_link(&mut out, &mut index_by_url, "", &url);
     }
     if !detail.page.url.trim().is_empty() {
-        push_link(&mut out, &mut index_by_url, "Open page in Notion Web", &detail.page.url);
+        push_link(
+            &mut out,
+            &mut index_by_url,
+            "Open page in Notion Web",
+            &detail.page.url,
+        );
     }
     out
 }
@@ -291,10 +308,7 @@ fn push_link(
     if !is_openable_url(&url) {
         return;
     }
-    let clean_label = raw_label
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
+    let clean_label = raw_label.split_whitespace().collect::<Vec<_>>().join(" ");
     let key = url.to_ascii_lowercase();
     if let Some(&existing_idx) = index_by_url.get(&key) {
         if out[existing_idx].label == out[existing_idx].url && !clean_label.is_empty() {

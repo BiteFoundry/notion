@@ -204,7 +204,6 @@ pub(super) async fn handle_db_cmd(
     }
 }
 
-
 pub async fn op_list_databases(
     client: &NotionClient,
     storage: &Storage,
@@ -247,9 +246,8 @@ pub async fn op_get_database(
     offline: bool,
 ) -> Result<NotionDatabase> {
     let ws_id = client.auth().active_workspace_id().await;
-    let id =
-        resolver::resolve_database_id(storage, (!offline).then_some(client), &ws_id, database)
-            .await?;
+    let id = resolver::resolve_database_id(storage, (!offline).then_some(client), &ws_id, database)
+        .await?;
     if offline {
         let ws_c = ws_id.clone();
         let id_c = id.clone();
@@ -300,9 +298,8 @@ pub async fn op_query_database(
         ));
     }
     let ws_id = client.auth().active_workspace_id().await;
-    let id =
-        resolver::resolve_database_id(storage, (!offline).then_some(client), &ws_id, database)
-            .await?;
+    let id = resolver::resolve_database_id(storage, (!offline).then_some(client), &ws_id, database)
+        .await?;
     if offline {
         let ws_c = ws_id.clone();
         let id_c = id.clone();
@@ -361,12 +358,7 @@ fn explicit_property_compatible_with_status(existing: &Value, kind: &str, status
     if inner.is_empty() {
         return true;
     }
-    inner.len() == 1
-        && inner
-            .get("name")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            == Some(status)
+    inner.len() == 1 && inner.get("name").and_then(Value::as_str).map(str::trim) == Some(status)
 }
 
 pub(super) fn database_item_properties<'a>(
@@ -378,9 +370,15 @@ pub(super) fn database_item_properties<'a>(
     let mut props = property_map(extra)?;
     let columns: Vec<_> = columns.collect();
     if let Some(title) = title {
-        let (name, _) = columns.iter().copied().find(|(_, kind)| *kind == "title")
+        let (name, _) = columns
+            .iter()
+            .copied()
+            .find(|(_, kind)| *kind == "title")
             .context("Database does not have a title property")?;
-        props.insert(name.to_owned(), json!({ "title": [{ "type": "text", "text": { "content": title } }] }));
+        props.insert(
+            name.to_owned(),
+            json!({ "title": [{ "type": "text", "text": { "content": title } }] }),
+        );
     }
     if let Some(status) = status.map(str::trim).filter(|s| !s.is_empty()) {
         let status_columns: Vec<_> = columns
@@ -528,7 +526,9 @@ pub async fn op_update_database_item(
         let cached_page = {
             let ws_c = ws_id.clone();
             let id_c = id.clone();
-            storage.blocking(move |st| st.get_page(&ws_c, &id_c)).await?
+            storage
+                .blocking(move |st| st.get_page(&ws_c, &id_c))
+                .await?
         };
         let cached_props = cached_page
             .filter(|p| !p.properties.is_empty())
@@ -575,4 +575,3 @@ pub async fn op_update_database_item(
     let _ = storage.blocking(move |st| st.upsert_page(&updated_c)).await;
     Ok(updated)
 }
-

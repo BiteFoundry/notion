@@ -13,11 +13,7 @@ use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
 use notion_cli::{
-    auth::AuthManager,
-    config::AppConfig,
-    notion::NotionClient,
-    serve,
-    storage::Storage,
+    auth::AuthManager, config::AppConfig, notion::NotionClient, serve, storage::Storage,
 };
 
 use crate::server::test_config;
@@ -48,7 +44,11 @@ pub(crate) fn audit_text(text: &str) -> Value {
 }
 
 pub(crate) fn audit_page(id: &str, title: &str, parent: Value, last_edited: &str) -> Value {
-    let title_key = if parent.get("database_id").is_some() { "Name" } else { "title" };
+    let title_key = if parent.get("database_id").is_some() {
+        "Name"
+    } else {
+        "title"
+    };
     json!({
         "object": "page",
         "id": id,
@@ -87,7 +87,11 @@ pub(crate) fn audit_block(id: &str, kind: &str, text: &str) -> Value {
     })
 }
 
-pub(crate) fn audit_error(status: StatusCode, code: &str, message: impl Into<String>) -> axum::response::Response {
+pub(crate) fn audit_error(
+    status: StatusCode,
+    code: &str,
+    message: impl Into<String>,
+) -> axum::response::Response {
     (
         status,
         Json(json!({
@@ -112,7 +116,11 @@ pub(crate) fn audit_not_found(what: &str, id: &str) -> axum::response::Response 
 pub(crate) fn audit_limit_violation(value: &Value) -> Option<String> {
     match value {
         Value::Object(map) => {
-            if let Some(content) = map.get("text").and_then(|t| t.get("content")).and_then(Value::as_str) {
+            if let Some(content) = map
+                .get("text")
+                .and_then(|t| t.get("content"))
+                .and_then(Value::as_str)
+            {
                 let units = content.encode_utf16().count();
                 if units > 2000 {
                     return Some(format!(
@@ -122,7 +130,8 @@ pub(crate) fn audit_limit_violation(value: &Value) -> Option<String> {
             }
             for (key, child) in map {
                 if let Some(items) = child.as_array() {
-                    let cap_applies = matches!(key.as_str(), "rich_text" | "title" | "caption" | "children");
+                    let cap_applies =
+                        matches!(key.as_str(), "rich_text" | "title" | "caption" | "children");
                     if cap_applies && items.len() > 100 {
                         return Some(format!(
                             "{key}.length should be <= 100, instead was {}.",
@@ -182,7 +191,10 @@ pub(crate) fn audit_title_of(object: &Value) -> String {
 }
 
 pub(crate) fn audit_paginate(items: Vec<Value>, page_size: usize, cursor: Option<&str>) -> Value {
-    let start = cursor.and_then(|c| c.parse::<usize>().ok()).unwrap_or(0).min(items.len());
+    let start = cursor
+        .and_then(|c| c.parse::<usize>().ok())
+        .unwrap_or(0)
+        .min(items.len());
     let end = (start + page_size.clamp(1, 100)).min(items.len());
     let has_more = end < items.len();
     json!({
@@ -204,15 +216,28 @@ impl AuditMock {
     }
 
     pub(crate) fn set_children(&self, parent: &str, blocks: Vec<Value>) {
-        self.children.lock().unwrap().insert(parent.to_string(), blocks);
+        self.children
+            .lock()
+            .unwrap()
+            .insert(parent.to_string(), blocks);
     }
 
     pub(crate) fn children_of(&self, parent: &str) -> Vec<Value> {
-        self.children.lock().unwrap().get(parent).cloned().unwrap_or_default()
+        self.children
+            .lock()
+            .unwrap()
+            .get(parent)
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub(crate) fn page(&self, id: &str) -> Option<Value> {
-        self.pages.lock().unwrap().iter().find(|p| p["id"] == id).cloned()
+        self.pages
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .cloned()
     }
 
     pub(crate) fn requests_matching(&self, method: &str, path_prefix: &str) -> Vec<AuditRequest> {
@@ -243,7 +268,12 @@ impl AuditMock {
 
     pub(crate) fn with_has_children(&self, mut block: Value) -> Value {
         let id = block["id"].as_str().unwrap_or_default().to_string();
-        let has = self.children.lock().unwrap().get(&id).is_some_and(|c| !c.is_empty());
+        let has = self
+            .children
+            .lock()
+            .unwrap()
+            .get(&id)
+            .is_some_and(|c| !c.is_empty());
         block["has_children"] = json!(has);
         block
     }
@@ -251,12 +281,19 @@ impl AuditMock {
     /// Stores one appended block (and its nested children) and returns the stored JSON.
     pub(crate) fn store_block(&self, mut block: Value) -> Value {
         let id = self.new_id("b10c");
-        let kind = block["type"].as_str().map(str::to_owned).unwrap_or_else(|| {
-            block
-                .as_object()
-                .and_then(|m| m.keys().find(|k| *k != "object" && *k != "children").cloned())
-                .unwrap_or_else(|| "paragraph".into())
-        });
+        let kind = block["type"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                block
+                    .as_object()
+                    .and_then(|m| {
+                        m.keys()
+                            .find(|k| *k != "object" && *k != "children")
+                            .cloned()
+                    })
+                    .unwrap_or_else(|| "paragraph".into())
+            });
         let mut nested = block
             .get_mut(&kind)
             .and_then(Value::as_object_mut)
@@ -297,7 +334,9 @@ impl AuditMock {
             body: body.clone(),
         });
         let params: std::collections::HashMap<String, String> =
-            url::form_urlencoded::parse(query.as_bytes()).into_owned().collect();
+            url::form_urlencoded::parse(query.as_bytes())
+                .into_owned()
+                .collect();
         let page_size = |fallback: usize| {
             params
                 .get("page_size")
@@ -311,7 +350,9 @@ impl AuditMock {
             .or_else(|| body["start_cursor"].as_str().map(str::to_owned));
 
         if let Some(name) = path.strip_prefix("/media/") {
-            let decoded = urlencoding::decode(name).map(|c| c.into_owned()).unwrap_or_default();
+            let decoded = urlencoding::decode(name)
+                .map(|c| c.into_owned())
+                .unwrap_or_default();
             return match mock.media.lock().unwrap().get(&decoded).cloned() {
                 Some(bytes) => (
                     StatusCode::OK,
@@ -356,7 +397,9 @@ impl AuditMock {
                 if wanted != Some("page") {
                     all.extend(mock.databases.lock().unwrap().iter().cloned());
                 }
-                all.retain(|o| needle.is_empty() || audit_title_of(o).to_lowercase().contains(&needle));
+                all.retain(|o| {
+                    needle.is_empty() || audit_title_of(o).to_lowercase().contains(&needle)
+                });
                 all.sort_by(|a, b| {
                     b["last_edited_time"]
                         .as_str()
@@ -526,7 +569,14 @@ impl AuditMock {
                 Json(json!({ "object": "list", "results": created })).into_response()
             }
             ("GET", ["databases", id]) => {
-                match mock.databases.lock().unwrap().iter().find(|d| d["id"] == *id).cloned() {
+                match mock
+                    .databases
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .find(|d| d["id"] == *id)
+                    .cloned()
+                {
                     Some(db) => Json(db).into_response(),
                     None => audit_not_found("database", id),
                 }
@@ -537,7 +587,9 @@ impl AuditMock {
                     .lock()
                     .unwrap()
                     .iter()
-                    .filter(|p| p.pointer("/parent/database_id").and_then(Value::as_str) == Some(*id))
+                    .filter(|p| {
+                        p.pointer("/parent/database_id").and_then(Value::as_str) == Some(*id)
+                    })
                     .filter(|p| p["archived"] != json!(true))
                     .cloned()
                     .collect();
@@ -550,7 +602,10 @@ impl AuditMock {
                     .lock()
                     .unwrap()
                     .iter()
-                    .filter(|c| c.pointer("/parent/page_id").and_then(Value::as_str) == Some(block_id.as_str()))
+                    .filter(|c| {
+                        c.pointer("/parent/page_id").and_then(Value::as_str)
+                            == Some(block_id.as_str())
+                    })
                     .cloned()
                     .collect();
                 Json(audit_paginate(list, page_size(100), cursor.as_deref())).into_response()
@@ -592,7 +647,9 @@ pub(crate) async fn start_audit_env() -> AuditEnv {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base_url = format!("http://{}", listener.local_addr().unwrap());
     let mock = AuditMock::default();
-    let app = Router::new().fallback(AuditMock::handle).with_state(mock.clone());
+    let app = Router::new()
+        .fallback(AuditMock::handle)
+        .with_state(mock.clone());
     let server = tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });

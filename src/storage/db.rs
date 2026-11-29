@@ -192,7 +192,12 @@ pub fn init_connection(conn: &Connection, is_memory: bool) -> Result<bool> {
              )",
         )?;
     }
-    if ensure_column_exists(conn, "pages", "comments_fetched", "INTEGER NOT NULL DEFAULT 0")? {
+    if ensure_column_exists(
+        conn,
+        "pages",
+        "comments_fetched",
+        "INTEGER NOT NULL DEFAULT 0",
+    )? {
         conn.execute_batch(
             "UPDATE pages SET comments_fetched = 1
              WHERE detail_synced_edited_time IS NOT NULL OR EXISTS (
@@ -283,7 +288,12 @@ pub fn shrink_connection_memory(conn: &Connection) {
     let _ = conn.execute_batch("PRAGMA shrink_memory;");
 }
 
-fn ensure_column_exists(conn: &Connection, table: &str, column: &str, col_type: &str) -> Result<bool> {
+fn ensure_column_exists(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    col_type: &str,
+) -> Result<bool> {
     let mut stmt = conn.prepare(&format!("PRAGMA table_info({table});"))?;
     let mut has_col = false;
     let rows = stmt.query_map([], |row| row.get::<_, String>(1))?;
@@ -294,8 +304,10 @@ fn ensure_column_exists(conn: &Connection, table: &str, column: &str, col_type: 
         }
     }
     if !has_col {
-        conn.execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {column} {col_type};"))
-            .with_context(|| format!("Failed to add column {table}.{column}"))?;
+        conn.execute_batch(&format!(
+            "ALTER TABLE {table} ADD COLUMN {column} {col_type};"
+        ))
+        .with_context(|| format!("Failed to add column {table}.{column}"))?;
     }
     Ok(!has_col)
 }

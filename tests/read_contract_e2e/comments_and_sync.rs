@@ -876,4 +876,3 @@ async fn mcp_sync_now_reports_fetched_count_and_complete() {
 
     server.abort();
 }
-

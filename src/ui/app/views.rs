@@ -61,8 +61,11 @@ fn ascii_contains_ignore_case(haystack: &str, needle_lower: &str) -> bool {
     if h.len() < n.len() {
         return false;
     }
-    h.windows(n.len())
-        .any(|w| w.iter().zip(n.iter()).all(|(&a, &b)| a.to_ascii_lowercase() == b))
+    h.windows(n.len()).any(|w| {
+        w.iter()
+            .zip(n.iter())
+            .all(|(&a, &b)| a.to_ascii_lowercase() == b)
+    })
 }
 
 impl AppState {
@@ -114,8 +117,13 @@ impl AppState {
         let trashed_pages: Vec<_> = self.pages.iter().filter(|p| p.archived).collect();
 
         // 1. Favorites
-        let fav_pages: Vec<_> = active_pages.iter().copied().filter(|p| p.is_favorite).collect();
-        let fav_dbs: Vec<&NotionDatabase> = self.databases.iter().filter(|d| d.is_favorite).collect();
+        let fav_pages: Vec<_> = active_pages
+            .iter()
+            .copied()
+            .filter(|p| p.is_favorite)
+            .collect();
+        let fav_dbs: Vec<&NotionDatabase> =
+            self.databases.iter().filter(|d| d.is_favorite).collect();
         if !fav_pages.is_empty() || !fav_dbs.is_empty() {
             items.push(SidebarItem {
                 id: "__sec_favorites".into(),
@@ -598,9 +606,18 @@ pub(super) fn flatten_visible_blocks(
         let is_toggle = matches!(
             blk.kind,
             NotionBlockKind::Toggle { .. }
-                | NotionBlockKind::Heading1 { is_toggleable: true, .. }
-                | NotionBlockKind::Heading2 { is_toggleable: true, .. }
-                | NotionBlockKind::Heading3 { is_toggleable: true, .. }
+                | NotionBlockKind::Heading1 {
+                    is_toggleable: true,
+                    ..
+                }
+                | NotionBlockKind::Heading2 {
+                    is_toggleable: true,
+                    ..
+                }
+                | NotionBlockKind::Heading3 {
+                    is_toggleable: true,
+                    ..
+                }
         );
         let is_open = !is_toggle || expanded_toggles.contains(&blk.id);
 
@@ -611,7 +628,9 @@ pub(super) fn flatten_visible_blocks(
         // stops, so only their children become visible blocks (keeping their indentation).
         if matches!(
             blk.kind,
-            NotionBlockKind::ColumnList | NotionBlockKind::Column | NotionBlockKind::SyncedBlock { .. }
+            NotionBlockKind::ColumnList
+                | NotionBlockKind::Column
+                | NotionBlockKind::SyncedBlock { .. }
         ) {
             flatten_visible_blocks(&blk.children, depth + 1, expanded_toggles, out);
             continue;
@@ -696,7 +715,10 @@ pub(super) fn update_block_in_tree(
     false
 }
 
-pub(super) fn find_parent_block_id_in_tree(blocks: &[NotionBlock], target_id: &str) -> Option<String> {
+pub(super) fn find_parent_block_id_in_tree(
+    blocks: &[NotionBlock],
+    target_id: &str,
+) -> Option<String> {
     for blk in blocks {
         if blk.id == target_id {
             return blk.parent_block_id.clone();
@@ -768,7 +790,11 @@ pub(super) fn reconcile_server_block_ids(
     }
 }
 
-pub(super) fn update_block_media_url_in_tree(blocks: &mut [NotionBlock], target_id: &str, url: &str) -> bool {
+pub(super) fn update_block_media_url_in_tree(
+    blocks: &mut [NotionBlock],
+    target_id: &str,
+    url: &str,
+) -> bool {
     for blk in blocks {
         if blk.id == target_id {
             match &mut blk.kind {
@@ -812,7 +838,13 @@ fn parse_optimistic_block_payload(
             blk.children = nested
                 .iter()
                 .map(|child| {
-                    parse_optimistic_block_payload(child, page_id, Some(&parent_id), prefix, counter)
+                    parse_optimistic_block_payload(
+                        child,
+                        page_id,
+                        Some(&parent_id),
+                        prefix,
+                        counter,
+                    )
                 })
                 .collect();
         }
@@ -867,4 +899,3 @@ pub fn build_created_page_preview(mut page: NotionPage, markdown_body: &str) -> 
         media,
     }
 }
-

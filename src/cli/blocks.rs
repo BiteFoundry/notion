@@ -57,7 +57,10 @@ pub(super) async fn handle_blocks_cmd(
                 }
                 print_json(&val)?;
             } else {
-                println!("{}", sanitize_terminal_text(&blocks_to_markdown(&list.items)));
+                println!(
+                    "{}",
+                    sanitize_terminal_text(&blocks_to_markdown(&list.items))
+                );
                 warn_incomplete_blocks(&list.items);
                 warn_more_results(&list);
             }
@@ -89,7 +92,11 @@ pub(super) async fn handle_blocks_cmd(
             }
             Ok(())
         }
-        BlocksCommand::Edit { block_id, text, json: as_json } => {
+        BlocksCommand::Edit {
+            block_id,
+            text,
+            json: as_json,
+        } => {
             let block = op_update_block_text(client, storage, &block_id, None, &text, None).await?;
             if as_json {
                 print_json(&block)?;
@@ -140,7 +147,6 @@ pub(super) async fn handle_blocks_cmd(
     }
 }
 
-
 pub async fn op_list_blocks(
     client: &NotionClient,
     storage: &Storage,
@@ -175,7 +181,9 @@ pub async fn op_list_blocks(
             .ok_or_else(|| {
                 coded(
                     "not_cached",
-                    format!("Children of '{block_or_page}' not found in offline cache (not fetched)"),
+                    format!(
+                        "Children of '{block_or_page}' not found in offline cache (not fetched)"
+                    ),
                 )
             })?;
         return offset_page(cached, limit, cursor);
@@ -284,9 +292,11 @@ pub(super) async fn apply_page_edit(
 ) -> Result<NotionPageDetail> {
     let ws_id = client.auth().active_workspace_id().await;
     let id = resolver::resolve_page_id_for_write(storage, client, &ws_id, page, false).await?;
-    let known = known_existing.filter(|blocks| blocks.iter().all(|b| {
-        !b.id.trim().is_empty() && !b.id.starts_with("__optimistic_")
-    }));
+    let known = known_existing.filter(|blocks| {
+        blocks
+            .iter()
+            .all(|b| !b.id.trim().is_empty() && !b.id.starts_with("__optimistic_"))
+    });
     let existing = match known.as_ref() {
         Some(blocks) => blocks.clone(),
         None => client.fetch_block_tree(&id, None).await?,
@@ -374,16 +384,31 @@ pub async fn op_update_block_text(
         bail!("Block '{block_id}' does not have editable rich text");
     }
     let mut inner = serde_json::Map::new();
-    let raw = original[btype]["rich_text"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let raw = original[btype]["rich_text"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     let parsed = parse_rich_text_array(original[btype].get("rich_text"));
     if btype == "code" {
         if crate::models::spans_plain_text(&parsed) != text {
-            inner.insert("rich_text".into(), json!(crate::page_edit::code_rich_text(text)));
+            inner.insert(
+                "rich_text".into(),
+                json!(crate::page_edit::code_rich_text(text)),
+            );
         }
     } else if rich_text_to_markdown(&parsed) != text {
-        inner.insert("rich_text".into(), json!(crate::page_edit::edited_rich_text(raw, text)?));
+        inner.insert(
+            "rich_text".into(),
+            json!(crate::page_edit::edited_rich_text(raw, text)?),
+        );
     }
-    if let (NotionBlockKind::ToDo { checked: actual, .. }, Some(checked)) = (&current.kind, checked) {
+    if let (
+        NotionBlockKind::ToDo {
+            checked: actual, ..
+        },
+        Some(checked),
+    ) = (&current.kind, checked)
+    {
         if *actual != checked {
             inner.insert("checked".into(), json!(checked));
         }
@@ -427,7 +452,9 @@ pub async fn op_toggle_todo(
             }
         }
     };
-    let mut updated = client.set_todo_checked(&norm_id, "", target_checked).await?;
+    let mut updated = client
+        .set_todo_checked(&norm_id, "", target_checked)
+        .await?;
     let ws_c = ws_id.clone();
     let updated_c = updated.clone();
     if let Ok(Some((pid, _))) = storage
@@ -469,4 +496,3 @@ pub async fn op_delete_block(
     }
     Ok(resp)
 }
-

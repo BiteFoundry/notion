@@ -10,13 +10,7 @@ use axum::{
 use serde_json::{json, Value};
 use tokio::net::TcpListener;
 
-use notion_cli::{
-    auth::AuthManager,
-    mcp,
-    notion::NotionClient,
-    serve,
-    storage::Storage,
-};
+use notion_cli::{auth::AuthManager, mcp, notion::NotionClient, serve, storage::Storage};
 
 use crate::server::test_config;
 
@@ -270,7 +264,11 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     .output()
     .await
     .unwrap();
-    assert!(out.status.success(), "cli create failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "cli create failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].method, "POST");
@@ -288,7 +286,9 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
         writes[0].body
     );
     assert_eq!(
-        writes[0].body.pointer("/properties/Name/title/0/text/content"),
+        writes[0]
+            .body
+            .pointer("/properties/Name/title/0/text/content"),
         Some(&json!("Launch Item"))
     );
 
@@ -306,7 +306,11 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     .output()
     .await
     .unwrap();
-    assert!(out.status.success(), "cli update failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "cli update failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].method, "PATCH");
@@ -358,11 +362,21 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     )
     .await
     .unwrap();
-    assert_eq!(mcp_create["result"]["isError"], json!(false), "{mcp_create}");
+    assert_eq!(
+        mcp_create["result"]["isError"],
+        json!(false),
+        "{mcp_create}"
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Status/status/name"), Some(&json!("Done")));
-    assert_eq!(writes[0].body.pointer("/properties/Priority/select/name"), Some(&json!("P0")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("Done"))
+    );
+    assert_eq!(
+        writes[0].body.pointer("/properties/Priority/select/name"),
+        Some(&json!("P0"))
+    );
 
     let mcp_update = mcp::handle_request_value(
         &cfg,
@@ -385,11 +399,21 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     )
     .await
     .unwrap();
-    assert_eq!(mcp_update["result"]["isError"], json!(false), "{mcp_update}");
+    assert_eq!(
+        mcp_update["result"]["isError"],
+        json!(false),
+        "{mcp_update}"
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Status/status/name"), Some(&json!("Done")));
-    assert_eq!(writes[0].body.pointer("/properties/Priority/select/name"), Some(&json!("P0")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("Done"))
+    );
+    assert_eq!(
+        writes[0].body.pointer("/properties/Priority/select/name"),
+        Some(&json!("P0"))
+    );
     assert!(writes[0].body.pointer("/properties/Name").is_none());
 
     // 4. HTTP POST /api/v1/databases/{id}/items
@@ -419,8 +443,14 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     assert_eq!(resp.status(), StatusCode::OK);
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Status/status/name"), Some(&json!("Done")));
-    assert_eq!(writes[0].body.pointer("/properties/Priority/select/name"), Some(&json!("P0")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("Done"))
+    );
+    assert_eq!(
+        writes[0].body.pointer("/properties/Priority/select/name"),
+        Some(&json!("P0"))
+    );
 
     // 5. Conflict check: explicit target property value differs from --status -> error & 0 writes
     let conflict = notion_cli::cli::op_update_database_item(
@@ -435,7 +465,10 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
         })),
     )
     .await;
-    assert!(conflict.is_err(), "conflicting explicit Status and --status must error");
+    assert!(
+        conflict.is_err(),
+        "conflicting explicit Status and --status must error"
+    );
     assert!(st.take_writes().is_empty(), "conflict must send 0 writes");
 
     // Identical explicit value + --status succeeds cleanly
@@ -454,8 +487,14 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     .unwrap();
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Status/status/name"), Some(&json!("Done")));
-    assert_eq!(writes[0].body.pointer("/properties/Priority/select/name"), Some(&json!("P0")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("Done"))
+    );
+    assert_eq!(
+        writes[0].body.pointer("/properties/Priority/select/name"),
+        Some(&json!("P0"))
+    );
 
     // 6. Controls:
     // 6a. Status-only call (no extra properties)
@@ -464,7 +503,10 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
         .unwrap();
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Status/status/name"), Some(&json!("Done")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("Done"))
+    );
     assert!(writes[0].body.pointer("/properties/Name").is_none());
 
     // 6b. Select-only DB (no status column -> falls back to single select column)
@@ -480,7 +522,10 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     .unwrap();
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Stage/select/name"), Some(&json!("Done")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Stage/select/name"),
+        Some(&json!("Done"))
+    );
 
     // Select-only DB conflict check
     let sel_conflict = notion_cli::cli::op_update_database_item(
@@ -492,7 +537,10 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
         Some(json!({ "Stage": { "select": { "name": "Backlog" } } })),
     )
     .await;
-    assert!(sel_conflict.is_err(), "conflicting explicit select value must error");
+    assert!(
+        sel_conflict.is_err(),
+        "conflicting explicit select value must error"
+    );
     assert!(st.take_writes().is_empty());
 
     // 6c. Multi-status DB: unrelated select Priority MUST NOT select a status column -> ambiguity error, 0 writes
@@ -521,7 +569,10 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
         Some(json!({ "Status": {}, "Review": {} })),
     )
     .await;
-    assert!(multi_ambig.is_err(), "multiple explicit status candidates must error");
+    assert!(
+        multi_ambig.is_err(),
+        "multiple explicit status candidates must error"
+    );
     assert!(st.take_writes().is_empty());
 
     // Multi-status DB: single explicit status column disambiguates while keeping Priority
@@ -537,8 +588,14 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     .unwrap();
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Review/status/name"), Some(&json!("Done")));
-    assert_eq!(writes[0].body.pointer("/properties/Priority/select/name"), Some(&json!("P0")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Review/status/name"),
+        Some(&json!("Done"))
+    );
+    assert_eq!(
+        writes[0].body.pointer("/properties/Priority/select/name"),
+        Some(&json!("P0"))
+    );
     assert!(writes[0].body.pointer("/properties/Status").is_none());
 
     // 6d. Multi-select DB without status column: single explicit select candidate selects it, multiple or none errors
@@ -568,7 +625,10 @@ async fn regression_notion_bug_01_status_with_select_properties_and_controls() {
     .unwrap();
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
-    assert_eq!(writes[0].body.pointer("/properties/Stage/select/name"), Some(&json!("Done")));
+    assert_eq!(
+        writes[0].body.pointer("/properties/Stage/select/name"),
+        Some(&json!("Done"))
+    );
 
     api_server.abort();
     mock_server.abort();
@@ -657,79 +717,99 @@ async fn regression_w2_custom_db_title_column_and_pages_edit_guard() {
     let router = Router::new()
         .route(
             "/v1/databases/{id}",
-            get(|State(s): State<W2Mock>, AxumPath(id): AxumPath<String>| async move {
-                match s.dbs.get(&id) {
-                    Some(v) => Json(v.clone()).into_response(),
-                    None => (StatusCode::NOT_FOUND, Json(json!({"code": "object_not_found", "message": "not found"}))).into_response(),
-                }
-            }),
+            get(
+                |State(s): State<W2Mock>, AxumPath(id): AxumPath<String>| async move {
+                    match s.dbs.get(&id) {
+                        Some(v) => Json(v.clone()).into_response(),
+                        None => (
+                            StatusCode::NOT_FOUND,
+                            Json(json!({"code": "object_not_found", "message": "not found"})),
+                        )
+                            .into_response(),
+                    }
+                },
+            ),
         )
         .route(
             "/v1/pages",
-            post(|State(s): State<W2Mock>, Json(body): Json<Value>| async move {
-                let is_db = body.pointer("/parent/database_id").is_some();
-                if is_db && body.pointer("/properties/Task Title").is_none() {
-                    return (
-                        StatusCode::BAD_REQUEST,
-                        Json(json!({
-                            "code": "validation_error",
-                            "message": "Name is not a property that exists."
-                        })),
-                    )
-                        .into_response();
-                }
-                s.writes.lock().unwrap().push(ReqLog {
-                    method: "POST".into(),
-                    path: "/v1/pages".into(),
-                    body: body.clone(),
-                });
-                Json(json!({
-                    "object": "page",
-                    "id": "22000000-0000-0000-0000-000000000099",
-                    "url": "https://www.notion.so/22000000000000000000000000000099",
-                    "parent": body["parent"],
-                    "archived": false,
-                    "properties": body["properties"]
-                }))
-                .into_response()
-            }),
+            post(
+                |State(s): State<W2Mock>, Json(body): Json<Value>| async move {
+                    let is_db = body.pointer("/parent/database_id").is_some();
+                    if is_db && body.pointer("/properties/Task Title").is_none() {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({
+                                "code": "validation_error",
+                                "message": "Name is not a property that exists."
+                            })),
+                        )
+                            .into_response();
+                    }
+                    s.writes.lock().unwrap().push(ReqLog {
+                        method: "POST".into(),
+                        path: "/v1/pages".into(),
+                        body: body.clone(),
+                    });
+                    Json(json!({
+                        "object": "page",
+                        "id": "22000000-0000-0000-0000-000000000099",
+                        "url": "https://www.notion.so/22000000000000000000000000000099",
+                        "parent": body["parent"],
+                        "archived": false,
+                        "properties": body["properties"]
+                    }))
+                    .into_response()
+                },
+            ),
         )
         .route(
             "/v1/pages/{id}",
-            get(|State(s): State<W2Mock>, AxumPath(id): AxumPath<String>| async move {
-                match s.pages.lock().unwrap().get(&id).cloned() {
-                    Some(v) => Json(v).into_response(),
-                    None => (StatusCode::NOT_FOUND, Json(json!({"code": "object_not_found", "message": "not found"}))).into_response(),
-                }
-            })
-            .patch(|State(s): State<W2Mock>, AxumPath(id): AxumPath<String>, Json(body): Json<Value>| async move {
-                let current = s.pages.lock().unwrap().get(&id).cloned().unwrap();
-                let is_db_row = current.pointer("/parent/database_id").is_some();
-                if is_db_row && body.pointer("/properties/title").is_some() {
-                    return (
-                        StatusCode::BAD_REQUEST,
-                        Json(json!({
-                            "code": "validation_error",
-                            "message": "title is not a property that exists."
-                        })),
-                    )
-                        .into_response();
-                }
-                s.writes.lock().unwrap().push(ReqLog {
-                    method: "PATCH".into(),
-                    path: format!("/v1/pages/{id}"),
-                    body: body.clone(),
-                });
-                let mut updated = current;
-                if let Some(props) = body.get("properties").and_then(Value::as_object) {
-                    if let Some(target) = updated.get_mut("properties").and_then(Value::as_object_mut) {
-                        for (k, v) in props {
-                            target.insert(k.clone(), v.clone());
+            get(
+                |State(s): State<W2Mock>, AxumPath(id): AxumPath<String>| async move {
+                    match s.pages.lock().unwrap().get(&id).cloned() {
+                        Some(v) => Json(v).into_response(),
+                        None => (
+                            StatusCode::NOT_FOUND,
+                            Json(json!({"code": "object_not_found", "message": "not found"})),
+                        )
+                            .into_response(),
+                    }
+                },
+            )
+            .patch(
+                |State(s): State<W2Mock>,
+                 AxumPath(id): AxumPath<String>,
+                 Json(body): Json<Value>| async move {
+                    let current = s.pages.lock().unwrap().get(&id).cloned().unwrap();
+                    let is_db_row = current.pointer("/parent/database_id").is_some();
+                    if is_db_row && body.pointer("/properties/title").is_some() {
+                        return (
+                            StatusCode::BAD_REQUEST,
+                            Json(json!({
+                                "code": "validation_error",
+                                "message": "title is not a property that exists."
+                            })),
+                        )
+                            .into_response();
+                    }
+                    s.writes.lock().unwrap().push(ReqLog {
+                        method: "PATCH".into(),
+                        path: format!("/v1/pages/{id}"),
+                        body: body.clone(),
+                    });
+                    let mut updated = current;
+                    if let Some(props) = body.get("properties").and_then(Value::as_object) {
+                        if let Some(target) =
+                            updated.get_mut("properties").and_then(Value::as_object_mut)
+                        {
+                            for (k, v) in props {
+                                target.insert(k.clone(), v.clone());
+                            }
                         }
                     }
-                }
-                Json(updated).into_response()
-            }),
+                    Json(updated).into_response()
+                },
+            ),
         )
         .with_state(st.clone());
 
@@ -760,45 +840,77 @@ async fn regression_w2_custom_db_title_column_and_pages_edit_guard() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/pages/{ROW_CUSTOM}"));
     assert_eq!(
-        writes[0].body.pointer("/properties/Task Title/title/0/text/content"),
+        writes[0]
+            .body
+            .pointer("/properties/Task Title/title/0/text/content"),
         Some(&json!("Renamed"))
     );
     assert!(writes[0].body.pointer("/properties/title").is_none());
 
     // F5b: pages create --parent <db> --database uses "Task Title"
     let out = run(&[
-        "pages", "create", "--parent", DB_CUSTOM, "--database", "--title", "New Row", "--json",
+        "pages",
+        "create",
+        "--parent",
+        DB_CUSTOM,
+        "--database",
+        "--title",
+        "New Row",
+        "--json",
     ])
     .output()
     .await
     .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
     assert_eq!(writes[0].method, "POST");
     assert_eq!(writes[0].path, "/v1/pages");
     assert_eq!(
-        writes[0].body.pointer("/properties/Task Title/title/0/text/content"),
+        writes[0]
+            .body
+            .pointer("/properties/Task Title/title/0/text/content"),
         Some(&json!("New Row"))
     );
     assert!(writes[0].body.pointer("/properties/Name").is_none());
 
     // Control: regular workspace page edit --title uses "title"
-    let out = run(&["pages", "edit", PAGE_PLAIN, "--title", "Updated Regular", "--json"])
-        .output()
-        .await
-        .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = run(&[
+        "pages",
+        "edit",
+        PAGE_PLAIN,
+        "--title",
+        "Updated Regular",
+        "--json",
+    ])
+    .output()
+    .await
+    .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
     assert_eq!(
-        writes[0].body.pointer("/properties/title/title/0/text/content"),
+        writes[0]
+            .body
+            .pointer("/properties/title/title/0/text/content"),
         Some(&json!("Updated Regular"))
     );
 
@@ -894,14 +1006,22 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
     let app = Router::new()
         .route(
             "/v1/blocks/{id}",
-            get(|State(st): State<Bug05Mock>, AxumPath(id): AxumPath<String>| async move {
-                if let Some(b) = st.blocks.lock().unwrap().get(&id).cloned() {
-                    return Json(b).into_response();
-                }
-                (StatusCode::NOT_FOUND, Json(json!({ "message": "not found" }))).into_response()
-            })
+            get(
+                |State(st): State<Bug05Mock>, AxumPath(id): AxumPath<String>| async move {
+                    if let Some(b) = st.blocks.lock().unwrap().get(&id).cloned() {
+                        return Json(b).into_response();
+                    }
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({ "message": "not found" })),
+                    )
+                        .into_response()
+                },
+            )
             .patch(
-                |State(st): State<Bug05Mock>, AxumPath(id): AxumPath<String>, Json(body): Json<Value>| async move {
+                |State(st): State<Bug05Mock>,
+                 AxumPath(id): AxumPath<String>,
+                 Json(body): Json<Value>| async move {
                     st.writes.lock().unwrap().push(ReqLog {
                         method: "PATCH".into(),
                         path: format!("/v1/blocks/{id}"),
@@ -935,7 +1055,11 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
                         }
                         return Json(blk.clone()).into_response();
                     }
-                    (StatusCode::NOT_FOUND, Json(json!({ "message": "not found" }))).into_response()
+                    (
+                        StatusCode::NOT_FOUND,
+                        Json(json!({ "message": "not found" })),
+                    )
+                        .into_response()
                 },
             ),
         )
@@ -950,48 +1074,71 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
 
     let code_sample = "val = a * b * c + x ** 2 + y ** 2\ntpl = `hi` \\* path\\to\\file";
 
-    let assert_literal_code_patch = |label: &str, writes: &[ReqLog], returned_blk: &Value, expected: &str| {
-        assert_eq!(writes.len(), 1, "{label}: expected 1 PATCH, got {writes:?}");
-        assert_eq!(writes[0].method, "PATCH");
-        assert_eq!(writes[0].path, format!("/v1/blocks/{BLK_CODE}"));
-        let sent_spans = writes[0]
-            .body
-            .pointer("/code/rich_text")
-            .and_then(Value::as_array)
-            .unwrap_or_else(|| panic!("{label}: missing code.rich_text in {}", writes[0].body));
-        let sent_plain: String = sent_spans
-            .iter()
-            .filter_map(|s| s.pointer("/text/content").and_then(Value::as_str))
-            .collect();
-        assert_eq!(sent_plain, expected, "{label}: sent code text was mutated");
-        for span in sent_spans {
-            if let Some(ann) = span.get("annotations") {
-                assert_ne!(ann.get("bold"), Some(&json!(true)), "{label}: unexpected bold annotation");
-                assert_ne!(ann.get("italic"), Some(&json!(true)), "{label}: unexpected italic annotation");
-                assert_ne!(ann.get("code"), Some(&json!(true)), "{label}: unexpected code annotation");
-                assert_ne!(ann.get("strikethrough"), Some(&json!(true)), "{label}: unexpected strike annotation");
+    let assert_literal_code_patch =
+        |label: &str, writes: &[ReqLog], returned_blk: &Value, expected: &str| {
+            assert_eq!(writes.len(), 1, "{label}: expected 1 PATCH, got {writes:?}");
+            assert_eq!(writes[0].method, "PATCH");
+            assert_eq!(writes[0].path, format!("/v1/blocks/{BLK_CODE}"));
+            let sent_spans = writes[0]
+                .body
+                .pointer("/code/rich_text")
+                .and_then(Value::as_array)
+                .unwrap_or_else(|| panic!("{label}: missing code.rich_text in {}", writes[0].body));
+            let sent_plain: String = sent_spans
+                .iter()
+                .filter_map(|s| s.pointer("/text/content").and_then(Value::as_str))
+                .collect();
+            assert_eq!(sent_plain, expected, "{label}: sent code text was mutated");
+            for span in sent_spans {
+                if let Some(ann) = span.get("annotations") {
+                    assert_ne!(
+                        ann.get("bold"),
+                        Some(&json!(true)),
+                        "{label}: unexpected bold annotation"
+                    );
+                    assert_ne!(
+                        ann.get("italic"),
+                        Some(&json!(true)),
+                        "{label}: unexpected italic annotation"
+                    );
+                    assert_ne!(
+                        ann.get("code"),
+                        Some(&json!(true)),
+                        "{label}: unexpected code annotation"
+                    );
+                    assert_ne!(
+                        ann.get("strikethrough"),
+                        Some(&json!(true)),
+                        "{label}: unexpected strike annotation"
+                    );
+                }
             }
-        }
-        // Language & caption preserved (not overwritten in PATCH, still intact in returned block)
-        assert!(writes[0].body.pointer("/code/language").is_none(), "{label}: language should not be overwritten");
-        assert!(writes[0].body.pointer("/code/caption").is_none(), "{label}: caption should not be overwritten");
-        let kind = &returned_blk["kind"];
-        assert_eq!(kind["language"], json!("python"), "{label}: language lost");
-        let ret_caption: String = kind["caption"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|s| s.get("plain_text").and_then(Value::as_str))
-            .collect();
-        assert_eq!(ret_caption, "Formula", "{label}: caption lost");
-        let ret_plain: String = kind["rich_text"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|s| s.get("plain_text").and_then(Value::as_str))
-            .collect();
-        assert_eq!(ret_plain, expected, "{label}: returned plain text mismatch");
-    };
+            // Language & caption preserved (not overwritten in PATCH, still intact in returned block)
+            assert!(
+                writes[0].body.pointer("/code/language").is_none(),
+                "{label}: language should not be overwritten"
+            );
+            assert!(
+                writes[0].body.pointer("/code/caption").is_none(),
+                "{label}: caption should not be overwritten"
+            );
+            let kind = &returned_blk["kind"];
+            assert_eq!(kind["language"], json!("python"), "{label}: language lost");
+            let ret_caption: String = kind["caption"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|s| s.get("plain_text").and_then(Value::as_str))
+                .collect();
+            assert_eq!(ret_caption, "Formula", "{label}: caption lost");
+            let ret_plain: String = kind["rich_text"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|s| s.get("plain_text").and_then(Value::as_str))
+                .collect();
+            assert_eq!(ret_plain, expected, "{label}: returned plain text mismatch");
+        };
 
     // 1. CLI `blocks edit`
     let tmp = tempfile::tempdir().unwrap();
@@ -1008,15 +1155,18 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "CLI blocks edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "CLI blocks edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let cli_blk: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_literal_code_patch("CLI", &st.take_writes(), &cli_blk, code_sample);
 
     // Reset code block content so MCP and HTTP also trigger real PATCH requests
     let reset_code = || {
         let mut map = st.blocks.lock().unwrap();
-        map.get_mut(BLK_CODE).unwrap()["code"]["rich_text"] =
-            json!([{ "type": "text", "text": { "content": "old_code()" }, "plain_text": "old_code()" }]);
+        map.get_mut(BLK_CODE).unwrap()["code"]["rich_text"] = json!([{ "type": "text", "text": { "content": "old_code()" }, "plain_text": "old_code()" }]);
     };
 
     // 2. MCP `update_block`
@@ -1047,7 +1197,12 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
     .await
     .unwrap();
     assert_eq!(mcp_resp["result"]["isError"], json!(false), "{mcp_resp}");
-    assert_literal_code_patch("MCP", &st.take_writes(), &mcp_resp["result"]["structuredContent"], code_sample);
+    assert_literal_code_patch(
+        "MCP",
+        &st.take_writes(),
+        &mcp_resp["result"]["structuredContent"],
+        code_sample,
+    );
 
     // 3. HTTP `PATCH /api/v1/blocks/{id}`
     reset_code();
@@ -1077,16 +1232,10 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
     assert_literal_code_patch("HTTP", &st.take_writes(), &http_resp["block"], code_sample);
 
     // 4. Control A: Paragraph edit with the SAME string still parses inline Markdown annotations!
-    let para_updated = notion_cli::cli::op_update_block_text(
-        &client,
-        &storage,
-        BLK_PARA,
-        None,
-        code_sample,
-        None,
-    )
-    .await
-    .unwrap();
+    let para_updated =
+        notion_cli::cli::op_update_block_text(&client, &storage, BLK_PARA, None, code_sample, None)
+            .await
+            .unwrap();
     let writes = st.take_writes();
     assert_eq!(writes.len(), 1);
     let para_spans = writes[0]
@@ -1095,32 +1244,35 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
         .and_then(Value::as_array)
         .unwrap();
     assert!(
-        para_spans.iter().any(|s| s.pointer("/annotations/italic") == Some(&json!(true))),
+        para_spans
+            .iter()
+            .any(|s| s.pointer("/annotations/italic") == Some(&json!(true))),
         "paragraph edit must still parse *italic*: {para_spans:?}"
     );
     assert!(
-        para_spans.iter().any(|s| s.pointer("/annotations/bold") == Some(&json!(true))),
+        para_spans
+            .iter()
+            .any(|s| s.pointer("/annotations/bold") == Some(&json!(true))),
         "paragraph edit must still parse **bold**: {para_spans:?}"
     );
     assert!(
-        para_spans.iter().any(|s| s.pointer("/annotations/code") == Some(&json!(true))),
+        para_spans
+            .iter()
+            .any(|s| s.pointer("/annotations/code") == Some(&json!(true))),
         "paragraph edit must still parse `code`: {para_spans:?}"
     );
     assert!(!para_updated.plain_text().is_empty());
 
     // 5. Control B: Editing an already-empty code block with "" creates no symbols and no bogus writes
-    let empty_updated = notion_cli::cli::op_update_block_text(
-        &client,
-        &storage,
-        BLK_CODE_EMPTY,
-        None,
-        "",
-        None,
-    )
-    .await
-    .unwrap();
+    let empty_updated =
+        notion_cli::cli::op_update_block_text(&client, &storage, BLK_CODE_EMPTY, None, "", None)
+            .await
+            .unwrap();
     assert_eq!(empty_updated.plain_text(), "");
-    assert!(st.take_writes().is_empty(), "empty code -> empty text must not emit spurious PATCH");
+    assert!(
+        st.take_writes().is_empty(),
+        "empty code -> empty text must not emit spurious PATCH"
+    );
     let mcp_empty = mcp::handle_request_value(
         &cfg,
         &auth,
@@ -1155,4 +1307,3 @@ async fn regression_notion_bug_05_code_block_single_edit_preserves_literal_text(
 // limits that matter for these regressions: at most 2,000 UTF-16 units per text span, at most
 // 100 items per rich_text array and at most 100 children per parent in one request.
 // ---------------------------------------------------------------------------------------------
-

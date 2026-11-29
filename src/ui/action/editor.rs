@@ -149,12 +149,12 @@ pub(super) fn try_dispatch(
             }
         }
         Action::OpenNewPageModal => {
-            let mode = if app.active_view == CanvasView::Database && app.active_database_id.is_some()
-            {
-                NotionFormMode::NewDatabaseItem
-            } else {
-                NotionFormMode::NewChildPage
-            };
+            let mode =
+                if app.active_view == CanvasView::Database && app.active_database_id.is_some() {
+                    NotionFormMode::NewDatabaseItem
+                } else {
+                    NotionFormMode::NewChildPage
+                };
             ui.overlays
                 .push(Overlay::notion_form(NotionFormOverlay::new(mode)));
         }
@@ -468,7 +468,11 @@ pub(super) fn try_dispatch(
     Ok(false)
 }
 
-pub(super) fn handle_block_editor_action(action: &Action, app: &mut AppState, ui: &mut UiState) -> bool {
+pub(super) fn handle_block_editor_action(
+    action: &Action,
+    app: &mut AppState,
+    ui: &mut UiState,
+) -> bool {
     match action {
         Action::Input(ch) => {
             let changed = if let Some(bed) = ui.block_editor.as_mut() {
@@ -703,7 +707,11 @@ pub(super) fn handle_block_editor_action(action: &Action, app: &mut AppState, ui
     }
 }
 
-pub(super) fn handle_inline_editor_action(action: &Action, app: &mut AppState, ui: &mut UiState) -> bool {
+pub(super) fn handle_inline_editor_action(
+    action: &Action,
+    app: &mut AppState,
+    ui: &mut UiState,
+) -> bool {
     match action {
         Action::Input(ch) => {
             let changed = if let Some(ed) = ui.inline_editor.as_mut() {
@@ -886,4 +894,3 @@ pub(super) fn handle_inline_editor_action(action: &Action, app: &mut AppState, u
         _ => false,
     }
 }
-

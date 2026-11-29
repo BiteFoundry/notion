@@ -82,7 +82,9 @@ sed -i 's/LEFT OLD/LEFT NEW/g' "$1"
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{PARA_LEFT_ID}"));
     assert_eq!(
-        writes[0].body.pointer("/paragraph/rich_text/0/text/content"),
+        writes[0]
+            .body
+            .pointer("/paragraph/rich_text/0/text/content"),
         Some(&json!("LEFT NEW"))
     );
 
@@ -139,17 +141,25 @@ sed -i 's/LEFT NEW/LEFT BOTH/g; s/RIGHT OLD/RIGHT BOTH/g' "$1"
         String::from_utf8_lossy(&out.stderr)
     );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 2, "expected exactly 2 PATCHes, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        2,
+        "expected exactly 2 PATCHes, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{PARA_LEFT_ID}"));
     assert_eq!(
-        writes[0].body.pointer("/paragraph/rich_text/0/text/content"),
+        writes[0]
+            .body
+            .pointer("/paragraph/rich_text/0/text/content"),
         Some(&json!("LEFT BOTH"))
     );
     assert_eq!(writes[1].method, "PATCH");
     assert_eq!(writes[1].path, format!("/v1/blocks/{PARA_RIGHT_ID}"));
     assert_eq!(
-        writes[1].body.pointer("/paragraph/rich_text/0/text/content"),
+        writes[1]
+            .body
+            .pointer("/paragraph/rich_text/0/text/content"),
         Some(&json!("RIGHT BOTH"))
     );
 
@@ -265,7 +275,13 @@ async fn e2e_cli_and_tui_column_layout_remote_drift_and_inline_editor() {
 
     // 1. Opening TUI inline editor includes column markers while detail.markdown stays clean.
     assert!(app.open_inline_editor(&mut ui));
-    let initial_buf = ui.inline_editor.as_ref().unwrap().composer.text().to_string();
+    let initial_buf = ui
+        .inline_editor
+        .as_ref()
+        .unwrap()
+        .composer
+        .text()
+        .to_string();
     assert!(initial_buf.contains(&format!("<!-- notion:column id={COL_LEFT_ID} -->")));
     assert!(initial_buf.contains(&format!("<!-- notion:column id={COL_RIGHT_ID} -->")));
     assert!(!app
@@ -488,7 +504,10 @@ sed -i 's/LEFT OLD/LEFT EDITED BEFORE DRIFT/g' "$1"
         .output()
         .await
         .unwrap();
-    assert!(!out.status.success(), "remote structural drift must reject save");
+    assert!(
+        !out.status.success(),
+        "remote structural drift must reject save"
+    );
     assert!(
         state.take_writes().is_empty(),
         "remote structural drift must issue 0 writes"
@@ -501,4 +520,3 @@ sed -i 's/LEFT OLD/LEFT EDITED BEFORE DRIFT/g' "$1"
 
     server.abort();
 }
-

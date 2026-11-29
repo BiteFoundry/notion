@@ -168,7 +168,11 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "search -weekly failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "search -weekly failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(reqs[0].path, "/v1/search");
@@ -180,11 +184,17 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "append '-work item' failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "append '-work item' failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(
-        reqs[0].body.pointer("/children/0/paragraph/rich_text/0/text/content"),
+        reqs[0]
+            .body
+            .pointer("/children/0/paragraph/rich_text/0/text/content"),
         Some(&json!("-work item"))
     );
 
@@ -194,7 +204,11 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "blocks edit --text '-wip notes' failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "blocks edit --text '-wip notes' failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(
@@ -208,7 +222,11 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "comments add '-waiting' failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "comments add '-waiting' failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     assert_eq!(
@@ -218,47 +236,110 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
 
     // 5. db create-item --title "-weekly report" --status "- Blocked"
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
-        .args(["db", "create-item", db_uuid, "--title", "-weekly report", "--status", "- Blocked", "--json"])
+        .args([
+            "db",
+            "create-item",
+            db_uuid,
+            "--title",
+            "-weekly report",
+            "--status",
+            "- Blocked",
+            "--json",
+        ])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "db create-item failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "db create-item failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
-    assert_eq!(reqs[0].body.pointer("/properties/Name/title/0/text/content"), Some(&json!("-weekly report")));
-    assert_eq!(reqs[0].body.pointer("/properties/Status/status/name"), Some(&json!("- Blocked")));
+    assert_eq!(
+        reqs[0]
+            .body
+            .pointer("/properties/Name/title/0/text/content"),
+        Some(&json!("-weekly report"))
+    );
+    assert_eq!(
+        reqs[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("- Blocked"))
+    );
 
     // 6. db update-item --status "- Blocked"
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
-        .args(["db", "update-item", row_uuid, "--status", "- Blocked", "--json"])
+        .args([
+            "db",
+            "update-item",
+            row_uuid,
+            "--status",
+            "- Blocked",
+            "--json",
+        ])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "db update-item failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "db update-item failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
-    assert_eq!(reqs[0].body.pointer("/properties/Status/status/name"), Some(&json!("- Blocked")));
+    assert_eq!(
+        reqs[0].body.pointer("/properties/Status/status/name"),
+        Some(&json!("- Blocked"))
+    );
 
     // 7. pages append "-work" --file <f> -> keeps BOTH "-work" and file contents, and NEVER creates an "ork" workspace dir
     let body_file = tmp.path().join("extra.md");
     std::fs::write(&body_file, "from file").unwrap();
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
-        .args(["pages", "append", page_uuid, "-work", "--file", body_file.to_str().unwrap(), "--json"])
+        .args([
+            "pages",
+            "append",
+            page_uuid,
+            "-work",
+            "--file",
+            body_file.to_str().unwrap(),
+            "--json",
+        ])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "append '-work' --file failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "append '-work' --file failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs.len(), 1);
     let children = reqs[0].body["children"].as_array().unwrap();
     let texts: Vec<&str> = children
         .iter()
-        .filter_map(|c| c.pointer("/paragraph/rich_text/0/text/content").and_then(Value::as_str))
+        .filter_map(|c| {
+            c.pointer("/paragraph/rich_text/0/text/content")
+                .and_then(Value::as_str)
+        })
         .collect();
-    assert_eq!(texts, vec!["-work", "from file"], "both -work and file contents must remain: {children:?}");
-    assert!(!data_dir.join("ork").exists(), "spurious 'ork' workspace directory must not be created");
-    assert!(!data_dir.join("ork_item").exists(), "spurious 'ork_item' directory must not be created");
-    assert!(!data_dir.join("eekly").exists(), "spurious 'eekly' directory must not be created");
+    assert_eq!(
+        texts,
+        vec!["-work", "from file"],
+        "both -work and file contents must remain: {children:?}"
+    );
+    assert!(
+        !data_dir.join("ork").exists(),
+        "spurious 'ork' workspace directory must not be created"
+    );
+    assert!(
+        !data_dir.join("ork_item").exists(),
+        "spurious 'ork_item' directory must not be created"
+    );
+    assert!(
+        !data_dir.join("eekly").exists(),
+        "spurious 'eekly' directory must not be created"
+    );
 
     // 8. Controls: --text=val, -- separator, global -w NAME, attached -wNAME in non-text position, --help, unknown option
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
@@ -268,14 +349,21 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
         .unwrap();
     assert!(out.status.success());
     let reqs = state.take();
-    assert_eq!(reqs[0].body.pointer("/paragraph/rich_text/0/text/content"), Some(&json!("-wip notes")));
+    assert_eq!(
+        reqs[0].body.pointer("/paragraph/rich_text/0/text/content"),
+        Some(&json!("-wip notes"))
+    );
 
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
         .args(["search", "--remote", "--json", "--", "-weekly"])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "search -- -weekly failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "search -- -weekly failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs[0].body["query"], "-weekly");
 
@@ -284,30 +372,51 @@ async fn regression_notion_bug_08_hyphen_w_text_and_status_values() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "global -w NAME failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "global -w NAME failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs[0].body["query"], "-weekly");
-    assert!(data_dir.join("teamws").exists(), "explicit -w teamws must use teamws workspace");
+    assert!(
+        data_dir.join("teamws").exists(),
+        "explicit -w teamws must use teamws workspace"
+    );
 
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
         .args(["-waltws", "search", "hello", "--remote", "--json"])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "non-text attached -wNAME failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "non-text attached -wNAME failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs[0].body["query"], "hello");
-    assert!(data_dir.join("altws").exists(), "non-text -waltws must still select altws workspace");
+    assert!(
+        data_dir.join("altws").exists(),
+        "non-text -waltws must still select altws workspace"
+    );
 
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
         .args(["search", "hello", "-wpostws", "--remote", "--json"])
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "post-text attached -wNAME failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "post-text attached -wNAME failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
     assert_eq!(reqs[0].body["query"], "hello");
-    assert!(data_dir.join("postws").exists(), "post-text -wpostws must still select postws workspace");
+    assert!(
+        data_dir.join("postws").exists(),
+        "post-text -wpostws must still select postws workspace"
+    );
 
     let help_out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
         .args(["search", "-weekly", "--help"])
@@ -430,9 +539,17 @@ async fn e2e_pages_create_chunks_over_100_blocks_and_single_post_under_100() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let reqs = state.take();
-    assert_eq!(reqs.len(), 2, "expected POST(100) + PATCH(5), got: {reqs:?}");
+    assert_eq!(
+        reqs.len(),
+        2,
+        "expected POST(100) + PATCH(5), got: {reqs:?}"
+    );
     assert_eq!(reqs[0].method, "POST");
     assert_eq!(reqs[0].path, "/v1/pages");
     assert_eq!(reqs[0].body["children"].as_array().unwrap().len(), 100);
@@ -466,7 +583,11 @@ async fn e2e_pages_create_chunks_over_100_blocks_and_single_post_under_100() {
         .output()
         .await
         .unwrap();
-    assert!(out13.status.success(), "{}", String::from_utf8_lossy(&out13.stderr));
+    assert!(
+        out13.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out13.stderr)
+    );
     let reqs13 = state.take();
     assert_eq!(reqs13.len(), 1);
     assert_eq!(reqs13[0].method, "POST");

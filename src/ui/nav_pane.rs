@@ -55,8 +55,11 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
     let items = app.sidebar_items_cached(ui);
     if items.is_empty() {
         frame.render_widget(
-            Paragraph::new(Span::styled("  (Syncing workspace...)", theme.muted_style()))
-                .style(Style::default().bg(theme.bg_sidebar)),
+            Paragraph::new(Span::styled(
+                "  (Syncing workspace...)",
+                theme.muted_style(),
+            ))
+            .style(Style::default().bg(theme.bg_sidebar)),
             Rect::new(area.x, area.y + 1, area.width, 1),
         );
         return;
@@ -67,7 +70,11 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
     let selected = if items[raw_selected].is_section_header {
         ((raw_selected + 1)..items.len())
             .find(|&i| !items[i].is_section_header)
-            .or_else(|| (0..raw_selected).rev().find(|&i| !items[i].is_section_header))
+            .or_else(|| {
+                (0..raw_selected)
+                    .rev()
+                    .find(|&i| !items[i].is_section_header)
+            })
             .unwrap_or(raw_selected)
     } else {
         raw_selected
@@ -103,8 +110,12 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
         }
 
         let is_active_open = match app.active_view {
-            CanvasView::Page => !item.is_database && app.active_page_id.as_deref() == Some(item.id.as_str()),
-            CanvasView::Database => item.is_database && app.active_database_id.as_deref() == Some(item.id.as_str()),
+            CanvasView::Page => {
+                !item.is_database && app.active_page_id.as_deref() == Some(item.id.as_str())
+            }
+            CanvasView::Database => {
+                item.is_database && app.active_database_id.as_deref() == Some(item.id.as_str())
+            }
         };
         let is_sel = focused && idx == selected;
 
@@ -125,7 +136,9 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
         let fav_suffix = if item.is_favorite { " ★" } else { "" };
         let prefix = format!(" {indent}{arrow}{} ", item.icon);
         let label_budget = (content_w as usize)
-            .saturating_sub(unicode_width::UnicodeWidthStr::width(prefix.as_str()) + fav_suffix.len() + 1)
+            .saturating_sub(
+                unicode_width::UnicodeWidthStr::width(prefix.as_str()) + fav_suffix.len() + 1,
+            )
             .max(4);
         let text = format!(
             "{prefix}{}{fav_suffix}",

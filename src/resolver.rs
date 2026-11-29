@@ -9,8 +9,7 @@ use serde_json::{json, Value};
 use crate::{
     models::{
         coded_with_details, extract_id_from_notion_url, extract_page_id_from_notion_url,
-        normalize_notion_id, NotionDatabase,
-        NotionPage,
+        normalize_notion_id, NotionDatabase, NotionPage,
     },
     notion::{NotionClient, SearchFilterObject},
     storage::Storage,
@@ -124,7 +123,11 @@ fn database_not_found_err(query: &str, similar: &[NotionDatabase]) -> anyhow::Er
         msg.push_str(&format!(" Similar titles: {preview}"));
     }
     let candidates: Vec<Value> = similar.iter().take(10).map(db_candidate_json).collect();
-    coded_with_details("database_not_found", msg, json!({ "candidates": candidates }))
+    coded_with_details(
+        "database_not_found",
+        msg,
+        json!({ "candidates": candidates }),
+    )
 }
 
 struct WriteSearchState<T> {
@@ -152,7 +155,12 @@ async fn search_pages_for_write(
 
     loop {
         let res = client
-            .search(Some(query), SearchFilterObject::Page, 100, cursor.as_deref())
+            .search(
+                Some(query),
+                SearchFilterObject::Page,
+                100,
+                cursor.as_deref(),
+            )
             .await?;
         let pages_c = res.pages.clone();
         let _ = storage.blocking(move |st| st.upsert_pages(&pages_c)).await;
@@ -325,7 +333,9 @@ async fn search_databases_for_write(
             )
             .await?;
         let dbs_c = res.databases.clone();
-        let _ = storage.blocking(move |st| st.upsert_databases(&dbs_c)).await;
+        let _ = storage
+            .blocking(move |st| st.upsert_databases(&dbs_c))
+            .await;
 
         for d in res.databases {
             if d.id.eq_ignore_ascii_case(query) {
@@ -383,7 +393,9 @@ async fn verify_cached_databases_for_write(
             match client.get_database(&d.id).await {
                 Ok(fresh) => {
                     let fresh_c = fresh.clone();
-                    let _ = storage.blocking(move |st| st.upsert_database(&fresh_c)).await;
+                    let _ = storage
+                        .blocking(move |st| st.upsert_database(&fresh_c))
+                        .await;
                     if fresh.title.eq_ignore_ascii_case(query) && !fresh.archived {
                         if !state.exact.iter().any(|e| e.id == fresh.id) {
                             state.exact.push(fresh);
@@ -557,7 +569,9 @@ pub async fn resolve_database_id(
             .search(Some(trimmed), SearchFilterObject::Database, 25, None)
             .await?;
         let dbs_c = res.databases.clone();
-        let _ = storage.blocking(move |st| st.upsert_databases(&dbs_c)).await;
+        let _ = storage
+            .blocking(move |st| st.upsert_databases(&dbs_c))
+            .await;
         if let Some(found) = match_database_exact(&res.databases, trimmed) {
             return Ok(found.id.clone());
         }
@@ -605,10 +619,7 @@ fn match_page_partial<'a>(pages: &'a [NotionPage], needle: &str) -> Option<&'a N
         })
 }
 
-fn match_database_exact<'a>(
-    dbs: &'a [NotionDatabase],
-    needle: &str,
-) -> Option<&'a NotionDatabase> {
+fn match_database_exact<'a>(dbs: &'a [NotionDatabase], needle: &str) -> Option<&'a NotionDatabase> {
     dbs.iter()
         .find(|d| d.id.eq_ignore_ascii_case(needle))
         .or_else(|| {

@@ -179,7 +179,11 @@ mod tests {
         let chunks = split_text(text, limit);
         assert_eq!(chunks.concat(), text, "chunks must reproduce the input");
         for chunk in &chunks {
-            assert!(utf16_len(chunk) <= limit, "chunk has {} units", utf16_len(chunk));
+            assert!(
+                utf16_len(chunk) <= limit,
+                "chunk has {} units",
+                utf16_len(chunk)
+            );
         }
         chunks
     }
@@ -190,7 +194,10 @@ mod tests {
         assert_eq!(split_text(&exact, TEXT_CONTENT_LIMIT), vec![exact.as_str()]);
         let over = "a".repeat(2001);
         let chunks = assert_valid_split(&over, TEXT_CONTENT_LIMIT);
-        assert_eq!(chunks.iter().map(|c| c.len()).collect::<Vec<_>>(), vec![2000, 1]);
+        assert_eq!(
+            chunks.iter().map(|c| c.len()).collect::<Vec<_>>(),
+            vec![2000, 1]
+        );
         assert_eq!(split_text("", TEXT_CONTENT_LIMIT), vec![""]);
     }
 
@@ -236,12 +243,24 @@ mod tests {
         assert!(chunks.len() >= 4);
         let astral = "😀😀😀";
         let chunks = assert_valid_split(astral, 3);
-        assert_eq!(chunks, vec!["😀", "😀", "😀"], "a surrogate pair is never split");
+        assert_eq!(
+            chunks,
+            vec!["😀", "😀", "😀"],
+            "a surrogate pair is never split"
+        );
     }
 
     #[test]
     fn split_text_mixed_strings_hold_the_invariant() {
-        let parts = ["plain ascii ", "한글 텍스트 ", "😀👍🏽", "e\u{301}", "👨‍👩‍👧‍👦", "\n\t", "日本語"];
+        let parts = [
+            "plain ascii ",
+            "한글 텍스트 ",
+            "😀👍🏽",
+            "e\u{301}",
+            "👨‍👩‍👧‍👦",
+            "\n\t",
+            "日本語",
+        ];
         for seed in 0..40usize {
             let mut text = String::new();
             let mut i = seed;
@@ -268,7 +287,10 @@ mod tests {
         let chunks = chunk_rich_text(std::slice::from_ref(&item));
         assert_eq!(chunks.len(), 3);
         assert_eq!(
-            contents(&chunks).iter().map(String::len).collect::<Vec<_>>(),
+            contents(&chunks)
+                .iter()
+                .map(String::len)
+                .collect::<Vec<_>>(),
             vec![2000, 2000, 500]
         );
         for chunk in &chunks {
@@ -343,7 +365,8 @@ mod tests {
         chunk_payload(&mut schema).unwrap();
         assert_eq!(schema, before);
 
-        let mut db = json!({ "title": [span(&"d".repeat(2100))], "description": [span(&"e".repeat(2100))] });
+        let mut db =
+            json!({ "title": [span(&"d".repeat(2100))], "description": [span(&"e".repeat(2100))] });
         chunk_payload(&mut db).unwrap();
         assert_eq!(db["title"].as_array().unwrap().len(), 2);
         assert_eq!(db["description"].as_array().unwrap().len(), 2);
@@ -355,7 +378,10 @@ mod tests {
             "children": [{ "type": "code", "code": { "rich_text": [span(&"c".repeat(250_000))] } }]
         });
         let err = chunk_payload(&mut payload).unwrap_err();
-        assert!(err.to_string().contains("too long for one Notion block"), "{err}");
+        assert!(
+            err.to_string().contains("too long for one Notion block"),
+            "{err}"
+        );
         let coded = err.downcast_ref::<crate::models::CodedError>().unwrap();
         assert_eq!(coded.code, "invalid_input");
 

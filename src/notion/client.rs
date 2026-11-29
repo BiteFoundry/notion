@@ -108,7 +108,10 @@ impl NotionClient {
         Ok(Self {
             http,
             auth,
-            api_base_url: config.effective_api_base_url().trim_end_matches('/').to_string(),
+            api_base_url: config
+                .effective_api_base_url()
+                .trim_end_matches('/')
+                .to_string(),
             rate_limit_until: Arc::new(Mutex::new(None)),
         })
     }
@@ -163,10 +166,7 @@ impl NotionClient {
         }
     }
 
-    fn parse_retry_after_header(
-        raw: Option<&str>,
-        now: chrono::DateTime<chrono::Utc>,
-    ) -> Duration {
+    fn parse_retry_after_header(raw: Option<&str>, now: chrono::DateTime<chrono::Utc>) -> Duration {
         let Some(trimmed) = raw.map(str::trim).filter(|s| !s.is_empty()) else {
             return Duration::from_secs(1);
         };
@@ -190,7 +190,10 @@ impl NotionClient {
     }
 
     fn parse_retry_after(resp: &reqwest::Response) -> Duration {
-        let raw = resp.headers().get(RETRY_AFTER).and_then(|v| v.to_str().ok());
+        let raw = resp
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|v| v.to_str().ok());
         Self::parse_retry_after_header(raw, chrono::Utc::now())
     }
 
@@ -219,13 +222,9 @@ impl NotionClient {
     }
 
     /// Executes an authenticated Notion REST API request with HTTP 429 (`Retry-After`) and 5xx retry.
-    async fn request_json(
-        &self,
-        method: Method,
-        path: &str,
-        body: Option<Value>,
-    ) -> Result<Value> {
-        self.request_json_version(method, path, body, NOTION_API_VERSION).await
+    async fn request_json(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value> {
+        self.request_json_version(method, path, body, NOTION_API_VERSION)
+            .await
     }
 
     async fn request_json_version(
@@ -254,15 +253,15 @@ impl NotionClient {
                 .header(AUTHORIZATION, format!("Bearer {token}"))
                 .header("Notion-Version", version);
             if let Some(ref payload) = body {
-                req = req
-                    .header(CONTENT_TYPE, "application/json")
-                    .json(payload);
+                req = req.header(CONTENT_TYPE, "application/json").json(payload);
             }
 
             let resp = match req.send().await {
                 Ok(r) => r,
-                Err(err) if attempt < MAX_RETRIES
-                    && (err.is_connect() || (can_retry_write && err.is_timeout())) => {
+                Err(err)
+                    if attempt < MAX_RETRIES
+                        && (err.is_connect() || (can_retry_write && err.is_timeout())) =>
+                {
                     attempt += 1;
                     tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt.min(4)))).await;
                     continue;
@@ -318,7 +317,8 @@ impl NotionClient {
                 StatusCode::BAD_GATEWAY
                     | StatusCode::SERVICE_UNAVAILABLE
                     | StatusCode::GATEWAY_TIMEOUT
-            ) && can_retry_write && attempt < MAX_RETRIES
+            ) && can_retry_write
+                && attempt < MAX_RETRIES
             {
                 attempt += 1;
                 tokio::time::sleep(Duration::from_millis(300 * (1u64 << attempt.min(4)))).await;
@@ -326,7 +326,8 @@ impl NotionClient {
             }
 
             let text = resp.text().await.unwrap_or_default();
-            let parsed: Value = serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
+            let parsed: Value =
+                serde_json::from_str(&text).unwrap_or_else(|_| json!({ "raw": text }));
 
             if !status.is_success() {
                 let code = parsed
@@ -361,7 +362,10 @@ impl NotionClient {
         let mut cursor: Option<String> = None;
         for _ in 0..20 {
             let path = match cursor.as_deref() {
-                Some(c) => format!("/users?page_size=100&start_cursor={}", urlencoding::encode(c)),
+                Some(c) => format!(
+                    "/users?page_size=100&start_cursor={}",
+                    urlencoding::encode(c)
+                ),
                 None => "/users?page_size=100".to_string(),
             };
             let val = self.request_json(Method::GET, &path, None).await?;
@@ -370,7 +374,11 @@ impl NotionClient {
                     out.push(parse_notion_user(item));
                 }
             }
-            if val.get("has_more").and_then(Value::as_bool).unwrap_or(false) {
+            if val
+                .get("has_more")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
                 cursor = val
                     .get("next_cursor")
                     .and_then(Value::as_str)
@@ -400,7 +408,10 @@ impl NotionClient {
         }
         match filter {
             SearchFilterObject::Page => {
-                body.insert("filter".into(), json!({ "property": "object", "value": "page" }));
+                body.insert(
+                    "filter".into(),
+                    json!({ "property": "object", "value": "page" }),
+                );
             }
             SearchFilterObject::Database => {
                 body.insert(
@@ -532,7 +543,11 @@ impl NotionClient {
                     pages: all_pages,
                     databases: all_dbs,
                     has_more: !hit_watermark && batch.has_more,
-                    next_cursor: if hit_watermark { None } else { batch.next_cursor },
+                    next_cursor: if hit_watermark {
+                        None
+                    } else {
+                        batch.next_cursor
+                    },
                 });
             }
             cursor = batch.next_cursor;
@@ -584,7 +599,8 @@ impl NotionClient {
 
     pub(crate) async fn get_block_json(&self, block_id: &str) -> Result<Value> {
         let id = normalize_notion_id(block_id);
-        self.request_json(Method::GET, &format!("/blocks/{id}"), None).await
+        self.request_json(Method::GET, &format!("/blocks/{id}"), None)
+            .await
     }
 
     /// `GET /v1/blocks/{block_id}` returning the block's raw `(parent_type, parent_id)`.
@@ -616,12 +632,18 @@ impl NotionClient {
                 None => format!("/blocks/{id}/children?page_size=100"),
             };
             let val = self.request_json(Method::GET, &path, None).await?;
-            let results = val.get("results").and_then(Value::as_array)
+            let results = val
+                .get("results")
+                .and_then(Value::as_array)
                 .context("Notion block children response is missing results")?;
             for item in results {
                 out.push(parse_notion_block(item, page_id, parent_block_id));
             }
-            if val.get("has_more").and_then(Value::as_bool).unwrap_or(false) {
+            if val
+                .get("has_more")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
                 let next = val
                     .get("next_cursor")
                     .and_then(Value::as_str)
@@ -765,15 +787,14 @@ impl NotionClient {
                 return Ok(());
             }
 
-            let mut stream = futures_util::stream::iter(targets.into_iter().map(|(idx, bid)| {
-                async move {
+            let mut stream =
+                futures_util::stream::iter(targets.into_iter().map(|(idx, bid)| async move {
                     let res = self
                         .fetch_block_tree_rec(&bid, page_id, Some(&bid), remaining_depth - 1, sem)
                         .await;
                     (idx, res)
-                }
-            }))
-            .buffer_unordered(BLOCK_TREE_CONCURRENCY);
+                }))
+                .buffer_unordered(BLOCK_TREE_CONCURRENCY);
 
             while let Some((idx, res)) = stream.next().await {
                 blocks[idx].children = res?;
@@ -789,7 +810,8 @@ impl NotionClient {
         parent_block_id: Option<&'a str>,
         remaining_depth: usize,
         sem: &'a Arc<Semaphore>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<NotionBlock>>> + Send + 'a>> {
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<NotionBlock>>> + Send + 'a>>
+    {
         Box::pin(async move {
             // Acquire permit strictly around the HTTP fetch and drop it before recursing into
             // children so nested recursion can never deadlock on the shared semaphore.
@@ -838,12 +860,13 @@ impl NotionClient {
     }
 
     /// Fetches blocks & comments in parallel for an already-fetched `NotionPage`.
-    pub async fn fetch_page_detail_with_page(&self, mut page: NotionPage) -> Result<NotionPageDetail> {
+    pub async fn fetch_page_detail_with_page(
+        &self,
+        mut page: NotionPage,
+    ) -> Result<NotionPageDetail> {
         let id = normalize_notion_id(&page.id);
-        let (blocks_res, comments_res) = tokio::join!(
-            self.fetch_block_tree(&id, None),
-            self.list_comments(&id),
-        );
+        let (blocks_res, comments_res) =
+            tokio::join!(self.fetch_block_tree(&id, None), self.list_comments(&id),);
         let blocks = blocks_res?;
         let (comments, comments_error) = match comments_res {
             Ok(comments) => (comments, None),
@@ -875,10 +898,8 @@ impl NotionClient {
                 (page, blocks)
             }
             None => {
-                let (page_res, blocks_res) = tokio::join!(
-                    self.get_page(&id),
-                    self.fetch_block_tree(&id, None),
-                );
+                let (page_res, blocks_res) =
+                    tokio::join!(self.get_page(&id), self.fetch_block_tree(&id, None),);
                 (page_res?, blocks_res?)
             }
         };
@@ -904,7 +925,8 @@ impl NotionClient {
         after: Option<&str>,
         children: Vec<Value>,
     ) -> Result<Vec<NotionBlock>> {
-        self.insert_block_children(block_id, after, false, children).await
+        self.insert_block_children(block_id, after, false, children)
+            .await
     }
 
     pub(crate) async fn insert_block_children(
@@ -964,12 +986,18 @@ impl NotionClient {
                     version,
                 )
                 .await?;
-            let results = val.get("results").and_then(Value::as_array)
+            let results = val
+                .get("results")
+                .and_then(Value::as_array)
                 .filter(|results| results.len() == chunk.len())
                 .context("Notion did not confirm every appended block")?;
             for item in results {
                 let parsed = parse_notion_block(item, &id, None);
-                if parsed.id.is_empty() || created.iter().any(|block: &NotionBlock| block.id == parsed.id) {
+                if parsed.id.is_empty()
+                    || created
+                        .iter()
+                        .any(|block: &NotionBlock| block.id == parsed.id)
+                {
                     bail!("Notion did not return a distinct ID for every appended block");
                 }
                 created.push(parsed);
@@ -980,7 +1008,9 @@ impl NotionClient {
             let table_id = created[idx].id.clone();
             Box::pin(self.insert_block_children(&table_id, None, false, rows))
                 .await
-                .with_context(|| format!("Table {table_id} was created, but appending rows 101+ failed"))?;
+                .with_context(|| {
+                    format!("Table {table_id} was created, but appending rows 101+ failed")
+                })?;
         }
         Ok(created)
     }
@@ -1007,8 +1037,12 @@ impl NotionClient {
         page_id: &str,
         checked: bool,
     ) -> Result<NotionBlock> {
-        self.update_block(block_id, page_id, json!({ "to_do": { "checked": checked } }))
-            .await
+        self.update_block(
+            block_id,
+            page_id,
+            json!({ "to_do": { "checked": checked } }),
+        )
+        .await
     }
 
     /// `DELETE /v1/blocks/{block_id}`
@@ -1235,7 +1269,10 @@ impl NotionClient {
         if let Some(disc) = discussion_id.map(str::trim).filter(|s| !s.is_empty()) {
             payload.insert("discussion_id".into(), json!(disc));
         } else if let Some(pid) = page_id.map(str::trim).filter(|s| !s.is_empty()) {
-            payload.insert("parent".into(), json!({ "page_id": normalize_notion_id(pid) }));
+            payload.insert(
+                "parent".into(),
+                json!({ "page_id": normalize_notion_id(pid) }),
+            );
         } else {
             bail!("Either `page_id` or `discussion_id` is required to add a comment");
         }
@@ -1368,9 +1405,9 @@ mod tests {
 
     #[tokio::test]
     async fn fetch_block_tree_streams_past_slow_sibling_and_caps_total_concurrency_at_3() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
         use axum::{extract::Path as AxumPath, routing::get, Json, Router};
         use serde_json::json;
+        use std::sync::atomic::{AtomicUsize, Ordering};
         use tokio::net::TcpListener;
         use tokio::sync::Notify;
 

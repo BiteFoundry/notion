@@ -61,8 +61,14 @@ pub enum Action {
     OpenOverlay(OverlayKind),
     OpenSearch,
     OpenFilePicker,
-    OpenContextMenu { col: u16, row: u16 },
-    RightClick { col: u16, row: u16 },
+    OpenContextMenu {
+        col: u16,
+        row: u16,
+    },
+    RightClick {
+        col: u16,
+        row: u16,
+    },
     OpenLinkExtractor,
     OpenImagePreview,
     OpenImagePreviewAt(usize),
@@ -88,7 +94,10 @@ pub enum Action {
     OpenNewPageModal,
     OpenDbFilter,
     ConfirmArchivePage,
-    ConfirmArchivePageById { id: String, title: String },
+    ConfirmArchivePageById {
+        id: String,
+        title: String,
+    },
     ArchiveActivePage,
     ArchivePageById(String),
     RequestExternalEditor,
@@ -96,7 +105,10 @@ pub enum Action {
     TogglePageWidth,
     ToggleDensity,
     ToggleFavorite,
-    ToggleSidebarFavorite { id: String, is_database: bool },
+    ToggleSidebarFavorite {
+        id: String,
+        is_database: bool,
+    },
     ToggleCommentsDrawer,
     ToggleShowLinkUrls,
     ToggleActiveBlock,
@@ -142,10 +154,17 @@ pub enum Action {
     ToggleInlineImages,
     ToggleNotify,
     CycleSyncInterval,
-    MouseClick { target: HitTarget, col: u16, row: u16 },
-    MouseScroll { delta: i16, column: u16, row: u16 },
+    MouseClick {
+        target: HitTarget,
+        col: u16,
+        row: u16,
+    },
+    MouseScroll {
+        delta: i16,
+        column: u16,
+        row: u16,
+    },
 }
-
 
 /// Dispatches an `Action` against `(AppState, UiState)`. Returns `true` if TUI should exit.
 pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
@@ -401,4 +420,3 @@ pub(super) fn copy_to_clipboard(text: &str, ok_msg: &str, ui: &mut UiState) {
         Err(err) => ui.error(format!("Clipboard error: {err}")),
     }
 }
-

@@ -52,7 +52,10 @@ pub(super) fn make_test_app_and_ui() -> (AppState, UiState) {
         parent_type: "workspace".into(),
         ..Default::default()
     };
-    app.pages = [&root_page, &child_page, &sibling_page].into_iter().map(Into::into).collect();
+    app.pages = [&root_page, &child_page, &sibling_page]
+        .into_iter()
+        .map(Into::into)
+        .collect();
 
     let mut schema = BTreeMap::new();
     schema.insert(

@@ -365,7 +365,9 @@ pub(crate) fn parse_cursor_offset(cursor: Option<&str>) -> usize {
         .unwrap_or(0)
 }
 
-pub(crate) async fn start_mock_server(state: ReadContractMock) -> (String, tokio::task::JoinHandle<()>) {
+pub(crate) async fn start_mock_server(
+    state: ReadContractMock,
+) -> (String, tokio::task::JoinHandle<()>) {
     let app = Router::new()
         .route(
             "/v1/users/me",
@@ -435,7 +437,9 @@ pub(crate) async fn start_mock_server(state: ReadContractMock) -> (String, tokio
                             .into_iter()
                             .filter(|item| {
                                 if let Some(ref want) = obj_filter {
-                                    if item.get("object").and_then(Value::as_str) != Some(want.as_str()) {
+                                    if item.get("object").and_then(Value::as_str)
+                                        != Some(want.as_str())
+                                    {
                                         return false;
                                     }
                                 }
@@ -447,7 +451,9 @@ pub(crate) async fn start_mock_server(state: ReadContractMock) -> (String, tokio
                                         .to_ascii_lowercase();
                                     let title = item
                                         .pointer("/properties/title/title/0/plain_text")
-                                        .or_else(|| item.pointer("/properties/Name/title/0/plain_text"))
+                                        .or_else(|| {
+                                            item.pointer("/properties/Name/title/0/plain_text")
+                                        })
                                         .or_else(|| item.pointer("/title/0/plain_text"))
                                         .and_then(Value::as_str)
                                         .unwrap_or("")
@@ -514,14 +520,19 @@ pub(crate) async fn start_mock_server(state: ReadContractMock) -> (String, tokio
                 |State(st): State<ReadContractMock>,
                  AxumPath(id): AxumPath<String>,
                  Json(body): Json<Value>| async move {
-                    st.page_patch_reqs.lock().unwrap().push((id.clone(), body.clone()));
+                    st.page_patch_reqs
+                        .lock()
+                        .unwrap()
+                        .push((id.clone(), body.clone()));
                     let mut pages = st.pages.lock().unwrap();
                     if let Some(p) = pages.get_mut(&id) {
                         if let Some(arch) = body.get("archived").and_then(Value::as_bool) {
                             p["archived"] = json!(arch);
                         }
                         if let Some(props) = body.get("properties").and_then(Value::as_object) {
-                            if let Some(target) = p.get_mut("properties").and_then(Value::as_object_mut) {
+                            if let Some(target) =
+                                p.get_mut("properties").and_then(Value::as_object_mut)
+                            {
                                 for (k, v) in props {
                                     target.insert(k.clone(), v.clone());
                                 }

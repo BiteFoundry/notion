@@ -34,7 +34,10 @@ impl Storage {
         let mut readers = Vec::with_capacity(READER_POOL_SIZE);
         for _ in 0..READER_POOL_SIZE {
             let read_conn = Connection::open(path).with_context(|| {
-                format!("Failed to open SQLite reader connection: {}", path.display())
+                format!(
+                    "Failed to open SQLite reader connection: {}",
+                    path.display()
+                )
             })?;
             db::init_reader_connection(&read_conn)?;
             readers.push(Arc::new(Mutex::new(read_conn)));

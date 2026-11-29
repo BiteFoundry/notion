@@ -642,7 +642,8 @@ fn build_demo_state() -> (AppState, UiState) {
             page_id: "page-q4-launch".into(),
             discussion_id: "disc-1".into(),
             author: "Maya Chen".into(),
-            body: "Canary latency held at 19ms p99 overnight. Ready to check off the SLO task!".into(),
+            body: "Canary latency held at 19ms p99 overnight. Ready to check off the SLO task!"
+                .into(),
             rich_text: vec![rt(
                 "Canary latency held at 19ms p99 overnight. Ready to check off the SLO task!",
             )],
@@ -896,7 +897,13 @@ fn build_demo_state() -> (AppState, UiState) {
         ),
     ];
 
-    let pages = vec![page_specs, page_launch.clone(), page_arch, page_design, page_notes];
+    let pages = vec![
+        page_specs,
+        page_launch.clone(),
+        page_arch,
+        page_design,
+        page_notes,
+    ];
     let databases = vec![db_roadmap, db_feedback];
 
     // Seed in-memory SQLite FTS5 so Quick Find (Ctrl+K) returns real search results

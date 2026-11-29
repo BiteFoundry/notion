@@ -212,7 +212,10 @@ fn draw_status_bar(
         ));
     } else {
         let spin = if app.syncing || ui.poll_retrying {
-            format!("{} ", SPINNER_FRAMES[ui.spinner_tick % SPINNER_FRAMES.len()])
+            format!(
+                "{} ",
+                SPINNER_FRAMES[ui.spinner_tick % SPINNER_FRAMES.len()]
+            )
         } else {
             String::new()
         };

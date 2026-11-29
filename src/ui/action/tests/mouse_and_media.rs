@@ -208,8 +208,7 @@ fn test_clicking_outside_overlay_on_canvas_margin_closes_overlay_and_clears_pixe
 }
 
 #[tokio::test]
-async fn test_clicking_nth_image_chip_opens_matching_media_index_and_sidebar_arrow_toggles_tree()
-{
+async fn test_clicking_nth_image_chip_opens_matching_media_index_and_sidebar_arrow_toggles_tree() {
     let (mut app, mut ui) = make_test_app_and_ui();
     let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
     terminal
@@ -597,12 +596,7 @@ fn test_html_file_block_mime_code_preview_pill_notion_button_and_all_button_pill
 
 #[tokio::test]
 async fn test_open_media_url_refreshes_signed_s3_url_and_svg_renders_natively_in_image_preview() {
-    use axum::{
-        extract::Path as AxumPath,
-        http::header,
-        routing::get,
-        Json, Router,
-    };
+    use axum::{extract::Path as AxumPath, http::header, routing::get, Json, Router};
     use tokio::net::TcpListener;
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -702,7 +696,9 @@ async fn test_open_media_url_refreshes_signed_s3_url_and_svg_renders_natively_in
     });
 
     // Open ImagePreviewOverlay and press 'o' -> dispatches OpenMediaUrl and refreshes signed S3 URL!
-    let ov = ImagePreviewOverlay::from_notion_page(app.active_page_detail.as_ref().unwrap(), Some(0)).unwrap();
+    let ov =
+        ImagePreviewOverlay::from_notion_page(app.active_page_detail.as_ref().unwrap(), Some(0))
+            .unwrap();
     assert_eq!(ov.current().unwrap().block_id, "blk-s3");
     ui.overlays.push(Overlay::ImagePreview(ov));
 
@@ -828,7 +824,11 @@ fn test_canvas_move_down_advances_scroll_and_keeps_selected_block_visible() {
             ui::draw(f, &mut app, &mut ui);
         })
         .unwrap();
-    assert!(ui.canvas_scroll >= 15, "expected canvas_scroll to follow selected block, got {}", ui.canvas_scroll);
+    assert!(
+        ui.canvas_scroll >= 15,
+        "expected canvas_scroll to follow selected block, got {}",
+        ui.canvas_scroll
+    );
     assert!(!ui.canvas_follow_selected);
 
     // MouseScroll freely scrolls without snapping back to selected_block

@@ -20,7 +20,8 @@ pub const EXTRA_CA_ENV: &str = "NOTION_EXTRA_CA_PEM";
 const SHARED_CA_ENVS: [&str; 2] = ["SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"];
 
 /// Shown when a request fails because the server's certificate issuer is not trusted.
-pub const TLS_TRUST_HINT: &str = "TLS certificate issuer is not trusted. If your network inspects HTTPS (corporate proxy),\n\
+pub const TLS_TRUST_HINT: &str =
+    "TLS certificate issuer is not trusted. If your network inspects HTTPS (corporate proxy),\n\
 export the proxy's root CA as PEM and set NOTION_EXTRA_CA_PEM=<path-to-ca.pem>\n\
 (SSL_CERT_FILE and NODE_EXTRA_CA_CERTS are also honoured), then retry.";
 
@@ -141,10 +142,11 @@ fn load_extra_cas(sources: &[CaSource]) -> Result<ExtraCas> {
                 report.certificates = certificates.len();
                 report.skipped = skipped;
                 for der in certificates {
-                    loaded.certificates.push(
-                        reqwest::Certificate::from_der(&der)
-                            .with_context(|| format!("{} holds an unusable certificate", source.variable))?,
-                    );
+                    loaded
+                        .certificates
+                        .push(reqwest::Certificate::from_der(&der).with_context(|| {
+                            format!("{} holds an unusable certificate", source.variable)
+                        })?);
                 }
             }
             Err(err) if source.variable == EXTRA_CA_ENV => {
@@ -272,7 +274,10 @@ ML51SCZp6W9ArN6b813CPGlfCIJiMUsrQFjm5Q==\n\
     }
 
     fn file_source(variable: &'static str, file: &tempfile::NamedTempFile) -> CaSource {
-        CaSource { variable, origin: CaOrigin::File(file.path().to_path_buf()) }
+        CaSource {
+            variable,
+            origin: CaOrigin::File(file.path().to_path_buf()),
+        }
     }
 
     #[test]
@@ -284,9 +289,16 @@ ML51SCZp6W9ArN6b813CPGlfCIJiMUsrQFjm5Q==\n\
         ]));
         assert_eq!(
             all.iter().map(|s| s.variable).collect::<Vec<_>>(),
-            vec!["NOTION_EXTRA_CA_PEM", "SSL_CERT_FILE", "NODE_EXTRA_CA_CERTS"]
+            vec![
+                "NOTION_EXTRA_CA_PEM",
+                "SSL_CERT_FILE",
+                "NODE_EXTRA_CA_CERTS"
+            ]
         );
-        assert_eq!(all[1].origin, CaOrigin::File(PathBuf::from("/etc/ssl/cert.pem")));
+        assert_eq!(
+            all[1].origin,
+            CaOrigin::File(PathBuf::from("/etc/ssl/cert.pem"))
+        );
 
         let some = extra_ca_sources(fake_env(&[
             ("NOTION_EXTRA_CA_PEM", ""),
@@ -304,7 +316,10 @@ ML51SCZp6W9ArN6b813CPGlfCIJiMUsrQFjm5Q==\n\
         assert!(matches!(inline[0].origin, CaOrigin::Inline(_)));
         assert_eq!(inline[0].describe(), "inline PEM");
         let path = extra_ca_sources(fake_env(&[("NOTION_EXTRA_CA_PEM", "C:\\certs\\ca.pem")]));
-        assert_eq!(path[0].origin, CaOrigin::File(PathBuf::from("C:\\certs\\ca.pem")));
+        assert_eq!(
+            path[0].origin,
+            CaOrigin::File(PathBuf::from("C:\\certs\\ca.pem"))
+        );
         let shared = extra_ca_sources(fake_env(&[("SSL_CERT_FILE", TEST_ROOT_A)]));
         assert!(matches!(shared[0].origin, CaOrigin::File(_)));
 
@@ -322,7 +337,11 @@ ML51SCZp6W9ArN6b813CPGlfCIJiMUsrQFjm5Q==\n\
         ])
         .unwrap();
         assert_eq!(
-            loaded.reports.iter().map(|r| (r.variable, r.certificates, r.skipped)).collect::<Vec<_>>(),
+            loaded
+                .reports
+                .iter()
+                .map(|r| (r.variable, r.certificates, r.skipped))
+                .collect::<Vec<_>>(),
             vec![("NOTION_EXTRA_CA_PEM", 2, 0), ("NODE_EXTRA_CA_CERTS", 1, 0)]
         );
         assert!(loaded.reports.iter().all(|r| r.error.is_none()));
@@ -358,8 +377,15 @@ ML51SCZp6W9ArN6b813CPGlfCIJiMUsrQFjm5Q==\n\
             file_source("NOTION_EXTRA_CA_PEM", &good),
         ])
         .unwrap();
-        assert_eq!(loaded.reports[0].error.as_deref(), Some("no PEM certificate found"));
-        assert!(loaded.reports[1].error.as_deref().unwrap().starts_with("cannot read the file"));
+        assert_eq!(
+            loaded.reports[0].error.as_deref(),
+            Some("no PEM certificate found")
+        );
+        assert!(loaded.reports[1]
+            .error
+            .as_deref()
+            .unwrap()
+            .starts_with("cannot read the file"));
         assert_eq!(loaded.reports[2].certificates, 1);
         assert_eq!(loaded.certificates.len(), 1, "skipped sources add nothing");
     }
@@ -369,12 +395,19 @@ ML51SCZp6W9ArN6b813CPGlfCIJiMUsrQFjm5Q==\n\
         let broken = "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n";
         let mixed = pem_file(&format!("{broken}{TEST_ROOT_A}"));
         let loaded = load_extra_cas(&[file_source("SSL_CERT_FILE", &mixed)]).unwrap();
-        assert_eq!((loaded.reports[0].certificates, loaded.reports[0].skipped), (1, 1));
+        assert_eq!(
+            (loaded.reports[0].certificates, loaded.reports[0].skipped),
+            (1, 1)
+        );
         loaded.apply(reqwest::Client::builder()).build().unwrap();
 
         let only_broken = pem_file(broken);
         let loaded = load_extra_cas(&[file_source("SSL_CERT_FILE", &only_broken)]).unwrap();
-        assert!(loaded.reports[0].error.as_deref().unwrap().contains("trust root"));
+        assert!(loaded.reports[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("trust root"));
         assert!(load_extra_cas(&[file_source("NOTION_EXTRA_CA_PEM", &only_broken)]).is_err());
     }
 

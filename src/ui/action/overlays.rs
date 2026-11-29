@@ -160,7 +160,9 @@ pub(super) fn try_dispatch(
             }
             if let Some(detail) = app.detail_for_block_action(ui) {
                 ui.overlays
-                    .push(Overlay::links(LinkExtractorOverlay::from_notion_page(&detail)));
+                    .push(Overlay::links(LinkExtractorOverlay::from_notion_page(
+                        &detail,
+                    )));
             } else {
                 ui.info("Open a Notion page to extract links");
             }
@@ -238,18 +240,19 @@ pub(super) fn try_dispatch(
                         _ => {}
                     }
                 }
-                let preferred_media_idx = visible.get(ui.selected_block).and_then(|vblk| {
-                    match &vblk.block.kind {
-                        NotionBlockKind::Image { url, .. } | NotionBlockKind::File { url, .. } => {
-                            find_media_index_for_block(&detail, &vblk.block.id, url)
-                        }
-                        _ => None,
-                    }
-                });
+                let preferred_media_idx =
+                    visible
+                        .get(ui.selected_block)
+                        .and_then(|vblk| match &vblk.block.kind {
+                            NotionBlockKind::Image { url, .. }
+                            | NotionBlockKind::File { url, .. } => {
+                                find_media_index_for_block(&detail, &vblk.block.id, url)
+                            }
+                            _ => None,
+                        });
                 let overlay = ImagePreviewOverlay::from_notion_page(&detail, preferred_media_idx);
                 drop(detail);
-                if let Some(ov) = overlay
-                {
+                if let Some(ov) = overlay {
                     ui.overlays.push(Overlay::ImagePreview(ov));
                     return Ok(dispatch(Action::LoadPreviewImage, app, ui));
                 } else {
@@ -335,21 +338,20 @@ pub(super) fn try_dispatch(
                 };
                 match fetched {
                     Ok((bytes, mime)) => {
-                        let effective_mime = if sniff_content_kind(
-                            Some(&mime),
-                            Some(&title),
-                            Some(&bytes),
-                        ) == ContentKind::Markdown
-                            || (sniff_content_kind(None, Some(&url), None) == ContentKind::Markdown
-                                && !bitefoundry_html::looks_like_html_bytes(&bytes)
-                                && !bitefoundry_html::looks_like_svg_bytes(&bytes))
-                        {
-                            Some("text/markdown".to_string())
-                        } else if mime.trim().is_empty() {
-                            None
-                        } else {
-                            Some(mime)
-                        };
+                        let effective_mime =
+                            if sniff_content_kind(Some(&mime), Some(&title), Some(&bytes))
+                                == ContentKind::Markdown
+                                || (sniff_content_kind(None, Some(&url), None)
+                                    == ContentKind::Markdown
+                                    && !bitefoundry_html::looks_like_html_bytes(&bytes)
+                                    && !bitefoundry_html::looks_like_svg_bytes(&bytes))
+                            {
+                                Some("text/markdown".to_string())
+                            } else if mime.trim().is_empty() {
+                                None
+                            } else {
+                                Some(mime)
+                            };
                         let html = String::from_utf8_lossy(&bytes).into_owned();
                         let _ = ui_tx.send(UiMsg::HtmlPreviewLoaded {
                             seq: req_seq,
@@ -394,13 +396,8 @@ pub(super) fn try_dispatch(
         }
         Action::OpenActiveInBrowser => {
             let url = match app.active_view {
-                CanvasView::Page => app
-                    .active_page_detail
-                    .as_ref()
-                    .map(|d| d.page.url.clone()),
-                CanvasView::Database => app
-                    .active_database()
-                    .map(|d| d.url.clone()),
+                CanvasView::Page => app.active_page_detail.as_ref().map(|d| d.page.url.clone()),
+                CanvasView::Database => app.active_database().map(|d| d.url.clone()),
             };
             if let Some(u) = url.filter(|s| !s.trim().is_empty()) {
                 return Ok(dispatch(Action::OpenUrl(u), app, ui));
@@ -541,7 +538,8 @@ pub(super) fn try_dispatch(
                 if let Some(target) = ov.current().cloned() {
                     let fit = ov.fit_box(ui.term_width, ui.term_height);
                     let caps = ui.graphics_caps;
-                    let bg_rgb = crate::img_preview::color_to_rgb(ui.theme.bg_elevated, (25, 25, 25));
+                    let bg_rgb =
+                        crate::img_preview::color_to_rgb(ui.theme.bg_elevated, (25, 25, 25));
                     let cache_key = ov.cache_key(&target, ui.term_width, ui.term_height, caps);
                     if !app.image_cache.contains_key(&cache_key) {
                         let client = app.client.clone();
@@ -748,13 +746,8 @@ pub(super) fn is_html_or_xml_ref(url: &str, name: Option<&str>) -> bool {
         return true;
     }
     let check_ref = |s: &str| {
-        let lower = s
-            .split(['?', '#'])
-            .next()
-            .unwrap_or(s)
-            .to_ascii_lowercase();
+        let lower = s.split(['?', '#']).next().unwrap_or(s).to_ascii_lowercase();
         lower.ends_with(".xml")
     };
     name.is_some_and(check_ref) || check_ref(url)
 }
-

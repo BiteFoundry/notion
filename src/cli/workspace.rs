@@ -23,7 +23,10 @@ use super::{
     },
 };
 
-pub(super) async fn handle_workspaces_cmd(mut config: AppConfig, action: WorkspacesCommand) -> Result<()> {
+pub(super) async fn handle_workspaces_cmd(
+    mut config: AppConfig,
+    action: WorkspacesCommand,
+) -> Result<()> {
     match action {
         WorkspacesCommand::List { json: as_json } => {
             let active = config.effective_workspace_name(None);
@@ -65,7 +68,9 @@ pub(super) async fn handle_workspaces_cmd(mut config: AppConfig, action: Workspa
             config.set_active_workspace(found.name.clone());
             config.save()?;
             if as_json {
-                print_json(&json!({ "ok": true, "active_workspace": found.name, "profile": found }))?;
+                print_json(
+                    &json!({ "ok": true, "active_workspace": found.name, "profile": found }),
+                )?;
             } else {
                 println!(
                     "Switched active workspace to '{}' ({}).",
@@ -83,7 +88,9 @@ pub(super) async fn handle_workspaces_cmd(mut config: AppConfig, action: Workspa
             let auth = AuthManager::new(config, Some(name.clone()))?;
             let (cred, user) = auth.login_with_token(&token, Some(&name)).await?;
             if as_json {
-                print_json(&json!({ "ok": true, "workspace": cred.workspace_profile, "bot": user }))?;
+                print_json(
+                    &json!({ "ok": true, "workspace": cred.workspace_profile, "bot": user }),
+                )?;
             } else {
                 println!(
                     "Added workspace '{}' ({}) authenticated as '{}'.",
@@ -109,7 +116,6 @@ pub(super) async fn handle_workspaces_cmd(mut config: AppConfig, action: Workspa
         }
     }
 }
-
 
 pub(super) async fn handle_comments_cmd(
     client: &NotionClient,
@@ -311,7 +317,11 @@ pub(super) async fn handle_doctor_cmd(
     } else {
         println!("@bitefoundry/notion v{}", env!("CARGO_PKG_VERSION"));
         println!("  Config:         {}", config::config_file_path().display());
-        println!("  SQLite DB:      {} (ok: {})", db_file.display(), storage_ok);
+        println!(
+            "  SQLite DB:      {} (ok: {})",
+            db_file.display(),
+            storage_ok
+        );
         println!(
             "  Workspace:      {} ({})",
             sanitize_terminal_inline(&ws_name),
@@ -321,7 +331,10 @@ pub(super) async fn handle_doctor_cmd(
         println!("  Image Protocol: {}", caps.protocol.label());
         for ca in extra_ca {
             match &ca.error {
-                Some(error) => println!("  Extra CA:       {} ({}) skipped: {error}", ca.variable, ca.source),
+                Some(error) => println!(
+                    "  Extra CA:       {} ({}) skipped: {error}",
+                    ca.variable, ca.source
+                ),
                 None => println!(
                     "  Extra CA:       {} ({}): {} certificate(s) trusted, {} skipped",
                     ca.variable, ca.source, ca.certificates, ca.skipped
@@ -444,7 +457,6 @@ pub async fn op_search(
     Ok(search_hits_from_response(resp, limit))
 }
 
-
 pub async fn op_list_comments(
     client: &NotionClient,
     storage: &Storage,
@@ -469,7 +481,9 @@ pub async fn op_list_comments(
             )),
             CachedComments::Failed(err) => Err(coded(
                 "not_cached",
-                format!("Comments of '{page}' not found in offline cache (last fetch failed: {err})"),
+                format!(
+                    "Comments of '{page}' not found in offline cache (last fetch failed: {err})"
+                ),
             )),
             CachedComments::Complete(list) => offset_page(list, limit, cursor),
             CachedComments::Partial(list) => {
@@ -520,4 +534,3 @@ pub async fn op_add_comment(
         .await;
     Ok(comment)
 }
-

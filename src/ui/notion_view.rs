@@ -17,7 +17,8 @@ use ratatui::{
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{
-        Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState, Wrap,
+        Block, BorderType, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState,
+        Wrap,
     },
     Frame,
 };
@@ -101,7 +102,12 @@ pub fn draw_breadcrumb_bar(
                 .fg(theme.fg_primary)
                 .add_modifier(Modifier::BOLD),
         ));
-        hitmap.add_line(x, area.y, ws_w, HitTarget::Button(ButtonId::WorkspaceSwitcher));
+        hitmap.add_line(
+            x,
+            area.y,
+            ws_w,
+            HitTarget::Button(ButtonId::WorkspaceSwitcher),
+        );
         x = x.saturating_add(ws_w);
     }
 
@@ -111,7 +117,10 @@ pub fn draw_breadcrumb_bar(
             break;
         }
         let sep = "/ ";
-        spans.push(Span::styled(sep, Style::default().bg(bg).fg(theme.fg_subtle)));
+        spans.push(Span::styled(
+            sep,
+            Style::default().bg(bg).fg(theme.fg_subtle),
+        ));
         x = x.saturating_add(sep.width() as u16);
 
         let seg = format!("{} ", truncate_width(crumb, 20));
@@ -119,7 +128,10 @@ pub fn draw_breadcrumb_bar(
         if seg_w == 0 {
             break;
         }
-        spans.push(Span::styled(seg, Style::default().bg(bg).fg(theme.fg_muted)));
+        spans.push(Span::styled(
+            seg,
+            Style::default().bg(bg).fg(theme.fg_muted),
+        ));
         hitmap.add_line(x, area.y, seg_w, HitTarget::BreadcrumbSegment(idx));
         x = x.saturating_add(seg_w);
     }
@@ -136,7 +148,10 @@ pub fn draw_breadcrumb_bar(
             .unwrap_or_else(|| "🗂 Database".to_string()),
     };
     if x < max_x {
-        spans.push(Span::styled("/ ", Style::default().bg(bg).fg(theme.fg_subtle)));
+        spans.push(Span::styled(
+            "/ ",
+            Style::default().bg(bg).fg(theme.fg_subtle),
+        ));
         let remain = max_x.saturating_sub(x + 2) as usize;
         spans.push(Span::styled(
             truncate_width(&current_title, remain),
@@ -385,11 +400,7 @@ fn draw_page_canvas(
     let mut link_idx = scene
         .inline_links
         .partition_point(|&(ll_idx, _, _, _)| ll_idx < scroll);
-    for (row_offset, (line, target)) in rendered_lines
-        .iter()
-        .skip(scroll)
-        .take(view_h)
-        .enumerate()
+    for (row_offset, (line, target)) in rendered_lines.iter().skip(scroll).take(view_h).enumerate()
     {
         let line_idx = scroll + row_offset;
         let y = content_area.y + row_offset as u16;
@@ -659,7 +670,8 @@ fn draw_inline_page_editor(
             theme.muted_style().add_modifier(Modifier::ITALIC),
         )));
     } else {
-        let mut in_code_fence = code_fence_state_before(text, visual.get(offset).map_or(0, |r| r.0));
+        let mut in_code_fence =
+            code_fence_state_before(text, visual.get(offset).map_or(0, |r| r.0));
         for &(start, end) in visual.iter().skip(offset).take(view_h) {
             let is_logical_start = start == 0 || text.as_bytes().get(start - 1) == Some(&b'\n');
             let (logical_start, logical_end) = logical_line_bounds(text, start);
@@ -690,12 +702,7 @@ fn draw_inline_page_editor(
     hitmap.add(editor_area, HitTarget::InlineEditorBody);
 
     if total_rows > view_h && pane_area.width >= 4 {
-        let sb_area = Rect::new(
-            pane_area.right().saturating_sub(1),
-            body_y,
-            1,
-            body_h,
-        );
+        let sb_area = Rect::new(pane_area.right().saturating_sub(1), body_y, 1, body_h);
         let mut sb_state = ScrollbarState::new(max_scroll.saturating_add(1))
             .position(offset)
             .viewport_content_length(view_h);
@@ -777,7 +784,12 @@ fn highlight_markdown_visual_slice(
             .fg(theme.accent_soft)
             .bg(theme.bg_code)
             .add_modifier(Modifier::BOLD);
-        (logical_start + logical_line.len(), fence_style, fence_style, false)
+        (
+            logical_start + logical_line.len(),
+            fence_style,
+            fence_style,
+            false,
+        )
     } else if in_code_fence {
         let code_style = Style::default().fg(theme.code_fg).bg(theme.bg_code);
         (logical_start, code_style, code_style, false)
@@ -1139,9 +1151,11 @@ fn build_page_canvas_scene(
             mx = mx.saturating_add(meta_sep_w);
         }
         if w > content_width {
-            for wrapped in
-                wrap_styled_spans(&[Span::styled(label, style)], content_w, WrapPrefix::empty())
-            {
+            for wrapped in wrap_styled_spans(
+                &[Span::styled(label, style)],
+                content_w,
+                WrapPrefix::empty(),
+            ) {
                 let l_idx = rendered_lines.len();
                 let lw = (wrapped.width() as u16).min(content_width);
                 if let Some(target) = hit {
@@ -1261,7 +1275,8 @@ fn build_page_canvas_scene(
     } else {
         for (idx, vblk) in visible.iter().enumerate() {
             let is_active_edit = active_bed.is_some_and(|b| b.block_id == vblk.block.id);
-            let is_sel = canvas_focused && (is_active_edit || (active_bed.is_none() && idx == selected_idx));
+            let is_sel =
+                canvas_focused && (is_active_edit || (active_bed.is_none() && idx == selected_idx));
             let start_line = rendered_lines.len();
             if let Some(bed) = active_bed.filter(|_| is_active_edit) {
                 let info = render_active_block_editor_lines(
@@ -1277,9 +1292,18 @@ fn build_page_canvas_scene(
                     bed.kind,
                     NotionBlockKind::ToDo { .. }
                         | NotionBlockKind::Toggle { .. }
-                        | NotionBlockKind::Heading1 { is_toggleable: true, .. }
-                        | NotionBlockKind::Heading2 { is_toggleable: true, .. }
-                        | NotionBlockKind::Heading3 { is_toggleable: true, .. }
+                        | NotionBlockKind::Heading1 {
+                            is_toggleable: true,
+                            ..
+                        }
+                        | NotionBlockKind::Heading2 {
+                            is_toggleable: true,
+                            ..
+                        }
+                        | NotionBlockKind::Heading3 {
+                            is_toggleable: true,
+                            ..
+                        }
                 );
                 if rendered_lines.len() > start_line {
                     block_meta.push(BlockRenderMeta {
@@ -1312,7 +1336,8 @@ fn build_page_canvas_scene(
                     let (first_prefix_w, cont_prefix_w, has_leading_toggle, text_line_offset) =
                         rendered_block_prefix_metrics(vblk, content_w);
                     let text_start_line = start_line.saturating_add(text_line_offset).min(end_line);
-                    let text_width = (content_w.saturating_sub(first_prefix_w as usize)).max(1) as u16;
+                    let text_width =
+                        (content_w.saturating_sub(first_prefix_w as usize)).max(1) as u16;
                     block_meta.push(BlockRenderMeta {
                         visible_idx: idx,
                         block_id: vblk.block.id.clone(),
@@ -1333,7 +1358,8 @@ fn build_page_canvas_scene(
                         &mut inline_links,
                     );
                 }
-                if active_bed.is_none() && idx == selected_idx && rendered_lines.len() > start_line {
+                if active_bed.is_none() && idx == selected_idx && rendered_lines.len() > start_line
+                {
                     selected_line_range = Some((start_line, end_line));
                 }
             }
@@ -1383,7 +1409,11 @@ fn render_active_block_editor_lines(
     ) = match &bed.kind {
         NotionBlockKind::Heading1 { is_toggleable, .. } => {
             let p = if *is_toggleable {
-                if vblk.is_toggle_open { "▾ " } else { "▸ " }
+                if vblk.is_toggle_open {
+                    "▾ "
+                } else {
+                    "▸ "
+                }
             } else {
                 ""
             };
@@ -1416,7 +1446,11 @@ fn render_active_block_editor_lines(
         }
         NotionBlockKind::Heading2 { is_toggleable, .. } => {
             let p = if *is_toggleable {
-                if vblk.is_toggle_open { "▾ " } else { "▸ " }
+                if vblk.is_toggle_open {
+                    "▾ "
+                } else {
+                    "▸ "
+                }
             } else {
                 ""
             };
@@ -1449,7 +1483,11 @@ fn render_active_block_editor_lines(
         }
         NotionBlockKind::Heading3 { is_toggleable, .. } => {
             let p = if *is_toggleable {
-                if vblk.is_toggle_open { "▾ " } else { "▸ " }
+                if vblk.is_toggle_open {
+                    "▾ "
+                } else {
+                    "▸ "
+                }
             } else {
                 ""
             };
@@ -1562,7 +1600,10 @@ fn render_active_block_editor_lines(
                 indent_span.clone(),
                 Span::styled(
                     arrow,
-                    theme.accent_style().bg(edit_bg).add_modifier(Modifier::BOLD),
+                    theme
+                        .accent_style()
+                        .bg(edit_bg)
+                        .add_modifier(Modifier::BOLD),
                 ),
             ];
             let cont = vec![
@@ -1687,7 +1728,10 @@ fn render_active_block_editor_lines(
                 .bg(edit_bg)
                 .add_modifier(Modifier::ITALIC),
         ));
-        out.push((Line::from(spans).style(Style::default().bg(edit_bg)), Some(hit)));
+        out.push((
+            Line::from(spans).style(Style::default().bg(edit_bg)),
+            Some(hit),
+        ));
     } else {
         for (v_idx, &(start, end)) in visual.iter().enumerate() {
             let mut spans = if v_idx == 0 {
@@ -1726,7 +1770,10 @@ fn render_active_block_editor_lines(
                 };
                 spans.push(Span::styled(run, st));
             }
-            out.push((Line::from(spans).style(Style::default().bg(edit_bg)), Some(hit)));
+            out.push((
+                Line::from(spans).style(Style::default().bg(edit_bg)),
+                Some(hit),
+            ));
         }
     }
 
@@ -1803,7 +1850,12 @@ fn rendered_block_prefix_metrics(vblk: &VisibleBlock, max_width: usize) -> (u16,
         NotionBlockKind::Code { language, .. } => {
             let is_html = crate::ui::action::is_html_code_language(language);
             let badge = format!("  {}╭─ {language} (y to copy) ", "  ".repeat(vblk.depth));
-            let combined_w = badge.width() + if is_html { "[▶ Preview HTML]".width() } else { 0 };
+            let combined_w = badge.width()
+                + if is_html {
+                    "[▶ Preview HTML]".width()
+                } else {
+                    0
+                };
             let header_rows = if combined_w <= max_width {
                 1
             } else {
@@ -1842,7 +1894,11 @@ fn collect_block_inline_link_hits(
     let link_spans: Vec<(&str, &str)> = rich_text
         .iter()
         .filter_map(|sp| {
-            let url = sp.href.as_deref().map(str::trim).filter(|u| !u.is_empty())?;
+            let url = sp
+                .href
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())?;
             let text = sp.plain_text.as_str();
             (!text.is_empty()).then_some((text, url))
         })
@@ -1919,7 +1975,9 @@ fn push_properties_strip(
             NotionPropertyValue::Status(Some(opt)) | NotionPropertyValue::Select(Some(opt)) => {
                 prop_spans.push(Span::styled(
                     format!(" {} ", opt.name),
-                    theme.notion_pill_style(opt.color).add_modifier(Modifier::BOLD),
+                    theme
+                        .notion_pill_style(opt.color)
+                        .add_modifier(Modifier::BOLD),
                 ));
             }
             NotionPropertyValue::MultiSelect(opts) => {
@@ -2004,7 +2062,10 @@ fn render_block_lines(
         Style::default().bg(theme.bg_canvas)
     };
     let cursor_gutter = if selected {
-        Span::styled("▎ ", Style::default().fg(theme.accent).bg(theme.bg_selected))
+        Span::styled(
+            "▎ ",
+            Style::default().fg(theme.accent).bg(theme.bg_selected),
+        )
     } else {
         Span::styled("  ", Style::default().bg(theme.bg_canvas))
     };
@@ -2016,7 +2077,11 @@ fn render_block_lines(
             ..
         } => {
             let prefix = if *is_toggleable {
-                if vblk.is_toggle_open { "▾ " } else { "▸ " }
+                if vblk.is_toggle_open {
+                    "▾ "
+                } else {
+                    "▸ "
+                }
             } else {
                 ""
             };
@@ -2053,7 +2118,11 @@ fn render_block_lines(
             ..
         } => {
             let prefix = if *is_toggleable {
-                if vblk.is_toggle_open { "▾ " } else { "▸ " }
+                if vblk.is_toggle_open {
+                    "▾ "
+                } else {
+                    "▸ "
+                }
             } else {
                 ""
             };
@@ -2089,7 +2158,11 @@ fn render_block_lines(
             ..
         } => {
             let prefix = if *is_toggleable {
-                if vblk.is_toggle_open { "▾ " } else { "▸ " }
+                if vblk.is_toggle_open {
+                    "▾ "
+                } else {
+                    "▸ "
+                }
             } else {
                 ""
             };
@@ -2305,12 +2378,7 @@ fn render_block_lines(
         NotionBlockKind::Quote { rich_text, .. } => {
             let bar = Span::styled("│ ", Style::default().fg(theme.fg_muted));
             let prefix = [cursor_gutter, Span::raw(indent), bar];
-            let body = style_rich_text(
-                rich_text,
-                theme.quote_style(),
-                theme,
-                ui.show_inline_hrefs,
-            );
+            let body = style_rich_text(rich_text, theme.quote_style(), theme, ui.show_inline_hrefs);
             push_wrapped_block(
                 &body,
                 max_width,
@@ -2461,7 +2529,15 @@ fn render_block_lines(
             ));
         }
         NotionBlockKind::Table { .. } => {
-            render_unicode_table(vblk, idx, selected, max_width, ui.show_inline_hrefs, theme, out);
+            render_unicode_table(
+                vblk,
+                idx,
+                selected,
+                max_width,
+                ui.show_inline_hrefs,
+                theme,
+                out,
+            );
         }
         NotionBlockKind::Image { url, caption, .. } => {
             let cap = spans_plain_text(caption);
@@ -2592,10 +2668,13 @@ fn render_block_lines(
                 out,
             );
         }
-        NotionBlockKind::Bookmark { url, caption }
-        | NotionBlockKind::Embed { url, caption } => {
+        NotionBlockKind::Bookmark { url, caption } | NotionBlockKind::Embed { url, caption } => {
             let cap = spans_plain_text(caption);
-            let label = if cap.is_empty() { url.as_str() } else { cap.as_str() };
+            let label = if cap.is_empty() {
+                url.as_str()
+            } else {
+                cap.as_str()
+            };
             let prefix = [cursor_gutter, Span::raw(indent)];
             let body = [Span::styled(
                 format!(" 🔗 {label} "),
@@ -2667,7 +2746,11 @@ fn render_block_lines(
         }
         NotionBlockKind::Pdf { url, caption } => {
             let cap = spans_plain_text(caption);
-            let label = if cap.is_empty() { url.as_str() } else { cap.as_str() };
+            let label = if cap.is_empty() {
+                url.as_str()
+            } else {
+                cap.as_str()
+            };
             let prefix = [cursor_gutter, Span::raw(indent)];
             let body = [Span::styled(
                 format!(" 📄 [PDF] {label} "),
@@ -2809,7 +2892,10 @@ fn render_unicode_table(
         Style::default().fg(theme.border)
     };
     let cursor_gutter = if selected {
-        Span::styled("▎ ", Style::default().fg(theme.accent).bg(theme.bg_selected))
+        Span::styled(
+            "▎ ",
+            Style::default().fg(theme.accent).bg(theme.bg_selected),
+        )
     } else {
         Span::styled("  ", Style::default().bg(theme.bg_canvas))
     };
@@ -3050,7 +3136,9 @@ fn draw_comments_drawer(
         .as_ref()
         .map(|d| d.comments.as_slice())
         .unwrap_or(&[]);
-    let comments_unavailable = app.active_page_detail.as_ref()
+    let comments_unavailable = app
+        .active_page_detail
+        .as_ref()
         .is_some_and(|detail| detail.comments_error.is_some());
 
     if comments.is_empty() {
@@ -3071,7 +3159,10 @@ fn draw_comments_drawer(
     } else {
         let mut lines = Vec::new();
         if comments_unavailable {
-            lines.push(Line::from(Span::styled(" Could not refresh cached comments.", theme.muted_style())));
+            lines.push(Line::from(Span::styled(
+                " Could not refresh cached comments.",
+                theme.muted_style(),
+            )));
         }
         for c in comments {
             lines.push(Line::from(vec![
@@ -3250,7 +3341,10 @@ fn draw_db_toolbar(frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut Hit
         if w == 0 {
             break;
         }
-        frame.render_widget(Paragraph::new(Span::styled(label, style)), Rect::new(x, area.y, w, 1));
+        frame.render_widget(
+            Paragraph::new(Span::styled(label, style)),
+            Rect::new(x, area.y, w, 1),
+        );
         hitmap.add_line(x, area.y, w, HitTarget::DbViewTab(mode));
         x = x.saturating_add(w + 1);
     }
@@ -3277,7 +3371,10 @@ fn draw_db_toolbar(frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut Hit
         } else {
             theme.muted_style()
         };
-        frame.render_widget(Paragraph::new(Span::styled(label, style)), Rect::new(x, area.y, w, 1));
+        frame.render_widget(
+            Paragraph::new(Span::styled(label, style)),
+            Rect::new(x, area.y, w, 1),
+        );
         hitmap.add_line(x, area.y, w, HitTarget::Button(btn));
         x = x.saturating_add(w + 1);
     }
@@ -3329,8 +3426,7 @@ fn draw_db_table(
     let col_w = if extra_cols.is_empty() {
         16
     } else {
-        let avail_extra =
-            (area.width as usize).saturating_sub(title_w + 2 + extra_cols.len() * 3);
+        let avail_extra = (area.width as usize).saturating_sub(title_w + 2 + extra_cols.len() * 3);
         (avail_extra / extra_cols.len()).clamp(6, 22)
     };
 
@@ -3381,11 +3477,18 @@ fn draw_db_table(
             Style::default()
                 .fg(theme.fg_primary)
                 .bg(row_bg)
-                .add_modifier(if is_sel { Modifier::BOLD } else { Modifier::empty() }),
+                .add_modifier(if is_sel {
+                    Modifier::BOLD
+                } else {
+                    Modifier::empty()
+                }),
         )];
 
         for col in &extra_cols {
-            spans.push(Span::styled("│ ", Style::default().fg(theme.divider).bg(row_bg)));
+            spans.push(Span::styled(
+                "│ ",
+                Style::default().fg(theme.divider).bg(row_bg),
+            ));
             push_table_cell_spans(row.properties.get(col), col_w, row_bg, theme, &mut spans);
             spans.push(Span::styled(" ", Style::default().bg(row_bg)));
         }
@@ -3415,7 +3518,9 @@ fn push_table_cell_spans(
             let pad = width.saturating_sub(label.width());
             out.push(Span::styled(
                 label,
-                theme.notion_pill_style(opt.color).add_modifier(Modifier::BOLD),
+                theme
+                    .notion_pill_style(opt.color)
+                    .add_modifier(Modifier::BOLD),
             ));
             if pad > 0 {
                 out.push(Span::styled(" ".repeat(pad), Style::default().bg(row_bg)));
@@ -3436,7 +3541,10 @@ fn push_table_cell_spans(
             let pad = width.saturating_sub(used);
             out.push(Span::styled(label, theme.notion_pill_style(first.color)));
             if !extra.is_empty() {
-                out.push(Span::styled(extra, Style::default().fg(theme.fg_muted).bg(row_bg)));
+                out.push(Span::styled(
+                    extra,
+                    Style::default().fg(theme.fg_muted).bg(row_bg),
+                ));
             }
             if pad > 0 {
                 out.push(Span::styled(" ".repeat(pad), Style::default().bg(row_bg)));
@@ -3462,13 +3570,7 @@ fn push_table_cell_spans(
     }
 }
 
-fn draw_db_board(
-    frame: &mut Frame,
-    area: Rect,
-    app: &AppState,
-    ui: &UiState,
-    hitmap: &mut HitMap,
-) {
+fn draw_db_board(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap: &mut HitMap) {
     let theme = &ui.theme;
     let cols = app.build_board_columns(ui);
     if cols.is_empty() {
@@ -3526,7 +3628,11 @@ fn draw_db_board(
         // Pill header + card count (with scroll cue when windowed)
         let scroll_cue = if visible_cards > 0 && col.cards.len() > visible_cards {
             let up = if row_offset > 0 { "↑" } else { "" };
-            let down = if row_offset + visible_cards < col.cards.len() { "↓" } else { "" };
+            let down = if row_offset + visible_cards < col.cards.len() {
+                "↓"
+            } else {
+                ""
+            };
             format!(" {up}{down}")
         } else {
             String::new()
@@ -3540,7 +3646,9 @@ fn draw_db_board(
             Paragraph::new(Line::from(vec![
                 Span::styled(
                     pill_text,
-                    theme.notion_pill_style(col.color).add_modifier(Modifier::BOLD),
+                    theme
+                        .notion_pill_style(col.color)
+                        .add_modifier(Modifier::BOLD),
                 ),
                 Span::styled(count_text, theme.muted_style()),
             ])),
@@ -3581,7 +3689,11 @@ fn draw_db_board(
                     Style::default()
                         .fg(theme.fg_primary)
                         .bg(card_bg)
-                        .add_modifier(if is_sel { Modifier::BOLD } else { Modifier::empty() }),
+                        .add_modifier(if is_sel {
+                            Modifier::BOLD
+                        } else {
+                            Modifier::empty()
+                        }),
                 ))
                 .block(card_block),
                 card_rect,
@@ -3598,13 +3710,7 @@ fn draw_db_board(
     }
 }
 
-fn draw_db_list(
-    frame: &mut Frame,
-    area: Rect,
-    app: &AppState,
-    ui: &UiState,
-    hitmap: &mut HitMap,
-) {
+fn draw_db_list(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap: &mut HitMap) {
     let theme = &ui.theme;
     let rows = app.filtered_sorted_db_row_refs(ui);
     if rows.is_empty() {
@@ -3656,7 +3762,11 @@ fn draw_db_list(
                 Style::default()
                     .fg(theme.fg_primary)
                     .bg(bg)
-                    .add_modifier(if is_sel { Modifier::BOLD } else { Modifier::empty() }),
+                    .add_modifier(if is_sel {
+                        Modifier::BOLD
+                    } else {
+                        Modifier::empty()
+                    }),
             ),
             Span::styled(" ".repeat(pad), Style::default().bg(bg)),
         ];
@@ -3751,8 +3861,20 @@ mod tests {
                 if ch.is_whitespace()
                     || matches!(
                         ch,
-                        '│' | '┃' | '─' | '┌' | '┬' | '┐' | '├' | '┼' | '┤' | '└' | '┴' | '┘'
-                            | '╭' | '╰' | '▎'
+                        '│' | '┃'
+                            | '─'
+                            | '┌'
+                            | '┬'
+                            | '┐'
+                            | '├'
+                            | '┼'
+                            | '┤'
+                            | '└'
+                            | '┴'
+                            | '┘'
+                            | '╭'
+                            | '╰'
+                            | '▎'
                     )
                 {
                     continue;
@@ -3998,7 +4120,9 @@ mod tests {
         app.active_page_detail = Some(NotionPageDetail {
             page: NotionPage {
                 id: "page-track-d".into(),
-                title: "트랙 D 무손실 래핑 검증 페이지 — Centered 88 vs Full 156 Parity Document Title".into(),
+                title:
+                    "트랙 D 무손실 래핑 검증 페이지 — Centered 88 vs Full 156 Parity Document Title"
+                        .into(),
                 icon: Some("📘".into()),
                 is_favorite: true,
                 properties,
@@ -4112,8 +4236,10 @@ mod tests {
             "Centered (88) should wrap into more lines than Full (156)"
         );
 
-        let centered_line_strs: Vec<String> =
-            centered_lines.iter().map(|(l, _)| line_to_string(l)).collect();
+        let centered_line_strs: Vec<String> = centered_lines
+            .iter()
+            .map(|(l, _)| line_to_string(l))
+            .collect();
         let full_line_strs: Vec<String> =
             full_lines.iter().map(|(l, _)| line_to_string(l)).collect();
         assert_eq!(
@@ -4501,7 +4627,10 @@ mod tests {
             toggle_children_hint(&vb(heading(two.clone(), true), false), &ui).as_deref(),
             Some("  (2 items)")
         );
-        assert_eq!(toggle_children_hint(&vb(heading(two, true), true), &ui), None);
+        assert_eq!(
+            toggle_children_hint(&vb(heading(two, true), true), &ui),
+            None
+        );
         // Children past the fetched tree: an expandable cue, then a loading cue while fetching.
         assert_eq!(
             toggle_children_hint(&vb(heading(Vec::new(), true), false), &ui).as_deref(),
@@ -4512,7 +4641,10 @@ mod tests {
             toggle_children_hint(&vb(heading(Vec::new(), true), true), &ui).as_deref(),
             Some("  (loading...)")
         );
-        assert_eq!(toggle_children_hint(&vb(heading(Vec::new(), false), false), &ui), None);
+        assert_eq!(
+            toggle_children_hint(&vb(heading(Vec::new(), false), false), &ui),
+            None
+        );
     }
 
     #[test]

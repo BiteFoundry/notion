@@ -364,19 +364,31 @@ impl AppConfig {
         };
         let transient = &mut self.transient;
         if let Some(ws) = non_empty("NOTION_WORKSPACE") {
-            Overridden::apply(&mut transient.active_workspace, &mut self.active_workspace, ws);
+            Overridden::apply(
+                &mut transient.active_workspace,
+                &mut self.active_workspace,
+                ws,
+            );
         }
         if let Some(url) = non_empty("NOTION_API_BASE_URL") {
             Overridden::apply(&mut transient.api_base_url, &mut self.api_base_url, url);
         }
         if let Some(cid) = non_empty("NOTION_OAUTH_CLIENT_ID") {
-            Overridden::apply(&mut transient.oauth_client_id, &mut self.oauth_client_id, cid);
+            Overridden::apply(
+                &mut transient.oauth_client_id,
+                &mut self.oauth_client_id,
+                cid,
+            );
         }
         if let Some(repo) = non_empty("NOTION_GITHUB_REPO") {
             Overridden::apply(&mut transient.github_repo, &mut self.github_repo, repo);
         }
         if let Some(ttl) = env("NOTION_CLI_CACHE_SECS").and_then(|s| s.trim().parse::<u64>().ok()) {
-            Overridden::apply(&mut transient.cli_cache_ttl_secs, &mut self.cli_cache_ttl_secs, ttl);
+            Overridden::apply(
+                &mut transient.cli_cache_ttl_secs,
+                &mut self.cli_cache_ttl_secs,
+                ttl,
+            );
         }
         if let Some(auto) = env("NOTION_AUTO_DAEMON").and_then(|s| parse_env_bool(&s)) {
             Overridden::apply(&mut transient.auto_daemon, &mut self.auto_daemon, auto);
@@ -384,7 +396,11 @@ impl AppConfig {
         if let Some(proto) =
             non_empty("NOTION_IMAGE_PROTOCOL").and_then(|s| ImageProtocolPreference::parse_str(&s))
         {
-            Overridden::apply(&mut transient.image_protocol, &mut self.image_protocol, proto);
+            Overridden::apply(
+                &mut transient.image_protocol,
+                &mut self.image_protocol,
+                proto,
+            );
         }
     }
 
@@ -437,7 +453,8 @@ impl AppConfig {
 
     pub fn save_to(&self, path: &Path) -> Result<()> {
         ensure_parent(path)?;
-        let raw = toml::to_string_pretty(&self.persisted()).context("Failed to serialize config")?;
+        let raw =
+            toml::to_string_pretty(&self.persisted()).context("Failed to serialize config")?;
         write_atomic(path, raw.as_bytes())
     }
 
@@ -489,7 +506,8 @@ impl AppConfig {
 
     pub fn active_profile(&self) -> Option<&WorkspaceProfile> {
         let name = self.effective_workspace_name(None);
-        self.find_workspace(&name).or_else(|| self.workspaces.first())
+        self.find_workspace(&name)
+            .or_else(|| self.workspaces.first())
     }
 
     pub fn upsert_workspace(&mut self, profile: WorkspaceProfile, make_active: bool) {
@@ -930,7 +948,11 @@ mod tests {
     }
 
     fn env_of<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
-        move |key| vars.iter().find(|(k, _)| *k == key).map(|(_, v)| v.to_string())
+        move |key| {
+            vars.iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, v)| v.to_string())
+        }
     }
 
     fn no_env(_: &str) -> Option<String> {
@@ -955,7 +977,10 @@ mod tests {
         assert_eq!(cfg.active_workspace, "ci");
         assert_eq!(cfg.cli_cache_ttl_secs, 30);
         assert!(cfg.auto_daemon);
-        assert_eq!(cfg.image_protocol, ImageProtocolPreference::parse_str("halfblock").unwrap());
+        assert_eq!(
+            cfg.image_protocol,
+            ImageProtocolPreference::parse_str("halfblock").unwrap()
+        );
 
         // Saving the first config of a fresh install must not turn the overrides into settings.
         cfg.save_to(&path).unwrap();
@@ -969,7 +994,10 @@ mod tests {
         // Unusable values are ignored, as before.
         let ignored = AppConfig::load_with(
             &dir.path().join("none.toml"),
-            env_of(&[("NOTION_WORKSPACE", "  "), ("NOTION_CLI_CACHE_SECS", "soon")]),
+            env_of(&[
+                ("NOTION_WORKSPACE", "  "),
+                ("NOTION_CLI_CACHE_SECS", "soon"),
+            ]),
         );
         assert_eq!(ignored.active_workspace, "default");
         assert_eq!(ignored.cli_cache_ttl_secs, 0);
@@ -1005,14 +1033,20 @@ mod tests {
         let mut cfg = AppConfig::load_with(&path, env_of(&env));
         cfg.active_workspace = "other".into();
         cfg.save_to(&path).unwrap();
-        assert_eq!(AppConfig::load_with(&path, no_env).active_workspace, "other");
+        assert_eq!(
+            AppConfig::load_with(&path, no_env).active_workspace,
+            "other"
+        );
 
         // --workspace is an override too, on top of the environment's.
         let mut cfg = AppConfig::load_with(&path, env_of(&env));
         cfg.override_workspace("flag");
         assert_eq!(cfg.active_workspace, "flag");
         cfg.save_to(&path).unwrap();
-        assert_eq!(AppConfig::load_with(&path, no_env).active_workspace, "other");
+        assert_eq!(
+            AppConfig::load_with(&path, no_env).active_workspace,
+            "other"
+        );
 
         // Choosing the overridden name on purpose makes it the saved one.
         let mut cfg = AppConfig::load_with(&path, env_of(&env));
@@ -1023,11 +1057,17 @@ mod tests {
         let mut cfg = AppConfig::load_with(&path, no_env);
         cfg.override_workspace("fresh");
         cfg.upsert_workspace(
-            WorkspaceProfile { name: "fresh".into(), ..WorkspaceProfile::default() },
+            WorkspaceProfile {
+                name: "fresh".into(),
+                ..WorkspaceProfile::default()
+            },
             true,
         );
         cfg.save_to(&path).unwrap();
-        assert_eq!(AppConfig::load_with(&path, no_env).active_workspace, "fresh");
+        assert_eq!(
+            AppConfig::load_with(&path, no_env).active_workspace,
+            "fresh"
+        );
     }
 
     #[test]
@@ -1038,7 +1078,10 @@ mod tests {
         cfg.active_workspace = "home".into();
         cfg.cli_cache_ttl_secs = 12;
         cfg.save_to(&path).unwrap();
-        assert_eq!(fs::read_to_string(&path).unwrap(), toml::to_string_pretty(&cfg).unwrap());
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            toml::to_string_pretty(&cfg).unwrap()
+        );
         assert_eq!(AppConfig::load_with(&path, no_env), cfg);
     }
 
@@ -1062,13 +1105,21 @@ mod tests {
 
         let dir = tempfile::tempdir().unwrap();
         let legacy_path = dir.path().join("legacy.toml");
-        fs::write(&legacy_path, "active_poll_ms = 15000\nsync_poll_ms = 60000\n").unwrap();
+        fs::write(
+            &legacy_path,
+            "active_poll_ms = 15000\nsync_poll_ms = 60000\n",
+        )
+        .unwrap();
         let legacy = AppConfig::load_from(&legacy_path).unwrap();
         assert_eq!(legacy.effective_active_poll_ms(), 5_000);
         assert_eq!(legacy.sync_poll_ms, 60_000);
 
         let custom_slow_path = dir.path().join("custom_slow.toml");
-        fs::write(&custom_slow_path, "active_poll_ms = 20000\nsync_poll_ms = 90000\n").unwrap();
+        fs::write(
+            &custom_slow_path,
+            "active_poll_ms = 20000\nsync_poll_ms = 90000\n",
+        )
+        .unwrap();
         let custom_slow = AppConfig::load_from(&custom_slow_path).unwrap();
         assert_eq!(custom_slow.effective_active_poll_ms(), 20_000);
         assert_eq!(custom_slow.sync_poll_ms, 90_000);
@@ -1188,8 +1239,11 @@ mod tests {
 
         // Dangling symlink errors even when mode_0600 == false.
         let dangling_link = dir.path().join("dangling.toml");
-        create_test_file_symlink(&target_dir.path().join("does-not-exist.toml"), &dangling_link)
-            .unwrap();
+        create_test_file_symlink(
+            &target_dir.path().join("does-not-exist.toml"),
+            &dangling_link,
+        )
+        .unwrap();
         assert!(write_atomic_with_mode(&dangling_link, b"data", false).is_err());
 
         // Directory symlink errors even when mode_0600 == false.

@@ -227,7 +227,10 @@ impl MockNotionState {
     }
 }
 
-pub(crate) fn check_notion_headers(headers: &HeaderMap, expected_token: &str) -> Result<(), (StatusCode, Json<Value>)> {
+pub(crate) fn check_notion_headers(
+    headers: &HeaderMap,
+    expected_token: &str,
+) -> Result<(), (StatusCode, Json<Value>)> {
     let auth = headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
@@ -239,7 +242,9 @@ pub(crate) fn check_notion_headers(headers: &HeaderMap, expected_token: &str) ->
     if auth != format!("Bearer {expected_token}") || ver != "2022-06-28" {
         return Err((
             StatusCode::UNAUTHORIZED,
-            Json(json!({ "code": "unauthorized", "message": "Invalid Notion credentials or version" })),
+            Json(
+                json!({ "code": "unauthorized", "message": "Invalid Notion credentials or version" }),
+            ),
         ));
     }
     Ok(())
@@ -250,7 +255,8 @@ pub(crate) struct CommentQuery {
     pub(crate) block_id: String,
 }
 
-pub(crate) async fn start_mock_notion_server() -> (String, MockNotionState, tokio::task::JoinHandle<()>) {
+pub(crate) async fn start_mock_notion_server(
+) -> (String, MockNotionState, tokio::task::JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let base_url = format!("http://{addr}");
@@ -656,7 +662,9 @@ pub(crate) async fn reject_oversized_writes(
         return next.run(request).await;
     }
     let (parts, body) = request.into_parts();
-    let bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
+    let bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .unwrap_or_default();
     let json: Value = serde_json::from_slice(&bytes).unwrap_or(Value::Null);
     if let Some(violation) = audit_limit_violation(&json) {
         return audit_error(
@@ -665,8 +673,11 @@ pub(crate) async fn reject_oversized_writes(
             format!("body failed validation: {violation}"),
         );
     }
-    next.run(axum::extract::Request::from_parts(parts, axum::body::Body::from(bytes)))
-        .await
+    next.run(axum::extract::Request::from_parts(
+        parts,
+        axum::body::Body::from(bytes),
+    ))
+    .await
 }
 
 pub(crate) fn test_config(base_url: &str) -> AppConfig {

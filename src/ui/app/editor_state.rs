@@ -5,7 +5,9 @@ use unicode_width::UnicodeWidthChar;
 
 use crate::{
     models::{spans_plain_text, NotionBlock, NotionBlockKind, NotionPageDetail, RichTextSpan},
-    parser::{notion::rich_text_to_markdown, parse_inline_markdown_rich_text, parse_rich_text_array},
+    parser::{
+        notion::rich_text_to_markdown, parse_inline_markdown_rich_text, parse_rich_text_array,
+    },
     ui::composer::{normalize, text_layout, MultiLineComposer},
 };
 
@@ -429,4 +431,3 @@ pub fn apply_text_to_block_kind(kind: &mut NotionBlockKind, text: &str) {
         _ => {}
     }
 }
-
