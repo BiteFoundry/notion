@@ -998,7 +998,7 @@ async fn test_markdown_file_block_preview_and_raw_toggle() {
     let mut att = crate::ui::overlays::attachments::AttachmentsState::default();
     terminal
         .draw(|frame| {
-            let mut hm = crate::ui::HitMap::new();
+            let mut hm = crate::ui::hitmap::HitMap::new();
             att.draw(frame, area, &app, &ui, &mut hm);
         })
         .unwrap();

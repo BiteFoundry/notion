@@ -149,7 +149,7 @@ impl SettingsState {
 
         let visible_rows = inner.height as usize;
         let sel = self.selected.min(rows.len().saturating_sub(1));
-        let offset = crate::ui::nav_pane::selection_offset(sel, visible_rows, rows.len());
+        let offset = crate::ui::chrome::selection_offset(sel, visible_rows, rows.len());
         for (row, (label, val)) in rows.iter().skip(offset).take(visible_rows).enumerate() {
             let idx = offset + row;
             let y = inner.y + row as u16;

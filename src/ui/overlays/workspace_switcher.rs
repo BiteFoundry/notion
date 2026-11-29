@@ -120,7 +120,7 @@ impl WorkspaceSwitcherOverlay {
             .selected
             .min(app.config.workspaces.len().saturating_sub(1));
         let offset =
-            crate::ui::nav_pane::selection_offset(sel, visible_rows, app.config.workspaces.len());
+            crate::ui::chrome::selection_offset(sel, visible_rows, app.config.workspaces.len());
 
         for (row, ws) in app
             .config

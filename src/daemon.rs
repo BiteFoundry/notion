@@ -12,17 +12,18 @@ use std::{
 };
 
 use anyhow::{bail, Result};
+#[cfg(test)]
+use bitefoundry_runtime::daemon::{probe_endpoint_fast, FastProbeResult};
 use bitefoundry_runtime::{
     constant_time_eq,
     daemon::{
         bind_ipc_listener, cleanup_owned_state_file, cleanup_stale_files, connect_ipc,
-        generate_ipc_secret, is_scope_compatible, is_stale_connect_error, probe_endpoint_fast,
-        read_json_or_clean, read_limited_line, spawn_detached_self, wait_for_file_removal,
-        write_json_line, write_json_line_with_timeout, write_secret_file_atomic,
-        AttachedClientGuard, BoundIpcListener, DaemonPaths, FastProbeResult, IpcStream,
-        IpcTransportConfig, StartupLockGuard, DEFAULT_IPC_CONNECT_TIMEOUT,
-        DEFAULT_STARTUP_POLL_INTERVAL, DEFAULT_STARTUP_WAIT_TIMEOUT, DEFAULT_STOP_POLL_INTERVAL,
-        DEFAULT_STOP_WAIT_TIMEOUT, DEFAULT_TUI_CONNECT_TIMEOUT,
+        generate_ipc_secret, is_scope_compatible, is_stale_connect_error, read_json_or_clean,
+        read_limited_line, spawn_detached_self, wait_for_file_removal, write_json_line,
+        write_json_line_with_timeout, write_secret_file_atomic, AttachedClientGuard,
+        BoundIpcListener, DaemonPaths, IpcStream, IpcTransportConfig, StartupLockGuard,
+        DEFAULT_IPC_CONNECT_TIMEOUT, DEFAULT_STARTUP_POLL_INTERVAL, DEFAULT_STARTUP_WAIT_TIMEOUT,
+        DEFAULT_STOP_POLL_INTERVAL, DEFAULT_STOP_WAIT_TIMEOUT, DEFAULT_TUI_CONNECT_TIMEOUT,
     },
 };
 use serde::{Deserialize, Serialize};
@@ -252,11 +253,7 @@ async fn ipc_roundtrip(
     }
 }
 
-/// Fast (<0.5ms) local check whether a live daemon state file exists for `expected_user_id` (if known).
-pub fn is_daemon_alive_fast(_cfg: &AppConfig, expected_user_id: Option<&str>) -> bool {
-    is_daemon_alive_fast_at(&current_paths(), expected_user_id)
-}
-
+#[cfg(test)]
 fn is_daemon_alive_fast_at(paths: &DaemonPaths, expected_user_id: Option<&str>) -> bool {
     let Some(info) = read_json_or_clean::<DaemonRuntimeInfo>(&paths.state_file) else {
         return false;
@@ -358,15 +355,7 @@ async fn stop_daemon_at(paths: &DaemonPaths) -> Result<bool> {
     Ok(true)
 }
 
-/// Sends a single fire-and-forget `SyncCommand` (or optional focus update) to the running daemon.
-pub async fn nudge_daemon(
-    _cfg: &AppConfig,
-    cmd: Option<SyncCommand>,
-    focus: Option<FocusTarget>,
-) -> Result<bool> {
-    nudge_daemon_at(&current_paths(), cmd, focus).await
-}
-
+#[cfg(test)]
 async fn nudge_daemon_at(
     paths: &DaemonPaths,
     cmd: Option<SyncCommand>,

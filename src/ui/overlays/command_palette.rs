@@ -278,7 +278,7 @@ impl CommandPalette {
         let items = self.entries(app);
         let list_h = inner.height.saturating_sub(2) as usize;
         let active_sel = self.selected.min(items.len().saturating_sub(1));
-        let offset = crate::ui::nav_pane::selection_offset(active_sel, list_h, items.len());
+        let offset = crate::ui::chrome::selection_offset(active_sel, list_h, items.len());
 
         for (row, entry) in items.iter().skip(offset).take(list_h).enumerate() {
             let idx = offset + row;
@@ -303,10 +303,13 @@ impl CommandPalette {
             let left_budget = (inner.width as usize).saturating_sub(22).max(10);
             let line = Line::from(vec![
                 Span::styled(format!(" [{:<4}] ", entry.badge), badge_style),
-                Span::styled(crate::ui::truncate_width(&entry.label, left_budget), style),
+                Span::styled(
+                    crate::ui::chrome::truncate_width(&entry.label, left_budget),
+                    style,
+                ),
                 Span::styled("  ", style),
                 Span::styled(
-                    crate::ui::truncate_width(&entry.detail, 14),
+                    crate::ui::chrome::truncate_width(&entry.detail, 14),
                     theme.muted_style(),
                 ),
             ]);

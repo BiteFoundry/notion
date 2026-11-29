@@ -612,14 +612,6 @@ impl Theme {
         }
     }
 
-    pub fn subtle_style(&self) -> Style {
-        if self.no_color {
-            Style::default().add_modifier(Modifier::DIM)
-        } else {
-            Style::default().fg(self.fg_subtle)
-        }
-    }
-
     pub fn title(&self, focused: bool) -> Style {
         if focused {
             Style::default()

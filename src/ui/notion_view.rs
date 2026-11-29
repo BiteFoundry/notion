@@ -35,10 +35,13 @@ use crate::{
             AppState, CanvasBlockLayout, CanvasLinkHit, CanvasView, Focus, InlineBlockEditor,
             InlineSyncStatus, UiState, VisibleBlock,
         },
+        chrome::{
+            is_html_code_language, is_html_file_ref, is_markdown_file_ref, selection_offset,
+            truncate_width,
+        },
         composer::{text_layout, truncate_display},
         hitmap::{ButtonId, HitMap, HitTarget},
         theme::Theme,
-        truncate_width,
     },
 };
 
@@ -1848,7 +1851,7 @@ fn rendered_block_prefix_metrics(vblk: &VisibleBlock, max_width: usize) -> (u16,
             (w as u16, w as u16, false, 0)
         }
         NotionBlockKind::Code { language, .. } => {
-            let is_html = crate::ui::action::is_html_code_language(language);
+            let is_html = is_html_code_language(language);
             let badge = format!("  {}╭─ {language} (y to copy) ", "  ".repeat(vblk.depth));
             let combined_w = badge.width()
                 + if is_html {
@@ -2418,7 +2421,7 @@ fn render_block_lines(
             } else {
                 theme.bg_code
             };
-            let is_html = crate::ui::action::is_html_code_language(language);
+            let is_html = is_html_code_language(language);
             let badge = format!("  {indent}╭─ {language} (y to copy) ");
             let badge_style = Style::default()
                 .fg(theme.fg_muted)
@@ -2711,7 +2714,7 @@ fn render_block_lines(
         }
         NotionBlockKind::File { url, name, .. } => {
             let label = name.as_deref().unwrap_or(url.as_str());
-            let chip = if crate::ui::action::is_html_file_ref(url, name.as_deref()) {
+            let chip = if is_html_file_ref(url, name.as_deref()) {
                 Span::styled(
                     format!(" 🌐 [HTML] {label} (Enter/v: preview) "),
                     Style::default()
@@ -2719,7 +2722,7 @@ fn render_block_lines(
                         .bg(theme.bg_card)
                         .add_modifier(Modifier::BOLD),
                 )
-            } else if crate::ui::action::is_markdown_file_ref(url, name.as_deref()) {
+            } else if is_markdown_file_ref(url, name.as_deref()) {
                 Span::styled(
                     format!(" 📝 [MD] {label} (Enter/v: preview) "),
                     Style::default()
@@ -3454,7 +3457,7 @@ fn draw_db_table(
 
     let list_h = area.height.saturating_sub(1) as usize;
     let selected = ui.db_selected_row.min(rows.len().saturating_sub(1));
-    let offset = crate::ui::nav_pane::selection_offset(selected, list_h, rows.len());
+    let offset = selection_offset(selected, list_h, rows.len());
     let focused = ui.focus == Focus::Canvas;
 
     for (i, row) in rows.iter().skip(offset).take(list_h).enumerate() {
@@ -3620,7 +3623,7 @@ fn draw_db_board(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hi
         };
         let active_row = ui.db_board_row.min(col.cards.len().saturating_sub(1));
         let row_offset = if abs_col == active_col && visible_cards > 0 {
-            crate::ui::nav_pane::selection_offset(active_row, visible_cards, col.cards.len())
+            selection_offset(active_row, visible_cards, col.cards.len())
         } else {
             0
         };
@@ -3726,7 +3729,7 @@ fn draw_db_list(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hit
 
     let list_h = area.height as usize;
     let selected = ui.db_selected_row.min(rows.len().saturating_sub(1));
-    let offset = crate::ui::nav_pane::selection_offset(selected, list_h, rows.len());
+    let offset = selection_offset(selected, list_h, rows.len());
     let focused = ui.focus == Focus::Canvas;
 
     for (i, row) in rows.iter().skip(offset).take(list_h).enumerate() {

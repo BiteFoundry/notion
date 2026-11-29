@@ -26,14 +26,7 @@ pub fn sidebar_indent_level(depth: usize) -> usize {
     depth.min(SIDEBAR_MAX_INDENT_LEVEL)
 }
 
-pub fn selection_offset(selected: usize, visible_rows: usize, total: usize) -> usize {
-    if visible_rows == 0 || total <= visible_rows {
-        return 0;
-    }
-    let half = visible_rows / 2;
-    let max_off = total.saturating_sub(visible_rows);
-    selected.saturating_sub(half).min(max_off)
-}
+pub use crate::ui::chrome::selection_offset;
 
 pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap: &mut HitMap) {
     let theme = &ui.theme;
@@ -100,7 +93,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
             };
             frame.render_widget(
                 Paragraph::new(Span::styled(
-                    crate::ui::truncate_width(&header, content_w as usize),
+                    crate::ui::chrome::truncate_width(&header, content_w as usize),
                     theme.muted_style().add_modifier(Modifier::BOLD),
                 ))
                 .style(Style::default().bg(theme.bg_sidebar)),
@@ -142,7 +135,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
             .max(4);
         let text = format!(
             "{prefix}{}{fav_suffix}",
-            crate::ui::truncate_width(&item.label, label_budget)
+            crate::ui::chrome::truncate_width(&item.label, label_budget)
         );
 
         let row_style = if is_sel {

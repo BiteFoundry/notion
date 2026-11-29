@@ -187,7 +187,7 @@ impl AttachmentsState {
 
         let visible_rows = inner.height as usize;
         let sel = self.selected.min(media.len().saturating_sub(1));
-        let offset = crate::ui::nav_pane::selection_offset(sel, visible_rows, media.len());
+        let offset = crate::ui::chrome::selection_offset(sel, visible_rows, media.len());
         for (row, item) in media.iter().skip(offset).take(visible_rows).enumerate() {
             let idx = offset + row;
             let y = inner.y + row as u16;
@@ -208,7 +208,7 @@ impl AttachmentsState {
             let label = format!(" {icon} {}  ({})", item.display_name, item.mime_type);
             frame.render_widget(
                 Paragraph::new(Span::styled(
-                    crate::ui::truncate_width(&label, inner.width as usize),
+                    crate::ui::chrome::truncate_width(&label, inner.width as usize),
                     style,
                 ))
                 .style(style),

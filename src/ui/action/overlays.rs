@@ -9,10 +9,14 @@ use crate::{
     parser::parse_slash_command_blocks,
     ui::{
         app::{AppState, CanvasView, Focus, UiMsg, UiState},
+        chrome::{
+            is_html_code_language, is_html_or_xml_ref, is_markdown_file_ref,
+            is_previewable_markup_ref,
+        },
         hitmap::HitTarget,
         overlays::{
             attachments,
-            context_menu::{ContextMenu, ContextTarget},
+            context_menu::{ContextMenu, ContextMenuInput, ContextTarget, SelectedSidebarItem},
             image_preview::ImagePreviewOverlay,
             links::LinkExtractorOverlay,
             Overlay, OverlayKind,
@@ -84,7 +88,8 @@ pub(super) fn try_dispatch(
                 Focus::Canvas => ContextTarget::PageCanvas,
                 _ => ContextTarget::Global,
             };
-            let menu = ContextMenu::build(target, (col, row), app, ui);
+            let input = build_context_menu_input(target, app, ui);
+            let menu = ContextMenu::build(target, (col, row), &input);
             ui.overlays.push(Overlay::context_menu(menu));
         }
         Action::RightClick { col, row } => {
@@ -163,7 +168,8 @@ pub(super) fn try_dispatch(
                     _ => ContextTarget::Global,
                 },
             };
-            let menu = ContextMenu::build(target, (col, row), app, ui);
+            let input = build_context_menu_input(target, app, ui);
+            let menu = ContextMenu::build(target, (col, row), &input);
             ui.overlays.push(Overlay::context_menu(menu));
         }
         Action::OpenLinkExtractor => {
@@ -735,32 +741,46 @@ pub(super) fn try_dispatch(
     Ok(false)
 }
 
-pub(crate) fn is_html_code_language(language: &str) -> bool {
-    let lower = language.trim().to_ascii_lowercase();
-    matches!(lower.as_str(), "html" | "xml" | "xhtml")
-}
-
-pub(crate) fn is_html_file_ref(url: &str, name: Option<&str>) -> bool {
-    name.is_some_and(|n| sniff_content_kind(None, Some(n), None) == ContentKind::Html)
-        || sniff_content_kind(None, Some(url), None) == ContentKind::Html
-}
-
-pub(crate) fn is_markdown_file_ref(url: &str, name: Option<&str>) -> bool {
-    name.is_some_and(|n| sniff_content_kind(None, Some(n), None) == ContentKind::Markdown)
-        || sniff_content_kind(None, Some(url), None) == ContentKind::Markdown
-}
-
-pub(super) fn is_previewable_markup_ref(url: &str, name: Option<&str>) -> bool {
-    is_html_or_xml_ref(url, name) || is_markdown_file_ref(url, name)
-}
-
-pub(super) fn is_html_or_xml_ref(url: &str, name: Option<&str>) -> bool {
-    if is_html_file_ref(url, name) {
-        return true;
+fn build_context_menu_input(
+    target: ContextTarget,
+    app: &AppState,
+    ui: &UiState,
+) -> ContextMenuInput {
+    match target {
+        ContextTarget::Database => ContextMenuInput {
+            has_db_rows: !app.filtered_sorted_db_rows(ui).is_empty(),
+            selected_sidebar_item: None,
+        },
+        ContextTarget::Sidebar => {
+            let sidebar_items = app.build_sidebar_items(ui);
+            let selected_sidebar_item = sidebar_items
+                .get(ui.sidebar_selected)
+                .filter(|it| !it.is_section_header)
+                .map(|item| {
+                    let url = if item.is_database {
+                        app.databases
+                            .iter()
+                            .find(|d| d.id == item.id)
+                            .map(|d| d.url.clone())
+                    } else {
+                        app.pages
+                            .iter()
+                            .find(|p| p.id == item.id)
+                            .map(|p| p.url.clone())
+                    };
+                    SelectedSidebarItem {
+                        id: item.id.clone(),
+                        label: item.label.clone(),
+                        is_database: item.is_database,
+                        archived: item.archived,
+                        url,
+                    }
+                });
+            ContextMenuInput {
+                has_db_rows: false,
+                selected_sidebar_item,
+            }
+        }
+        ContextTarget::PageCanvas | ContextTarget::Global => ContextMenuInput::default(),
     }
-    let check_ref = |s: &str| {
-        let lower = s.split(['?', '#']).next().unwrap_or(s).to_ascii_lowercase();
-        lower.ends_with(".xml")
-    };
-    name.is_some_and(check_ref) || check_ref(url)
 }

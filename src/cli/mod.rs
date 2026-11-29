@@ -6,6 +6,7 @@ mod blocks;
 mod databases;
 mod format;
 mod pages;
+mod props;
 mod workspace;
 
 #[cfg(test)]
@@ -38,14 +39,14 @@ pub use self::{
         op_replace_page_markdown, op_toggle_todo, op_update_block_text,
     },
     databases::{
-        op_create_database_item, op_get_database, op_list_databases, op_query_database,
-        op_update_database_item,
+        op_create_database_item, op_list_databases, op_query_database, op_update_database_item,
     },
     format::{list_envelope, ListPage},
     pages::{
         op_archive_page, op_create_page, op_get_page, op_get_page_compact, op_get_page_fields,
         op_get_page_for_output, op_get_page_with_options, op_list_pages, op_patch_page, PagePatch,
     },
+    props::op_get_database,
     workspace::{
         op_add_comment, op_list_comments, op_list_users, op_list_workspaces, op_search, op_whoami,
     },

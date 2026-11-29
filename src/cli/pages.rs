@@ -7,8 +7,8 @@ use serde_json::{json, Value};
 
 use crate::{
     config,
-    models::{coded, NotionDatabase, NotionPage, NotionPageDetail, NotionPropertyValue},
-    notion::{NotionApiError, NotionClient, DETAIL_COMMENTS_LIMIT},
+    models::{coded, NotionPage, NotionPageDetail},
+    notion::{NotionClient, DETAIL_COMMENTS_LIMIT},
     parser::{incomplete_block_ids, parse_slash_command_blocks},
     resolver,
     safe_text::{sanitize_terminal_inline, sanitize_terminal_text},
@@ -19,10 +19,13 @@ use crate::{
 use super::{
     args::PagesCommand,
     blocks::{apply_page_edit, op_append_blocks},
-    databases::{database_item_properties, op_get_database, property_map},
     format::{
         list_envelope, offset_page, parse_offset_cursor, print_json, read_body_or_file,
         require_limit, warn_incomplete_blocks, warn_more_results, ListPage,
+    },
+    props::{
+        database_item_properties, is_notion_validation_error, op_get_database,
+        page_property_columns, property_map, title_key_from_database, title_key_from_page,
     },
 };
 
@@ -185,7 +188,7 @@ pub(super) async fn handle_pages_cmd(
             let edited_page = if editor {
                 let detail = sync::sync_page_detail_force(client, storage, &page_id).await?;
                 let initial = crate::page_edit::editor_markdown_for_detail(&detail);
-                let edited = crate::ui::composer::external_edit(&initial)
+                let edited = crate::editor::external_edit(&initial)
                     .context("Failed to edit page in external $EDITOR")?;
                 if edited.trim_end() == initial.trim_end() {
                     Some(detail.page)
@@ -554,39 +557,6 @@ pub async fn op_get_page_for_output(
             .await?
     };
     Ok((detail, comments_has_more))
-}
-
-pub(super) fn is_notion_validation_error(err: &anyhow::Error) -> bool {
-    err.chain()
-        .find_map(|c| c.downcast_ref::<NotionApiError>())
-        .is_some_and(|e| e.status == 400 && e.code == "validation_error")
-}
-
-pub(super) fn title_key_from_database(db: &NotionDatabase) -> Option<String> {
-    db.schema
-        .iter()
-        .find_map(|(name, prop)| (prop.prop_type == "title").then(|| name.clone()))
-}
-
-pub(super) fn title_key_from_page(page: &NotionPage) -> Option<String> {
-    page.properties.iter().find_map(|(name, prop)| {
-        matches!(prop, NotionPropertyValue::Title(_)).then(|| name.clone())
-    })
-}
-
-pub(super) fn page_property_columns(page: &NotionPage) -> Vec<(&str, &'static str)> {
-    page.properties
-        .iter()
-        .filter_map(|(name, value)| {
-            let kind = match value {
-                NotionPropertyValue::Title(_) => "title",
-                NotionPropertyValue::Status(_) => "status",
-                NotionPropertyValue::Select(_) => "select",
-                _ => return None,
-            };
-            Some((name.as_str(), kind))
-        })
-        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
