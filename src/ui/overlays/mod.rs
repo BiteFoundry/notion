@@ -18,7 +18,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
     Frame,
 };
 
@@ -544,7 +544,7 @@ impl HelpOverlay {
     pub fn draw(&self, frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut HitMap) {
         let theme = &ui.theme;
         let rect = centered_rect(area, 80, 26);
-        frame.render_widget(Clear, rect);
+        bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
         let block = Block::default()
@@ -627,7 +627,7 @@ pub(crate) fn scroll_selection_clamped(selected: usize, len: usize, delta: isize
 
 #[cfg(test)]
 mod tests {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use tokio::sync::{mpsc, watch};
 
     use super::*;

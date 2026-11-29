@@ -1,7 +1,8 @@
 //! Terminal keyboard & mouse event -> `Action` translation.
 
-use crossterm::event::{
-    KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+use bitefoundry_tui_chrome::{is_actionable_key, normalize_ime_key, printable_text_char};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
 
 use crate::{
@@ -23,20 +24,21 @@ pub fn key_to_action(
     is_database_active: bool,
     db_view_mode: DatabaseViewMode,
 ) -> Option<Action> {
-    if key.kind == KeyEventKind::Release {
+    if !is_actionable_key(key) {
         return None;
     }
 
+    let cmd_key = normalize_ime_key(key);
     let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
     let alt = key.modifiers.contains(KeyModifiers::ALT);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
-    if alt && !ctrl && matches!(key.code, KeyCode::Char('m') | KeyCode::Char('M')) {
+    if alt && !ctrl && matches!(cmd_key.code, KeyCode::Char('m') | KeyCode::Char('M')) {
         return Some(Action::ToggleMouseCapture);
     }
 
     if focus == Focus::Overlay {
-        if let Some(cmd) = keymap.resolve_overlay_global(&key, text_input) {
+        if let Some(cmd) = keymap.resolve_overlay_global(&cmd_key, text_input) {
             return match cmd {
                 KeyCommand::Quit => Some(Action::QuitConfirm),
                 KeyCommand::SmoothScrollDown => Some(Action::PageDown),
@@ -46,12 +48,12 @@ pub fn key_to_action(
         }
         if ctrl && key.code == KeyCode::Enter
             || alt && key.code == KeyCode::Enter
-            || ctrl && matches!(key.code, KeyCode::Char('s') | KeyCode::Char('S'))
+            || (ctrl && !alt && matches!(cmd_key.code, KeyCode::Char('s') | KeyCode::Char('S')))
         {
             return Some(Action::OverlaySubmit);
         }
         if ctrl && !alt {
-            match key.code {
+            match cmd_key.code {
                 KeyCode::Char('z') | KeyCode::Char('Z') => return Some(Action::Undo),
                 KeyCode::Char('y') | KeyCode::Char('Y') => return Some(Action::Redo),
                 KeyCode::Char('e') | KeyCode::Char('E') => {
@@ -76,8 +78,7 @@ pub fn key_to_action(
             KeyCode::End => Some(Action::CursorEnd),
             KeyCode::PageUp => Some(Action::PageUp),
             KeyCode::PageDown => Some(Action::PageDown),
-            KeyCode::Char(ch) if !ctrl && !alt => Some(Action::Input(ch)),
-            _ => None,
+            _ => printable_text_char(if text_input { key } else { cmd_key }).map(Action::Input),
         };
     }
 
@@ -85,7 +86,7 @@ pub fn key_to_action(
     // directly to the inline editor so `q`, `j`, `k`, `e`, space, etc. insert text normally.
     if focus == Focus::Canvas && text_input {
         if ctrl && !alt {
-            match key.code {
+            match cmd_key.code {
                 KeyCode::Char('q') | KeyCode::Char('Q') => return Some(Action::QuitConfirm),
                 KeyCode::Char('s') | KeyCode::Char('S') => return Some(Action::SaveInlineEdit),
                 KeyCode::Char('z') | KeyCode::Char('Z') => return Some(Action::Undo),
@@ -105,6 +106,9 @@ pub fn key_to_action(
                 _ => return None,
             }
         }
+        if let Some(ch) = printable_text_char(key) {
+            return Some(Action::Input(ch));
+        }
         if alt {
             return None;
         }
@@ -123,12 +127,11 @@ pub fn key_to_action(
             KeyCode::End => Some(Action::CursorEnd),
             KeyCode::PageUp => Some(Action::PageUp),
             KeyCode::PageDown => Some(Action::PageDown),
-            KeyCode::Char(ch) => Some(Action::Input(ch)),
             _ => None,
         };
     }
 
-    if let Some(cmd) = keymap.resolve_global(&key, text_input) {
+    if let Some(cmd) = keymap.resolve_global(&cmd_key, text_input) {
         return Some(match cmd {
             KeyCommand::Quit => Action::QuitConfirm,
             KeyCommand::CommandPalette => Action::OpenOverlay(OverlayKind::CommandPalette),
@@ -173,14 +176,13 @@ pub fn key_to_action(
             KeyCode::Backspace => Some(Action::Backspace),
             KeyCode::Up => Some(Action::MoveUp),
             KeyCode::Down => Some(Action::MoveDown),
-            KeyCode::Char(ch) if !ctrl && !alt => Some(Action::Input(ch)),
-            _ => None,
+            _ => printable_text_char(key).map(Action::Input),
         };
     }
 
     // Database-specific view keys when viewing a Database in the main Canvas
     if is_database_active && focus == Focus::Canvas {
-        match key.code {
+        match cmd_key.code {
             KeyCode::Char('1') => return Some(Action::SetDbViewMode(DatabaseViewMode::Table)),
             KeyCode::Char('2') => return Some(Action::SetDbViewMode(DatabaseViewMode::Board)),
             KeyCode::Char('3') => return Some(Action::SetDbViewMode(DatabaseViewMode::List)),
@@ -201,10 +203,10 @@ pub fn key_to_action(
 
     // Page-canvas-specific keys
     if !is_database_active && focus == Focus::Canvas {
-        if ctrl && !alt && matches!(key.code, KeyCode::Char('m') | KeyCode::Char('M')) {
+        if ctrl && !alt && matches!(cmd_key.code, KeyCode::Char('m') | KeyCode::Char('M')) {
             return Some(Action::ToggleEditorMode);
         }
-        match key.code {
+        match cmd_key.code {
             KeyCode::Char(' ') | KeyCode::Char('x') => return Some(Action::ToggleActiveBlock),
             KeyCode::Char('i') => return Some(Action::OpenBlockEditor),
             KeyCode::Char('h') => return Some(Action::ToggleShowLinkUrls),
@@ -213,7 +215,7 @@ pub fn key_to_action(
         }
     }
 
-    match key.code {
+    match cmd_key.code {
         KeyCode::Esc => Some(Action::CloseOverlay),
         KeyCode::Tab => Some(Action::NextFocus),
         KeyCode::BackTab => Some(Action::PrevFocus),
@@ -483,5 +485,132 @@ mod tests {
             ),
             Some(Action::OpenOverlay(OverlayKind::Help))
         );
+    }
+
+    #[test]
+    fn test_p0_actionable_key_altgr_and_korean_ime_handling() {
+        use ratatui::crossterm::event::KeyEventKind;
+
+        let keymap = KeyMap;
+        let altgr = KeyModifiers::CONTROL | KeyModifiers::ALT;
+
+        // 1. KeyEventKind::Release is always ignored; Repeat is actionable.
+        assert_eq!(
+            key_to_action(
+                KeyEvent::new_with_kind(
+                    KeyCode::Char('q'),
+                    KeyModifiers::NONE,
+                    KeyEventKind::Release
+                ),
+                Focus::Canvas,
+                &keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            None
+        );
+        assert_eq!(
+            key_to_action(
+                KeyEvent::new_with_kind(
+                    KeyCode::Char('j'),
+                    KeyModifiers::NONE,
+                    KeyEventKind::Repeat
+                ),
+                Focus::Canvas,
+                &keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::MoveDown)
+        );
+
+        // 2. Windows European AltGr symbols work in inline editor, overlay text input, and comments.
+        for ch in ['@', '€', '{', '}', '[', ']', '\\'] {
+            for (focus, text_input) in [
+                (Focus::Canvas, true),
+                (Focus::Overlay, true),
+                (Focus::Comments, true),
+            ] {
+                assert_eq!(
+                    key_to_action(
+                        press(KeyCode::Char(ch), altgr),
+                        focus,
+                        &keymap,
+                        text_input,
+                        false,
+                        DatabaseViewMode::Table,
+                    ),
+                    Some(Action::Input(ch)),
+                    "AltGr `{ch}` must insert in {focus:?}"
+                );
+            }
+        }
+
+        // 3. Korean 2-beolsik IME normalizes in command mode (and Ctrl/Alt shortcuts),
+        //    but NEVER normalizes during text typing!
+        assert_eq!(
+            key_to_action(
+                press(KeyCode::Char('ㅂ'), KeyModifiers::NONE),
+                Focus::Canvas,
+                &keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::QuitConfirm)
+        );
+        assert_eq!(
+            key_to_action(
+                press(KeyCode::Char('ㅓ'), KeyModifiers::NONE),
+                Focus::Canvas,
+                &keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::MoveDown)
+        );
+        assert_eq!(
+            key_to_action(
+                press(KeyCode::Char('ㅡ'), KeyModifiers::ALT),
+                Focus::Canvas,
+                &keymap,
+                false,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::ToggleMouseCapture)
+        );
+        assert_eq!(
+            key_to_action(
+                press(KeyCode::Char('ㅂ'), KeyModifiers::CONTROL),
+                Focus::Canvas,
+                &keymap,
+                true,
+                false,
+                DatabaseViewMode::Table,
+            ),
+            Some(Action::QuitConfirm)
+        );
+        for (focus, text_input) in [
+            (Focus::Canvas, true),
+            (Focus::Overlay, true),
+            (Focus::Comments, true),
+        ] {
+            assert_eq!(
+                key_to_action(
+                    press(KeyCode::Char('ㅂ'), KeyModifiers::NONE),
+                    focus,
+                    &keymap,
+                    text_input,
+                    false,
+                    DatabaseViewMode::Table,
+                ),
+                Some(Action::Input('ㅂ')),
+                "Korean typing must NOT be normalized in {focus:?}"
+            );
+        }
     }
 }

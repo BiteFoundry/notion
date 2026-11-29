@@ -852,7 +852,7 @@ fn test_canvas_move_down_advances_scroll_and_keeps_selected_block_visible() {
 
 #[test]
 fn regression_m0_modal_backdrop_isolates_workspace_and_lower_overlay_buttons() {
-    use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+    use ratatui::crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 
     let (mut app, mut ui) = make_test_app_and_ui();
     assert!(app.open_inline_editor(&mut ui));
@@ -1298,7 +1298,7 @@ fn regression_m1_click_tracker_divider_drag_scrollbar_and_alt_m_toggle() {
     use std::time::{Duration, Instant};
 
     use bitefoundry_tui_mouse::{ClickKind, ClickTracker};
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::layout::Position;
 
     use crate::ui::hitmap::{DividerId, ScrollId};

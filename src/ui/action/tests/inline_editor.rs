@@ -25,7 +25,7 @@ async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_
         routing::{delete, get},
         Json, Router,
     };
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 

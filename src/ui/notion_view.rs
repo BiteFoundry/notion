@@ -12,7 +12,7 @@ use bitefoundry_html::layout::{
     pad_display_width, render_wrapped_table, wrap_styled_spans, TableAlign, TableBorder, TableSpec,
     WrapPrefix,
 };
-use bitefoundry_tui_mouse::{divider_hit_rect, ScrollbarGeom};
+use bitefoundry_tui_mouse::{divider_hit_rect, render_scrollbar, ScrollbarGeom, ScrollbarStyle};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -746,18 +746,14 @@ fn draw_inline_page_editor(
 
     if total_rows > view_h && pane_area.width >= 4 {
         let sb_area = Rect::new(pane_area.right().saturating_sub(1), body_y, 1, body_h);
-        let mut sb_state = ScrollbarState::new(max_scroll.saturating_add(1))
-            .position(offset)
-            .viewport_content_length(view_h);
-        let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-            .begin_symbol(None)
-            .end_symbol(None)
-            .track_symbol(Some("│"))
-            .thumb_symbol("┃")
-            .track_style(Style::default().fg(theme.divider).bg(theme.bg_canvas))
-            .thumb_style(Style::default().fg(theme.accent).bg(theme.bg_canvas));
-        frame.render_stateful_widget(scrollbar, sb_area, &mut sb_state);
         let geom = ScrollbarGeom::new(sb_area, total_rows, view_h, offset);
+        render_scrollbar(
+            frame.buffer_mut(),
+            geom,
+            Style::default().fg(theme.accent).bg(theme.bg_canvas),
+            Style::default().fg(theme.divider).bg(theme.bg_canvas),
+            ScrollbarStyle::TrackAndThumb,
+        );
         hitmap.add(
             sb_area,
             HitTarget::Scrollbar {

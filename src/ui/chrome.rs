@@ -4,39 +4,12 @@
 //! `crate::ui::nav_pane` dependencies so all UI submodules depend strictly downward.
 
 use bitefoundry_html::{sniff_content_kind, ContentKind};
-use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
-
-/// Truncates `s` to fit within `max_w` terminal display columns, appending `…` when trimmed.
-pub fn truncate_width(s: &str, max_w: usize) -> String {
-    if max_w == 0 {
-        return String::new();
-    }
-    if s.width() <= max_w {
-        return s.to_string();
-    }
-    let mut out = String::new();
-    let mut used = 0;
-    let budget = max_w.saturating_sub(1);
-    for ch in s.chars() {
-        let cw = ch.width().unwrap_or(0);
-        if used + cw > budget {
-            break;
-        }
-        out.push(ch);
-        used += cw;
-    }
-    out.push('…');
-    out
-}
+pub use bitefoundry_tui_chrome::truncate_width;
 
 /// Computes the scroll window offset that keeps `selected` centered inside `visible_rows`.
 pub fn selection_offset(selected: usize, visible_rows: usize, total: usize) -> usize {
-    if visible_rows == 0 || total <= visible_rows {
-        return 0;
-    }
-    let half = visible_rows / 2;
-    let max_off = total.saturating_sub(visible_rows);
-    selected.saturating_sub(half).min(max_off)
+    let centered = selected.saturating_sub(visible_rows / 2);
+    bitefoundry_tui_chrome::selection_offset(selected, total, visible_rows, centered)
 }
 
 pub(crate) fn is_html_code_language(language: &str) -> bool {

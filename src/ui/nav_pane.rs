@@ -4,12 +4,12 @@
 //! - Databases quick section
 //! - Recent / Trash
 
-use bitefoundry_tui_mouse::ScrollbarGeom;
+use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Scrollbar, ScrollbarOrientation, ScrollbarState},
+    widgets::{Block, Borders, Paragraph},
     Frame,
 };
 
@@ -175,19 +175,15 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
 
     if show_scrollbar {
         let max_off = items.len().saturating_sub(visible_rows);
-        let mut sb_state = ScrollbarState::new(max_off.saturating_add(1))
-            .position(offset.min(max_off))
-            .viewport_content_length(visible_rows);
-        let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-            .begin_symbol(None)
-            .end_symbol(None)
-            .track_symbol(Some("│"))
-            .thumb_symbol("┃")
-            .track_style(Style::default().fg(theme.divider).bg(theme.bg_sidebar))
-            .thumb_style(Style::default().fg(theme.fg_muted).bg(theme.bg_sidebar));
-        frame.render_stateful_widget(scrollbar, area, &mut sb_state);
         let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
         let geom = ScrollbarGeom::new(track, items.len(), visible_rows, offset.min(max_off));
+        render_scrollbar(
+            frame.buffer_mut(),
+            geom,
+            Style::default().fg(theme.fg_muted).bg(theme.bg_sidebar),
+            Style::default().fg(theme.divider).bg(theme.bg_sidebar),
+            ScrollbarStyle::TrackAndThumb,
+        );
         hitmap.add(
             track,
             HitTarget::Scrollbar {

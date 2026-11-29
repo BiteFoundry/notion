@@ -7,7 +7,7 @@ use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Clear, Paragraph},
+    widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
 
@@ -147,7 +147,7 @@ impl NotionFormOverlay {
             NotionFormMode::NewChildPage | NotionFormMode::NewDatabaseItem => 14,
         };
         let rect = centered_rect(area, area.width.saturating_sub(8).min(78), height);
-        frame.render_widget(Clear, rect);
+        bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
         let heading = match self.mode {
