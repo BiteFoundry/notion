@@ -35,6 +35,19 @@ pub(super) fn try_dispatch(
             OverlayKind::CommandPalette => ui.overlays.push(Overlay::command_palette()),
             OverlayKind::WorkspaceSwitcher => ui.overlays.push(Overlay::workspace_switcher()),
             OverlayKind::Settings => ui.overlays.push(Overlay::settings()),
+            OverlayKind::ThemePicker => {
+                if !matches!(ui.overlays.last(), Some(Overlay::ThemePicker(_))) {
+                    let dirs = bitefoundry_theme::default_theme_dirs(&crate::config::config_dir());
+                    let dir_refs: Vec<&std::path::Path> =
+                        dirs.iter().map(std::path::PathBuf::as_path).collect();
+                    let catalog = bitefoundry_theme::discover_themes(&dir_refs);
+                    let current_id = app.config.effective_theme_id();
+                    ui.theme_before_picker = Some(ui.theme.clone());
+                    ui.overlays.push(Overlay::ThemePicker(Box::new(
+                        bitefoundry_theme::ThemePickerState::new(catalog, &current_id),
+                    )));
+                }
+            }
             OverlayKind::Help => ui.overlays.push(Overlay::help()),
             OverlayKind::Search => ui.overlays.push(Overlay::search()),
             OverlayKind::Attachments => {

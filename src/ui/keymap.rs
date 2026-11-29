@@ -8,6 +8,7 @@ pub enum KeyCommand {
     CommandPalette,
     WorkspaceSwitcher,
     Settings,
+    ThemePicker,
     Help,
     Search,
     Refresh,
@@ -72,6 +73,7 @@ impl KeyMap {
                     Some(KeyCommand::WorkspaceSwitcher)
                 }
                 KeyCode::Char(',') => Some(KeyCommand::Settings),
+                KeyCode::Char('t') | KeyCode::Char('T') => Some(KeyCommand::ThemePicker),
                 KeyCode::Char('b') | KeyCode::Char('B') => Some(KeyCommand::ToggleSidebar),
                 KeyCode::Char('e') | KeyCode::Char('E') => Some(KeyCommand::EditExternal),
                 KeyCode::Char('r') | KeyCode::Char('R') => Some(KeyCommand::Refresh),
@@ -109,6 +111,7 @@ impl KeyMap {
             KeyCode::Char('.') => Some(KeyCommand::OpenContextMenu),
             KeyCode::Char('[') => Some(KeyCommand::ToggleSidebar),
             KeyCode::Char('w') => Some(KeyCommand::ToggleWidth),
+            KeyCode::Char('T') => Some(KeyCommand::ThemePicker),
             KeyCode::Char('C') => Some(KeyCommand::ToggleComments),
             KeyCode::Char('a') => Some(KeyCommand::QuickAppend),
             KeyCode::Char('e') => Some(KeyCommand::EditPage),

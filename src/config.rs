@@ -119,6 +119,19 @@ impl ThemePreset {
             Self::NoColor => "No Color",
         }
     }
+
+    pub fn canonical_id(self) -> &'static str {
+        match self {
+            Self::Auto | Self::CleanDark => "midnight-dark",
+            Self::WarmPaper => "warm-paper",
+            Self::TokyoNight => "tokyo-night",
+            Self::Catppuccin => "catppuccin-mocha",
+            Self::Nord => "nord",
+            Self::Ansi256 => "ansi256",
+            Self::Ansi16 => "ansi16",
+            Self::NoColor => "no-color",
+        }
+    }
 }
 
 pub use bitefoundry_media::ImageProtocolPreference;
@@ -205,6 +218,7 @@ pub struct TransientOverrides {
     cli_cache_ttl_secs: Option<Overridden<u64>>,
     auto_daemon: Option<Overridden<bool>>,
     image_protocol: Option<Overridden<ImageProtocolPreference>>,
+    theme_name: Option<Overridden<Option<String>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -246,7 +260,11 @@ pub struct AppConfig {
     pub density: DensityMode,
     /// TUI color theme preset.
     pub theme: ThemePreset,
-    /// Values overridden for this run by environment variables or `--workspace`.
+    /// Named `bitefoundry-theme` ID (`default`, `midnight-dark`, `catppuccin-mocha`,
+    /// `dracula`, or a custom `.toml` theme stem). Takes precedence over `theme` when set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme_name: Option<String>,
+    /// Values overridden for this run by environment variables, `--workspace`, or `--theme`.
     #[doc(hidden)]
     #[serde(skip)]
     pub transient: TransientOverrides,
@@ -284,6 +302,7 @@ impl AppConfig {
             auto_daemon: false,
             density: DensityMode::default(),
             theme: ThemePreset::default(),
+            theme_name: None,
             transient: TransientOverrides::default(),
         }
     }
@@ -347,6 +366,60 @@ impl AppConfig {
                 proto,
             );
         }
+        if let Some(theme) = non_empty("NOTION_THEME").or_else(|| non_empty("BITEFOUNDRY_THEME")) {
+            Overridden::apply(&mut transient.theme_name, &mut self.theme_name, Some(theme));
+        }
+    }
+
+    /// Uses `name` as the theme for this run only (`--theme`). Saving the config
+    /// keeps the file's own `theme_name`.
+    pub fn override_theme(&mut self, name: impl Into<String>) {
+        Overridden::apply(
+            &mut self.transient.theme_name,
+            &mut self.theme_name,
+            Some(name.into()),
+        );
+    }
+
+    /// Makes `name` the persisted theme name: the next save writes it, even when it matches
+    /// a run-only `--theme` or env override.
+    pub fn set_theme_name(&mut self, name: Option<String>) {
+        self.theme_name = name;
+        self.transient.theme_name = None;
+    }
+
+    /// Effective theme identifier for pre-selecting the Theme Picker.
+    pub fn effective_theme_id(&self) -> String {
+        if let Some(name) = self
+            .theme_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            return name.to_string();
+        }
+        self.theme.canonical_id().to_string()
+    }
+
+    /// Display label for the active theme (used in Settings).
+    /// When `theme_name` is unset, returns the existing `ThemePreset::label()` verbatim.
+    pub fn theme_display_label(&self) -> String {
+        if let Some(name) = self
+            .theme_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            let canonical = bitefoundry_theme::resolve_builtin_alias(name);
+            if let Some(spec) = bitefoundry_theme::BUILTIN_THEMES
+                .iter()
+                .find(|spec| spec.id == canonical)
+            {
+                return spec.label.to_string();
+            }
+            return name.to_string();
+        }
+        self.theme.label().to_string()
     }
 
     /// Uses `name` as the active workspace for this run only (`--workspace`). Saving the config
@@ -378,6 +451,7 @@ impl AppConfig {
         Overridden::restore(&t.cli_cache_ttl_secs, &mut cfg.cli_cache_ttl_secs);
         Overridden::restore(&t.auto_daemon, &mut cfg.auto_daemon);
         Overridden::restore(&t.image_protocol, &mut cfg.image_protocol);
+        Overridden::restore(&t.theme_name, &mut cfg.theme_name);
         cfg
     }
 
@@ -1049,6 +1123,37 @@ mod tests {
         assert_eq!(p, ThemePreset::Auto);
         assert_eq!(PageWidthMode::Centered.toggle(), PageWidthMode::Full);
         assert_eq!(PageWidthMode::Full.toggle(), PageWidthMode::Centered);
+    }
+
+    #[test]
+    fn theme_name_persists_when_set_and_cli_override_does_not_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+
+        // Legacy config without `theme_name` parses cleanly and omits `theme_name` on save.
+        fs::write(&path, "theme = \"clean_dark\"\n").unwrap();
+        let mut cfg = AppConfig::load_with(&path, no_env);
+        assert_eq!(cfg.theme, ThemePreset::CleanDark);
+        assert_eq!(cfg.theme_name, None);
+        assert_eq!(cfg.theme_display_label(), "Clean Dark");
+
+        // Session-only `--theme` override must not persist on save.
+        cfg.override_theme("dracula");
+        assert_eq!(cfg.theme_name.as_deref(), Some("dracula"));
+        assert_eq!(cfg.theme_display_label(), "Dracula");
+        cfg.save_to(&path).unwrap();
+        let reloaded = AppConfig::load_with(&path, no_env);
+        assert_eq!(reloaded.theme_name, None);
+        assert!(!fs::read_to_string(&path).unwrap().contains("theme_name"));
+
+        // Explicit `set_theme_name` persists cleanly and survives reload.
+        let mut cfg = AppConfig::load_with(&path, env_of(&[("NOTION_THEME", "nord")]));
+        assert_eq!(cfg.theme_name.as_deref(), Some("nord"));
+        cfg.set_theme_name(Some("rose-pine".to_string()));
+        cfg.save_to(&path).unwrap();
+        let reloaded = AppConfig::load_with(&path, no_env);
+        assert_eq!(reloaded.theme_name.as_deref(), Some("rose-pine"));
+        assert_eq!(reloaded.theme_display_label(), "Rosé Pine");
     }
 
     #[test]

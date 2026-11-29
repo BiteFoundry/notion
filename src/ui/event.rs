@@ -130,6 +130,7 @@ pub fn key_to_action(
             KeyCommand::CommandPalette => Action::OpenOverlay(OverlayKind::CommandPalette),
             KeyCommand::WorkspaceSwitcher => Action::OpenOverlay(OverlayKind::WorkspaceSwitcher),
             KeyCommand::Settings => Action::OpenOverlay(OverlayKind::Settings),
+            KeyCommand::ThemePicker => Action::OpenOverlay(OverlayKind::ThemePicker),
             KeyCommand::Help => Action::OpenOverlay(OverlayKind::Help),
             KeyCommand::Search => Action::OpenSearch,
             KeyCommand::Refresh => Action::RefreshAll,

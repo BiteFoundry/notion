@@ -151,6 +151,13 @@ pub enum Action {
     CycleImageProtocol,
     DownloadMedia(usize),
     SetTheme(ThemePreset),
+    PreviewTheme(Box<bitefoundry_theme::ThemeTokens>),
+    ApplyTheme {
+        id: String,
+        label: String,
+        tokens: Box<bitefoundry_theme::ThemeTokens>,
+    },
+    RevertTheme(Option<Box<bitefoundry_theme::ThemeTokens>>),
     ToggleInlineImages,
     ToggleNotify,
     CycleSyncInterval,
@@ -205,7 +212,11 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
             | Action::OpenUrl(_)
             | Action::OpenMediaUrl { .. }
             | Action::CopyUrlToClipboard(_)
+            | Action::OpenOverlay(OverlayKind::ThemePicker)
             | Action::SetTheme(_)
+            | Action::PreviewTheme(_)
+            | Action::ApplyTheme { .. }
+            | Action::RevertTheme(_)
             | Action::TogglePageWidth
             | Action::ToggleShowLinkUrls
             | Action::ToggleInlineImages

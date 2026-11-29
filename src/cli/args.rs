@@ -20,6 +20,10 @@ pub struct Cli {
     #[arg(long, short = 'w', global = true)]
     pub workspace: Option<String>,
 
+    /// Override TUI color theme for this session (e.g. default, midnight-dark, nord, dracula, or custom .toml name)
+    #[arg(long, global = true)]
+    pub theme: Option<String>,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }

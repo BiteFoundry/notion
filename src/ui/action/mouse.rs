@@ -222,6 +222,10 @@ pub(super) fn handle_mouse_click(
             }
             _ => {
                 let popped = ui.overlays.pop();
+                if let Some(Overlay::ThemePicker(picker)) = popped {
+                    let fallback = picker.original_entry().map(|e| Box::new(e.tokens.clone()));
+                    return dispatch(Action::RevertTheme(fallback), app, ui);
+                }
                 ui.active_pixel_graphic = None;
                 ui.pending_pixel_graphics.clear();
                 if matches!(

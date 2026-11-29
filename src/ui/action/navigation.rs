@@ -806,6 +806,8 @@ pub(super) fn try_dispatch(
         }
         Action::SetTheme(preset) => {
             app.config.theme = preset;
+            app.config.set_theme_name(None);
+            ui.theme_before_picker = None;
             ui.theme = crate::ui::theme::Theme::detect(preset);
             app.clear_image_cache();
             let _ = app.config.save();
@@ -813,6 +815,36 @@ pub(super) fn try_dispatch(
             if matches!(ui.overlays.last(), Some(Overlay::ImagePreview(_))) {
                 return Ok(dispatch(Action::LoadPreviewImage, app, ui));
             }
+        }
+        Action::PreviewTheme(tokens) => {
+            ui.theme = crate::ui::theme::Theme::from_tokens(&tokens);
+            app.clear_image_cache();
+        }
+        Action::ApplyTheme { id, label, tokens } => {
+            ui.theme_before_picker = None;
+            ui.theme = crate::ui::theme::Theme::from_tokens(&tokens);
+            app.config.set_theme_name(Some(id));
+            app.clear_image_cache();
+            let _ = app.config.save();
+            ui.success(format!("Theme saved: {label}"));
+            if matches!(ui.overlays.last(), Some(Overlay::ImagePreview(_))) {
+                return Ok(dispatch(Action::LoadPreviewImage, app, ui));
+            }
+        }
+        Action::RevertTheme(fallback_tokens) => {
+            if let Some(orig) = ui.theme_before_picker.take() {
+                ui.theme = orig;
+            } else if let Some(tokens) = fallback_tokens {
+                ui.theme = crate::ui::theme::Theme::from_tokens(&tokens);
+            } else {
+                ui.theme = crate::ui::theme::Theme::resolve_theme(
+                    app.config.theme,
+                    app.config.theme_name.as_deref(),
+                    None,
+                    &crate::config::config_dir(),
+                );
+            }
+            app.clear_image_cache();
         }
         Action::ToggleInlineImages => {
             app.config.inline_images = !app.config.inline_images;

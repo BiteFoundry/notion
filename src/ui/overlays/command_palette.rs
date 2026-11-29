@@ -145,6 +145,11 @@ impl CommandPalette {
                 Action::OpenOverlay(OverlayKind::Settings),
             ),
             (
+                "Theme: Switch Theme",
+                "Ctrl+T",
+                Action::OpenOverlay(OverlayKind::ThemePicker),
+            ),
+            (
                 "Keyboard Shortcuts Help",
                 "?",
                 Action::OpenOverlay(OverlayKind::Help),
