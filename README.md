@@ -35,16 +35,35 @@
 
 Upgrading from 0.1.x? Change `nt` to `notion` in shell scripts and set the MCP server’s `command` to `notion`.
 
-```bash
-# 1. Install globally (installs the native `notion` command)
-npm i -g @bitefoundry/notion
+### Install
 
-# 2. Authenticate — Internal Integration Token (30-second setup) or Public OAuth 2.0
+Install the native `notion` binary via Homebrew, a zero-Node installer, or npm (see [bitefoundry.dev/notion](https://bitefoundry.dev/notion) for all install options):
+
+```bash
+# Homebrew (macOS / Linux)
+brew install bitefoundry/tap/notion
+
+# Zero-Node installer (macOS / Linux)
+curl -fsSL https://bitefoundry.dev/i | sh -s notion
+
+# npm (Windows / macOS / Linux)
+npm i -g @bitefoundry/notion
+```
+
+```powershell
+# Zero-Node installer (Windows PowerShell)
+& ([scriptblock]::Create((irm https://bitefoundry.dev/w))) notion
+```
+
+### Authenticate & Launch
+
+```bash
+# 1. Authenticate — Internal Integration Token (30-second setup) or Public OAuth 2.0
 notion login --token ntn_...
 # Or Public OAuth 2.0 loopback:
 notion login --oauth --client-id "$NOTION_CLIENT_ID" --client-secret "$NOTION_CLIENT_SECRET"
 
-# 3. Sync your workspace & launch the Notion-native TUI
+# 2. Sync your workspace & launch the Notion-native TUI
 notion sync
 notion
 ```
