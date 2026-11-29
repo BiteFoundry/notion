@@ -49,6 +49,36 @@ fn env_path(name: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+fn is_light_mode() -> bool {
+    std::env::var("DEMO_THEME_MODE")
+        .map(|v| v.trim().eq_ignore_ascii_case("light"))
+        .unwrap_or(false)
+}
+
+fn theme_rgb(c: Color, fallback: [u8; 3]) -> [u8; 3] {
+    match c {
+        Color::Rgb(r, g, b) => [r, g, b],
+        Color::Indexed(idx) => {
+            let (r, g, b) = xterm256_to_rgb(idx);
+            [r, g, b]
+        }
+        _ => fallback,
+    }
+}
+
+fn build_theme_picker_at(active_id: &str, preview_id: &str) -> bitefoundry_theme::ThemePickerState {
+    let catalog = bitefoundry_theme::discover_themes(&[]);
+    let mut picker = bitefoundry_theme::ThemePickerState::new(catalog, active_id);
+    if let Some(pos) = picker
+        .filtered
+        .iter()
+        .position(|&idx| picker.entries[idx].id == preview_id)
+    {
+        picker.selected = pos;
+    }
+    picker
+}
+
 /// `DEMO_RENDERER_SCRIPT`, else `<repo>/scripts/render_tui_gif.py`.
 fn renderer_script() -> PathBuf {
     env_path("DEMO_RENDERER_SCRIPT").unwrap_or_else(|| {
@@ -224,10 +254,22 @@ fn capture_frame(
         })
         .expect("draw frame");
     let rows = buffer_to_rows(terminal.backend().buffer(), WIDTH, HEIGHT);
+    let default_bg = if ui.theme.is_light {
+        [252, 251, 248]
+    } else {
+        [25, 25, 25]
+    };
+    let default_fg = if ui.theme.is_light {
+        [38, 36, 44]
+    } else {
+        [235, 235, 232]
+    };
     json!({
         "duration_ms": duration_ms,
         "caption": caption,
         "key_badge": key_badge,
+        "bg": theme_rgb(ui.theme.bg_canvas, default_bg),
+        "fg": theme_rgb(ui.theme.fg_primary, default_fg),
         "rows": rows,
     })
 }
@@ -320,6 +362,7 @@ fn make_db_row(ws_id: &str, db_id: &str, spec: DemoRowSpec<'_>) -> NotionPage {
 
 fn build_demo_state() -> (AppState, UiState) {
     let ws_id = "ws-acme-hq";
+    let light_mode = is_light_mode();
     let cfg = AppConfig {
         active_workspace: "acme-hq".into(),
         workspaces: vec![
@@ -344,7 +387,16 @@ fn build_demo_state() -> (AppState, UiState) {
                 api_base_url: None,
             },
         ],
-        theme: ThemePreset::CleanDark,
+        theme: if light_mode {
+            ThemePreset::WarmPaper
+        } else {
+            ThemePreset::CleanDark
+        },
+        theme_name: if light_mode {
+            Some("warm-paper".into())
+        } else {
+            None
+        },
         density: DensityMode::Cozy,
         page_width: PageWidthMode::Centered,
         show_sidebar: true,
@@ -373,7 +425,11 @@ fn build_demo_state() -> (AppState, UiState) {
     });
 
     let mut ui = UiState::from_config(&cfg);
-    ui.theme = Theme::clean_dark();
+    ui.theme = if light_mode {
+        Theme::from_tokens(&bitefoundry_theme::warm_paper())
+    } else {
+        Theme::clean_dark()
+    };
     ui.focus = Focus::Canvas;
 
     // Pages hierarchy
@@ -1046,20 +1102,84 @@ async fn main() {
     frames.push(capture_frame(
         &mut app,
         &mut ui,
-        2200,
+        1900,
         "Quick Find & Command Palette — Instant FTS5 search across pages, DBs & actions",
         "Ctrl+K",
     ));
+    ui.overlays.clear();
+
+    // Frames 9–11: Live-Preview Theme Picker (Ctrl+T / T) cycling across themes live
+    let light_mode = is_light_mode();
+    let base_theme_id = if light_mode {
+        "warm-paper"
+    } else {
+        "midnight-dark"
+    };
+    let theme_steps: &[(&str, &str, &str)] = if light_mode {
+        &[
+            ("warm-paper", "Warm Paper", "Ctrl+T · Warm Paper"),
+            (
+                "catppuccin-latte",
+                "Catppuccin Latte",
+                "↓ · Catppuccin Latte",
+            ),
+            ("gruvbox-light", "Gruvbox Light", "↓ · Gruvbox Light"),
+        ]
+    } else {
+        &[
+            (
+                "catppuccin-mocha",
+                "Catppuccin Mocha",
+                "Ctrl+T · Catppuccin Mocha",
+            ),
+            ("tokyo-night", "Tokyo Night", "↓ · Tokyo Night"),
+            ("gruvbox-dark", "Gruvbox Dark", "↓ · Gruvbox Dark"),
+        ]
+    };
+
+    for (theme_id, label, badge) in theme_steps {
+        let tokens = bitefoundry_theme::builtin_theme(theme_id).expect("builtin theme");
+        ui.theme = Theme::from_tokens(&tokens);
+        let picker = build_theme_picker_at(base_theme_id, theme_id);
+        ui.overlays = vec![Overlay::ThemePicker(Box::new(picker))];
+        frames.push(capture_frame(
+            &mut app,
+            &mut ui,
+            1000,
+            &format!("Live-Preview Theme Picker (Ctrl+T) — {label} (14 built-in + custom .toml)"),
+            badge,
+        ));
+    }
+    ui.overlays.clear();
 
     let spec = json!({
         "title": "notion — Acme Product HQ",
-        "badge": "@bitefoundry/notion v0.1.0",
+        "badge": format!("@bitefoundry/notion v{}", env!("CARGO_PKG_VERSION")),
+        "mode": if light_mode { "light" } else { "dark" },
         "width": WIDTH,
         "height": HEIGHT,
-        "bg": [25, 25, 25],
-        "fg": [235, 235, 232],
+        "bg": if light_mode { [252, 251, 248] } else { [25, 25, 25] },
+        "fg": if light_mode { [38, 36, 44] } else { [235, 235, 232] },
         "frames": frames,
     });
+
+    if let Some(out_json) = env_path("DEMO_FRAMES_OUT") {
+        if let Some(parent) = out_json.parent() {
+            std::fs::create_dir_all(parent).expect("create frames output dir");
+        }
+        std::fs::write(
+            &out_json,
+            serde_json::to_string(&spec).expect("serialize frames.json"),
+        )
+        .expect("write frames.json");
+        println!(
+            "Wrote {} frames ({}) to {}",
+            frames.len(),
+            if light_mode { "light" } else { "dark" },
+            out_json.display()
+        );
+        return;
+    }
 
     let temp_json = std::env::temp_dir().join("notion_demo_frames.json");
     std::fs::write(
