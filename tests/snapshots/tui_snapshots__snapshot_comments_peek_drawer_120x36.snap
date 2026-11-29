@@ -1,0 +1,40 @@
+---
+source: tests/tui_snapshots.rs
+expression: rendered
+---
+ [☰] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan              [/ Find]  [⌘]  [Width: Full]  [Sync]  [? Help]
+  ★ FAVORITES               │                                                            │ 💬  Comments (C to close)
+   ▸ Q4 Launch Plan ★       │  ▸  Q4 Launch Plan ★                                       │
+   ■ Q4 Roadmap ★           │  Edited 2025-11-19 14:25  ·  💬  3                          │ Maya Chen 2025-11-19 11:40
+  WORKSPACE                 │  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web]       │  Canary latency held at 19ms
+   ▪ Design System          │  [🔗  Links] [hrefs] [📎  Files]                             │p99 overnight. Ready to check
+ ▾ ▪ Product Specs          │                                                            │off the SLO task!
+   └ ▪ API Architecture     │  Owner: Alex Rivera   Priority:  P0    Status:  In         │
+   └ ▸ Q4 Launch Plan ★     │  Progress    Tags:  Core   Q4                              │ Liam Brooks 2025-11-19 13:15
+   ▪ Weekly Sync Notes      │  ────────────────────────────────────────────────────────  │  Verified all 6 npm platform
+  DATABASES                 │                                                            │packages and MCP tool schemas
+   ■ Q4 Roadmap ★           │    ┃ ●  Launch Gate: All P0 milestones must pass <35ms     │on staging.
+   ■ Customer Feedback      │    ┃ p99 latency & zero-warning CI.                        │
+                            │    Release Readiness Checklist                             │ Priya Nair 2025-11-19 14:05
+                            │    [✓] Ship SQLite WAL + FTS5 incremental workspace sync   │  Rollback drill completed in
+                            │    [ ] Finalize multi-region Canary SLO dashboards &       │14 seconds. Green light for Q4
+                            │        alerts                                              │launch.
+                            │    [ ] Publish cross-platform npm binaries & MCP docs      │
+                            │    ▸ Rollout Sequence & Automated Rollback Steps  (2       │
+                            │      items)                                                │
+                            │    ╭─ bash (y to copy)                                     │
+                            │    │ notion db query "Q4 Roadmap" --status "In Progress"   │
+                            │    │ --json                                                │
+                            │    │ notion pages append "Q4 Launch Plan" "/todo Tag v1.0  │
+                            │    │ release"                                              │
+                            │    ╰────────────────────                                   │
+                            │    ┌──────────────────┬─────────────────────┬───────────┐  │
+                            │    │ Milestone        │ Target              │ Owner     │  │
+                            │    ├──────────────────┼─────────────────────┼───────────┤  │
+                            │    │ Canary Ramp      │ Nov 20 · <35ms p99  │ Maya Chen │  │
+                            │    │ (25%)            │                     │           │  │
+                            │    │ v1.0 General     │ Nov 24 · 6 npm      │ Alex      │  │
+                            │    │ Release          │ targets             │ Rivera    │  │╭ Add comment (Enter) ───────╮
+                            │    └──────────────────┴─────────────────────┴───────────┘  ││LGTM — ready to tag v1.0!▏  │
+                            │                                                            │╰────────────────────────────╯
+ [Comments] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comm Ctrl+K Cmd  Ctrl+S WS  Ctrl+,

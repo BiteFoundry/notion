@@ -1,0 +1,40 @@
+---
+source: tests/tui_snapshots.rs
+expression: rendered
+---
+ [☰+] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan             [/ Find]  [⌘]  [Width: Full]  [Sync]  [? Help]
+
+  ▸  Q4 Launch Plan ★
+  Edited 2025-11-19 14:25  ·  💬  3
+  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web] [🔗  Links] [hrefs] [📎  Files]
+
+  Owner: Alex Rivera   Priority:  P0    Status:  In Progress    Tags:  Core   Q4
+  ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    ┃ ●  Launch Gate: All P0 milestones must pass <35ms p99 latency & zero-warning CI.
+    Release Readiness Checklist
+    [✓] Ship SQLite WAL + FTS5 incremental workspace sync
+    [✓] Finalize multi-region Canary SLO dashboards & alerts
+    [ ] Publish cross-platform npm binaries & MCP docs
+  ▎ ▾ Rollout Sequence & Automated Rollback Steps
+      • Stage 1: Route 25% canary traffic to eu-west-1 for 2 hours.
+      • Stage 2: Verify zero 5xx spikes & auto-revert if error rate > 0.1%.
+    ╭─ bash (y to copy)
+    │ notion db query "Q4 Roadmap" --status "In Progress" --json
+    │ notion pages append "Q4 Launch Plan" "/todo Tag v1.0 release"
+    ╰────────────────────
+    ┌──────────────────────┬────────────────────────┬─────────────┐
+    │ Milestone            │ Target                 │ Owner       │
+    ├──────────────────────┼────────────────────────┼─────────────┤
+    │ Canary Ramp (25%)    │ Nov 20 · <35ms p99     │ Maya Chen   │
+    │ v1.0 General Release │ Nov 24 · 6 npm targets │ Alex Rivera │
+    └──────────────────────┴────────────────────────┴─────────────┘
+
+
+
+
+
+
+
+
+ [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comments Ctrl+K Cmd  Ctrl+S WS  Ctrl+,

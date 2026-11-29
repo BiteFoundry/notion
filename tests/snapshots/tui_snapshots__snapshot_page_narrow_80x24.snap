@@ -1,0 +1,28 @@
+---
+source: tests/tui_snapshots.rs
+expression: rendered
+---
+ [☰] Acme Product HQ ▾ / ▪ Product Specs /  [Width: Centered]  [Sync]  [? Help]
+  ★ FAVORITES           │                                                      ┃
+   ▸ Q4 Launch Plan ★   │  ▸  Q4 Launch Plan ★                                 ┃
+   ■ Q4 Roadmap ★       │  Edited 2025-11-19 14:25  ·  💬  3                    ┃
+  WORKSPACE             │  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web] ┃
+   ▪ Design System      │  [🔗  Links] [hrefs] [📎  Files]                       ┃
+ ▾ ▪ Product Specs      │                                                      ┃
+   └ ▪ API Architecture │  Owner: Alex Rivera   Priority:  P0    Status:  In   ┃
+   └ ▸ Q4 Launch P… ★   │  Progress    Tags:  Core   Q4                        ┃
+   ▪ Weekly Sync Notes  │  ─────────────────────────────────────────────────── ┃
+  DATABASES             │                                                      ┃
+   ■ Q4 Roadmap ★       │    ┃ ●  Launch Gate: All P0 milestones must pass     ┃
+   ■ Customer Feedback  │    ┃ <35ms p99 latency & zero-warning CI.            ┃
+                        │    Release Readiness Checklist                       ┃
+                        │    [✓] Ship SQLite WAL + FTS5 incremental workspace  ┃
+                        │        sync                                          │
+                        │  ▎ [ ] Finalize multi-region Canary SLO dashboards & │
+                        │  ▎     alerts                                        │
+                        │    [ ] Publish cross-platform npm binaries & MCP     │
+                        │        docs                                          │
+                        │    ▸ Rollout Sequence & Automated Rollback Steps  (2 │
+                        │      items)                                          │
+                        │    ╭─ bash (y to copy)                               │
+ [Page] Click/Enter Edit Block · Ctrl+M Src · a A Ctrl+K Cmd  Ctrl+S WS  Ctrl+,
