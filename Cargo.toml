@@ -26,10 +26,9 @@ name = "notion"
 path = "src/main.rs"
 
 [features]
-default = ["html-js", "svg-graphics", "desktop-notify"]
+default = ["html-js", "svg-graphics"]
 html-js = ["bitefoundry-html/js"]
 svg-graphics = ["bitefoundry-html/graphics"]
-desktop-notify = ["dep:notify-rust"]
 
 [dependencies]
 anyhow = "1"
@@ -44,7 +43,6 @@ dirs = "6"
 futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
-notify-rust = { version = "4", optional = true }
 open = "5"
 qrcode = { version = "0.14", default-features = false }
 rand = "0.8"
@@ -74,6 +72,14 @@ keyring = { version = "3", features = ["async-secret-service", "async-io", "cryp
 
 [dev-dependencies]
 tempfile = "3"
+
+[profile.ci]
+inherits = "dev"
+opt-level = 0
+debug = 0
+
+[profile.dev.build-override]
+opt-level = 3
 
 [profile.release]
 opt-level = "s"
