@@ -3,15 +3,11 @@
 //! - Polls active page (blocks + comments) or active database rows based on TUI `FocusTarget`
 //! - Exposes `SyncController` for on-demand refresh nudges and clean shutdown.
 
-use std::{
-    collections::{BTreeMap, HashSet},
-    io::BufWriter,
-    time::Duration,
-};
+use std::{collections::HashSet, io::BufWriter, time::Duration};
 
 use anyhow::{Context, Result};
 use futures_util::StreamExt;
-use serde::{ser::SerializeMap, Deserialize, Serialize, Serializer};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::sync::{mpsc, watch};
 
@@ -19,7 +15,7 @@ use crate::{
     config::AppConfig,
     models::{
         CoreEvent, NotionBlock, NotionDatabase, NotionPage, NotionPageDetail, NotionPageSummary,
-        NotionPropertyValue, POLL_RETRY_SUMMARY,
+        POLL_RETRY_SUMMARY,
     },
     notion::{NotionClient, SearchFilterObject},
     parser::{blocks_to_markdown, collect_media_refs},
@@ -1033,58 +1029,7 @@ pub(crate) fn compute_next_active_delay(
     Duration::from_millis(paced_ms).max(rate_limit_remaining)
 }
 
-#[derive(PartialEq)]
-struct SemanticPageProperties<'a>(&'a BTreeMap<String, NotionPropertyValue>);
-
-impl Serialize for SemanticPageProperties<'_> {
-    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
-        let mut map = serializer.serialize_map(Some(self.0.len()))?;
-        for (name, property) in self.0 {
-            if matches!(property, NotionPropertyValue::Number(Some(value)) if *value == 0.0) {
-                // The semantic comparison treats positive and negative zero as equal.
-                map.serialize_entry(name, &NotionPropertyValue::Number(Some(0.0)))?;
-            } else {
-                map.serialize_entry(name, property)?;
-            }
-        }
-        map.end()
-    }
-}
-
-fn page_semantic_fields(page: &NotionPage) -> impl PartialEq + Serialize + '_ {
-    let NotionPage {
-        id,
-        workspace_id,
-        parent_type,
-        parent_id,
-        title,
-        icon,
-        cover_url,
-        url,
-        archived,
-        properties,
-        plain_text,
-        created_time,
-        last_edited_time,
-        created_by,
-        last_edited_by,
-        is_favorite: _,
-        synced_at: _,
-    } = page;
-    (
-        (
-            id, workspace_id, parent_type, parent_id, title, icon, cover_url, url, archived,
-        ),
-        (
-            SemanticPageProperties(properties),
-            plain_text,
-            created_time,
-            last_edited_time,
-            created_by,
-            last_edited_by,
-        ),
-    )
-}
+pub(crate) use crate::models::page_semantically_equal;
 
 fn database_semantic_fields(database: &NotionDatabase) -> impl PartialEq + Serialize + '_ {
     let NotionDatabase {
@@ -1106,10 +1051,6 @@ fn database_semantic_fields(database: &NotionDatabase) -> impl PartialEq + Seria
         id, workspace_id, parent_type, parent_id, title, icon, description, schema, url, archived,
         last_edited_time,
     )
-}
-
-pub(crate) fn page_semantically_equal(a: &NotionPage, b: &NotionPage) -> bool {
-    page_semantic_fields(a) == page_semantic_fields(b)
 }
 
 pub(crate) fn database_semantically_equal(a: &NotionDatabase, b: &NotionDatabase) -> bool {

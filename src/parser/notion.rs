@@ -1018,27 +1018,7 @@ pub fn parse_notion_comment(val: &Value, page_id: &str) -> NotionComment {
     }
 }
 
-/// IDs of blocks that report children but carry none in this tree (document order).
-pub fn incomplete_block_ids(blocks: &[NotionBlock]) -> Vec<String> {
-    let mut out = Vec::new();
-    incomplete_block_ids_rec(blocks, &mut out);
-    out
-}
-
-fn incomplete_block_ids_rec(blocks: &[NotionBlock], out: &mut Vec<String>) {
-    for blk in blocks {
-        if blk.has_children
-            && blk.children.is_empty()
-            && !matches!(
-                blk.block_type.as_str(),
-                "child_page" | "child_database" | "unsupported"
-            )
-        {
-            out.push(blk.id.clone());
-        }
-        incomplete_block_ids_rec(&blk.children, out);
-    }
-}
+pub use crate::models::incomplete_block_ids;
 
 /// Collects all embedded image/file/pdf media references recursively from a block tree.
 pub fn collect_media_refs(blocks: &[NotionBlock]) -> Vec<NotionMediaRef> {
