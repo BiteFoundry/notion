@@ -6,7 +6,6 @@ use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 
 use crate::{
-    config::WorkspaceProfile,
     models::{
         NotionBlock, NotionComment, NotionDatabase, NotionPage, NotionPageDetail,
         NotionPageSummary, NotionPropertySchema, NotionPropertyValue, NotionSearchHit,
@@ -47,31 +46,6 @@ fn cacheable_synced_edited_time(last_edited_time: Option<&str>) -> Option<&str> 
 }
 
 impl Storage {
-    pub fn upsert_workspace(&self, profile: &WorkspaceProfile) -> Result<()> {
-        let conn = self.writer();
-        let mut stmt = conn.prepare_cached(
-            "INSERT INTO workspaces (id, name, icon, bot_id, bot_name, auth_mode, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
-             ON CONFLICT(id) DO UPDATE SET
-                name = excluded.name,
-                icon = excluded.icon,
-                bot_id = excluded.bot_id,
-                bot_name = excluded.bot_name,
-                auth_mode = excluded.auth_mode,
-                updated_at = excluded.updated_at",
-        )?;
-        stmt.execute(params![
-            profile.effective_workspace_id(),
-            profile.display_name(),
-            profile.workspace_icon,
-            profile.bot_id,
-            profile.bot_name,
-            profile.auth_mode,
-            chrono::Utc::now().to_rfc3339(),
-        ])?;
-        Ok(())
-    }
-
     pub fn upsert_pages(&self, pages: &[NotionPage]) -> Result<()> {
         if pages.is_empty() {
             return Ok(());
@@ -1186,7 +1160,7 @@ fn page_detail_matches(conn: &Connection, detail: &NotionPageDetail) -> Result<b
     let Some(cached) = get_page(conn, workspace_id, page_id)? else {
         return Ok(false);
     };
-    if !crate::sync::page_semantically_equal(&cached, page)
+    if !crate::models::page_semantically_equal(&cached, page)
         || (!cached.is_favorite && page.is_favorite)
         || load_page_blocks(conn, workspace_id, page_id)? != detail.blocks
         || load_page_comments(conn, workspace_id, page_id)? != detail.comments

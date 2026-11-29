@@ -297,6 +297,67 @@ impl NotionPage {
     }
 }
 
+fn page_semantic_fields(page: &NotionPage) -> impl PartialEq + '_ {
+    let NotionPage {
+        id,
+        workspace_id,
+        parent_type,
+        parent_id,
+        title,
+        icon,
+        cover_url,
+        url,
+        archived,
+        properties,
+        plain_text,
+        created_time,
+        last_edited_time,
+        created_by,
+        last_edited_by,
+        is_favorite: _,
+        synced_at: _,
+    } = page;
+    (
+        (
+            id, workspace_id, parent_type, parent_id, title, icon, cover_url, url, archived,
+        ),
+        (
+            properties,
+            plain_text,
+            created_time,
+            last_edited_time,
+            created_by,
+            last_edited_by,
+        ),
+    )
+}
+
+pub(crate) fn page_semantically_equal(a: &NotionPage, b: &NotionPage) -> bool {
+    page_semantic_fields(a) == page_semantic_fields(b)
+}
+
+/// IDs of blocks that report children but carry none in this tree (document order).
+pub fn incomplete_block_ids(blocks: &[NotionBlock]) -> Vec<String> {
+    let mut out = Vec::new();
+    incomplete_block_ids_rec(blocks, &mut out);
+    out
+}
+
+fn incomplete_block_ids_rec(blocks: &[NotionBlock], out: &mut Vec<String>) {
+    for blk in blocks {
+        if blk.has_children
+            && blk.children.is_empty()
+            && !matches!(
+                blk.block_type.as_str(),
+                "child_page" | "child_database" | "unsupported"
+            )
+        {
+            out.push(blk.id.clone());
+        }
+        incomplete_block_ids_rec(&blk.children, out);
+    }
+}
+
 /// Page metadata used by the workspace tree and its recent-page search suggestions.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -720,7 +781,7 @@ impl NotionPageDetail {
         out.insert("markdown".into(), serde_json::json!(self.markdown));
         out.insert(
             "incomplete_blocks".into(),
-            serde_json::json!(crate::parser::incomplete_block_ids(&self.blocks)),
+            serde_json::json!(incomplete_block_ids(&self.blocks)),
         );
         out.insert("comments_state".into(), serde_json::json!(comments_state));
         if let Some(err) = comments_error {
@@ -886,7 +947,7 @@ impl NotionPageDetail {
                 "incomplete_blocks" => {
                     out.insert(
                         "incomplete_blocks".into(),
-                        serde_json::json!(crate::parser::incomplete_block_ids(&self.blocks)),
+                        serde_json::json!(incomplete_block_ids(&self.blocks)),
                     );
                 }
                 "markdown" => {
@@ -980,7 +1041,7 @@ impl NotionPageDetail {
             comments_error: &self.comments_error,
             markdown: &self.markdown,
             media: &self.media,
-            incomplete_blocks: crate::parser::incomplete_block_ids(&self.blocks),
+            incomplete_blocks: incomplete_block_ids(&self.blocks),
             comments_has_more,
         };
         serde_json::to_value(view).unwrap_or_else(|_| serde_json::json!({}))
