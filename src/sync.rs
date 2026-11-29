@@ -1553,7 +1553,7 @@ pub fn spawn_sync_engine(
                                         &mut next_active_id,
                                     );
                                 }
-                                SyncCommand::RefreshAll => unreachable!(),
+                                SyncCommand::RefreshAll => {}
                             }
                         }
                     }
