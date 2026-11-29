@@ -393,7 +393,7 @@ impl HtmlPreviewOverlay {
                 .saturating_sub(2 + if show_pills { pills_w + 2 } else { 0 }) as usize;
         let header = format!(
             " {icon} {} · {} ",
-            crate::ui::truncate_width(&self.title, 34),
+            crate::ui::chrome::truncate_width(&self.title, 34),
             mode_badge
         );
 
@@ -402,7 +402,7 @@ impl HtmlPreviewOverlay {
             .border_type(BorderType::Rounded)
             .style(Style::default().bg(theme.bg_elevated).fg(theme.fg_primary))
             .title(Line::from(Span::styled(
-                crate::ui::truncate_width(&header, title_budget),
+                crate::ui::chrome::truncate_width(&header, title_budget),
                 theme.title(true),
             )))
             .border_style(theme.border_style(true));
@@ -658,7 +658,7 @@ impl HtmlPreviewOverlay {
             };
             frame.render_widget(
                 Paragraph::new(Span::styled(
-                    crate::ui::truncate_width(&footer_text, inner.width as usize),
+                    crate::ui::chrome::truncate_width(&footer_text, inner.width as usize),
                     Style::default().fg(theme.fg_muted).bg(theme.bg_header),
                 ))
                 .style(Style::default().bg(theme.bg_header)),

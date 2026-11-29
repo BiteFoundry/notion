@@ -363,7 +363,7 @@ impl FilePickerOverlay {
             .border_type(BorderType::Rounded)
             .style(Style::default().bg(theme.bg_elevated).fg(theme.fg))
             .title(Line::from(Span::styled(
-                crate::ui::truncate_width(title, rect.width.saturating_sub(2) as usize),
+                crate::ui::chrome::truncate_width(title, rect.width.saturating_sub(2) as usize),
                 theme.title(true),
             )))
             .border_style(theme.border_style(true));
@@ -377,7 +377,7 @@ impl FilePickerOverlay {
         let dir_label = format!(" Dir: {}", self.current_dir.display());
         frame.render_widget(
             Paragraph::new(Span::styled(
-                crate::ui::truncate_width(&dir_label, inner.width as usize),
+                crate::ui::chrome::truncate_width(&dir_label, inner.width as usize),
                 theme.accent_style().add_modifier(Modifier::BOLD),
             )),
             Rect::new(inner.x, inner.y, inner.width, 1),
@@ -416,8 +416,7 @@ impl FilePickerOverlay {
                     );
                 } else if list_h > 0 {
                     let active_sel = self.selected.min(items.len() - 1);
-                    let skip =
-                        crate::ui::nav_pane::selection_offset(active_sel, list_h, items.len());
+                    let skip = crate::ui::chrome::selection_offset(active_sel, list_h, items.len());
                     for (row, (idx, entry)) in
                         items.iter().enumerate().skip(skip).take(list_h).enumerate()
                     {
@@ -432,7 +431,7 @@ impl FilePickerOverlay {
                         let right_w = right.len().max(6);
                         let left_budget = (inner.width as usize).saturating_sub(right_w + 3).max(8);
                         let left_raw = format!(" {icon}{}", entry.name);
-                        let left_trunc = crate::ui::truncate_width(&left_raw, left_budget);
+                        let left_trunc = crate::ui::chrome::truncate_width(&left_raw, left_budget);
                         let left_used = unicode_width::UnicodeWidthStr::width(left_trunc.as_str());
                         let pad = left_budget.saturating_sub(left_used);
 
@@ -478,15 +477,14 @@ impl FilePickerOverlay {
                     );
                 } else if list_h > 0 {
                     let active_sel = self.zoxide_selected.min(dirs.len() - 1);
-                    let skip =
-                        crate::ui::nav_pane::selection_offset(active_sel, list_h, dirs.len());
+                    let skip = crate::ui::chrome::selection_offset(active_sel, list_h, dirs.len());
                     for (row, (idx, dir)) in
                         dirs.iter().enumerate().skip(skip).take(list_h).enumerate()
                     {
                         let y = list_y + row as u16;
                         let is_sel = idx == active_sel;
                         let label = format!(" ⚡ {}", dir.display());
-                        let trunc = crate::ui::truncate_width(&label, inner.width as usize);
+                        let trunc = crate::ui::chrome::truncate_width(&label, inner.width as usize);
                         let style = if is_sel {
                             theme.selection()
                         } else {
@@ -510,7 +508,10 @@ impl FilePickerOverlay {
         if let Some(ref err) = self.error {
             frame.render_widget(
                 Paragraph::new(Span::styled(
-                    crate::ui::truncate_width(&format!(" Error: {err}"), inner.width as usize),
+                    crate::ui::chrome::truncate_width(
+                        &format!(" Error: {err}"),
+                        inner.width as usize,
+                    ),
                     Style::default().fg(theme.error),
                 )),
                 Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),
@@ -518,7 +519,7 @@ impl FilePickerOverlay {
         } else if let Some(ref status) = self.status {
             frame.render_widget(
                 Paragraph::new(Span::styled(
-                    crate::ui::truncate_width(&format!(" {status}"), inner.width as usize),
+                    crate::ui::chrome::truncate_width(&format!(" {status}"), inner.width as usize),
                     theme.muted_style(),
                 )),
                 Rect::new(inner.x, inner.bottom() - 1, inner.width, 1),

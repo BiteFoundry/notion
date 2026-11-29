@@ -21,8 +21,6 @@ use crate::{
     },
 };
 
-pub(crate) use self::overlays::{is_html_code_language, is_html_file_ref, is_markdown_file_ref};
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
     Noop,

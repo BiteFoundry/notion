@@ -168,7 +168,7 @@ impl NotionFormOverlay {
             .border_type(BorderType::Rounded)
             .style(Style::default().bg(theme.bg_elevated).fg(theme.fg))
             .title(Line::from(Span::styled(
-                crate::ui::truncate_width(heading, rect.width.saturating_sub(2) as usize),
+                crate::ui::chrome::truncate_width(heading, rect.width.saturating_sub(2) as usize),
                 theme.title(true),
             )))
             .border_style(theme.border_style(true));

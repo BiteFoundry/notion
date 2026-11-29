@@ -715,8 +715,7 @@ mod tests {
         let mut ctx = Overlay::context_menu(ContextMenu::build(
             ContextTarget::PageCanvas,
             (4, 4),
-            &app,
-            &ui,
+            &context_menu::ContextMenuInput::default(),
         ));
         let ctx_len = match &ctx {
             Overlay::ContextMenu(m) => m.items.len(),

@@ -2,7 +2,9 @@
 //! cursor/selection/undo/redo, clipboard image staging (`cid:` inline images),
 //! and external `$EDITOR` editing.
 
-use std::{collections::VecDeque, ops::Range, process::Command};
+use std::{collections::VecDeque, ops::Range};
+
+pub use crate::editor::external_edit;
 
 use image::{codecs::png::PngEncoder, ExtendedColorType, ImageBuffer, ImageEncoder, Rgba};
 use unicode_width::UnicodeWidthChar;
@@ -392,10 +394,6 @@ impl ComposerState {
         self.move_to(end, extend);
     }
 
-    pub fn move_doc_start(&mut self, extend: bool) {
-        self.move_to(0, extend);
-    }
-
     pub fn move_doc_end(&mut self, extend: bool) {
         self.move_to(self.text.len(), extend);
     }
@@ -705,102 +703,6 @@ pub fn slice_display_window(text: &str, cursor: usize, max_width: usize) -> (Str
     (out, cursor_col)
 }
 
-// ---------------------------------------------------------------------------
-// External Editor
-// ---------------------------------------------------------------------------
-
-pub fn external_edit(current: &str) -> std::io::Result<String> {
-    let path = std::env::temp_dir().join(format!(
-        "notion-compose-{}-{}.md",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|duration| duration.as_millis())
-            .unwrap_or(0)
-    ));
-
-    std::fs::write(&path, current)?;
-
-    let editor = std::env::var("EDITOR")
-        .or_else(|_| std::env::var("VISUAL"))
-        .map(|value| value.trim().to_string())
-        .ok()
-        .filter(|value| !value.is_empty())
-        .unwrap_or_else(default_editor);
-
-    let (program, args) = resolve_editor_command(&editor);
-
-    let status = Command::new(&program).args(&args).arg(&path).status();
-
-    let contents = std::fs::read_to_string(&path);
-    let _ = std::fs::remove_file(&path);
-
-    let status = status?;
-    if !status.success() {
-        return Err(std::io::Error::other(format!(
-            "External editor exited with {status}"
-        )));
-    }
-    Ok(normalize(&contents?))
-}
-
-fn resolve_editor_command(raw: &str) -> (std::path::PathBuf, Vec<String>) {
-    let parts = parse_editor_command(raw);
-    let program = parts
-        .first()
-        .map(|p| crate::config::expand_tilde(p))
-        .unwrap_or_else(|| std::path::PathBuf::from("vi"));
-    let args = parts.get(1..).map(<[String]>::to_vec).unwrap_or_default();
-    (program, args)
-}
-
-fn parse_editor_command(raw: &str) -> Vec<String> {
-    let mut args = Vec::new();
-    let mut current = String::new();
-    let mut quote: Option<char> = None;
-    let mut in_token = false;
-
-    for ch in raw.chars() {
-        match quote {
-            Some(q) => {
-                if ch == q {
-                    quote = None;
-                } else {
-                    current.push(ch);
-                }
-            }
-            None => {
-                if ch == '"' || ch == '\'' {
-                    quote = Some(ch);
-                    in_token = true;
-                } else if ch.is_whitespace() {
-                    if in_token {
-                        args.push(std::mem::take(&mut current));
-                        in_token = false;
-                    }
-                } else {
-                    current.push(ch);
-                    in_token = true;
-                }
-            }
-        }
-    }
-    if in_token {
-        args.push(current);
-    }
-    args
-}
-
-fn default_editor() -> String {
-    if cfg!(windows) {
-        "notepad".to_string()
-    } else if cfg!(target_os = "macos") {
-        "open -W -t".to_string()
-    } else {
-        "vi".to_string()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -893,11 +795,6 @@ mod tests {
         let (win, ccol) = slice_display_window("0123456789ABCDEF", 16, 8);
         assert_eq!(win.len(), 7);
         assert!(ccol < 8);
-
-        assert_eq!(
-            parse_editor_command(r#""C:\Program Files\Sublime Text\subl.exe" -w"#),
-            vec![r"C:\Program Files\Sublime Text\subl.exe", "-w"]
-        );
     }
 
     fn history_bytes<'a>(deltas: impl IntoIterator<Item = &'a EditDelta>) -> usize {
@@ -1112,23 +1009,5 @@ mod tests {
         composer.stage_inline_image_with_preview(vec![9], "image/png", None, None);
         composer.clear();
         assert!(composer.pending_images.is_empty() && composer.undo.len() == 1 && composer.undo());
-    }
-
-    #[test]
-    fn resolve_editor_command_expands_leading_tilde() {
-        let Some(home) = dirs::home_dir() else {
-            return;
-        };
-        let (prog, args) = resolve_editor_command("~/bin/my-editor --wait -n");
-        assert_eq!(prog, home.join("bin/my-editor"));
-        assert_eq!(args, vec!["--wait", "-n"]);
-
-        let (quoted_prog, quoted_args) = resolve_editor_command(r#""~/My Editors/edit.sh" --flag"#);
-        assert_eq!(quoted_prog, home.join("My Editors/edit.sh"));
-        assert_eq!(quoted_args, vec!["--flag"]);
-
-        let (bare_prog, bare_args) = resolve_editor_command("nvim -u NONE");
-        assert_eq!(bare_prog, std::path::PathBuf::from("nvim"));
-        assert_eq!(bare_args, vec!["-u", "NONE"]);
     }
 }

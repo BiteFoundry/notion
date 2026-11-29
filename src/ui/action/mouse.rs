@@ -7,16 +7,13 @@ use crate::{
             is_block_inline_editable, AppState, BlockCursorInit, CanvasView, Focus, NarrowPane,
             UiState,
         },
+        chrome::{is_html_or_xml_ref, is_markdown_file_ref, is_previewable_markup_ref},
         hitmap::{ButtonId, HitTarget},
         overlays::{image_preview::ImagePreviewOverlay, Overlay, OverlayKind, OverlayOutcome},
     },
 };
 
-use super::{
-    dispatch, find_media_index_for_block,
-    overlays::{is_html_or_xml_ref, is_markdown_file_ref, is_previewable_markup_ref},
-    step_sidebar_selection, Action,
-};
+use super::{dispatch, find_media_index_for_block, step_sidebar_selection, Action};
 
 pub(super) fn handle_mouse_scroll(
     delta: i16,

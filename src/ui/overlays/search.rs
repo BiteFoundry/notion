@@ -177,7 +177,7 @@ impl SearchOverlay {
 
         let list_h = inner.height.saturating_sub(2) as usize;
         let active_sel = self.selected.min(hits.len().saturating_sub(1));
-        let offset = crate::ui::nav_pane::selection_offset(active_sel, list_h, hits.len());
+        let offset = crate::ui::chrome::selection_offset(active_sel, list_h, hits.len());
 
         for (row, hit) in hits.iter().skip(offset).take(list_h).enumerate() {
             let idx = offset + row;
@@ -201,12 +201,12 @@ impl SearchOverlay {
             let line = Line::from(vec![
                 Span::styled(format!(" {icon} "), style),
                 Span::styled(
-                    crate::ui::truncate_width(&hit.title, title_w),
+                    crate::ui::chrome::truncate_width(&hit.title, title_w),
                     style.add_modifier(Modifier::BOLD),
                 ),
                 Span::styled("  ", style),
                 Span::styled(
-                    crate::ui::truncate_width(&hit.snippet, snip_w),
+                    crate::ui::chrome::truncate_width(&hit.snippet, snip_w),
                     theme.muted_style(),
                 ),
             ]);

@@ -8,14 +8,14 @@ use crate::{
             is_block_enter_editable, AppState, BlockCursorInit, CanvasView, Focus, NarrowPane,
             UiMsg, UiState,
         },
+        chrome::{is_html_or_xml_ref, is_markdown_file_ref, is_previewable_markup_ref},
         overlays::Overlay,
     },
 };
 
 use super::{
-    can_show_comments_drawer, dispatch, find_media_index_for_block,
-    overlays::{is_html_or_xml_ref, is_markdown_file_ref, is_previewable_markup_ref},
-    selected_db_row_page, step_sidebar_selection, Action,
+    can_show_comments_drawer, dispatch, find_media_index_for_block, selected_db_row_page,
+    step_sidebar_selection, Action,
 };
 
 pub(super) fn try_dispatch(

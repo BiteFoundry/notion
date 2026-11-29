@@ -12,7 +12,8 @@ use crate::{
     models::DatabaseViewMode,
     ui::{
         action::Action,
-        app::{AppState, UiState},
+        app::UiState,
+        chrome::{selection_offset, truncate_width},
         hitmap::{HitMap, HitTarget},
         overlays::{OverlayKind, OverlayOutcome},
     },
@@ -24,6 +25,21 @@ pub enum ContextTarget {
     PageCanvas,
     Database,
     Global,
+}
+
+#[derive(Debug, Clone)]
+pub struct SelectedSidebarItem {
+    pub id: String,
+    pub label: String,
+    pub is_database: bool,
+    pub archived: bool,
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ContextMenuInput {
+    pub has_db_rows: bool,
+    pub selected_sidebar_item: Option<SelectedSidebarItem>,
 }
 
 #[derive(Debug, Clone)]
@@ -52,7 +68,7 @@ pub struct ContextMenu {
 }
 
 impl ContextMenu {
-    pub fn build(target: ContextTarget, anchor: (u16, u16), app: &AppState, ui: &UiState) -> Self {
+    pub fn build(target: ContextTarget, anchor: (u16, u16), input: &ContextMenuInput) -> Self {
         let items = match target {
             ContextTarget::PageCanvas => vec![
                 MenuItem::new(
@@ -112,18 +128,14 @@ impl ContextMenu {
                         Action::ConfirmArchivePage,
                     ),
                 ];
-                if app.filtered_sorted_db_rows(ui).is_empty() {
+                if !input.has_db_rows {
                     db_items.remove(0);
                     db_items.pop();
                 }
                 db_items
             }
             ContextTarget::Sidebar => {
-                let sidebar_items = app.build_sidebar_items(ui);
-                let selected_item = sidebar_items
-                    .get(ui.sidebar_selected)
-                    .filter(|it| !it.is_section_header);
-                if let Some(item) = selected_item {
+                if let Some(item) = input.selected_sidebar_item.as_ref() {
                     let mut menu_items = Vec::new();
                     if item.is_database {
                         menu_items.push(MenuItem::new(
@@ -146,22 +158,11 @@ impl ContextMenu {
                             is_database: item.is_database,
                         },
                     ));
-                    let item_url = if item.is_database {
-                        app.databases
-                            .iter()
-                            .find(|d| d.id == item.id)
-                            .map(|d| d.url.clone())
-                    } else {
-                        app.pages
-                            .iter()
-                            .find(|p| p.id == item.id)
-                            .map(|p| p.url.clone())
-                    };
-                    if let Some(url) = item_url.filter(|u| !u.trim().is_empty()) {
+                    if let Some(url) = item.url.as_deref().filter(|u| !u.trim().is_empty()) {
                         menu_items.push(MenuItem::new(
                             "Open in Browser",
                             Some("o"),
-                            Action::OpenUrl(url),
+                            Action::OpenUrl(url.to_string()),
                         ));
                     } else {
                         menu_items.push(MenuItem::new(
@@ -302,8 +303,7 @@ impl ContextMenu {
 
         let visible_rows = inner.height as usize;
         let selected = self.selected.min(self.items.len().saturating_sub(1));
-        let offset =
-            crate::ui::nav_pane::selection_offset(selected, visible_rows, self.items.len());
+        let offset = selection_offset(selected, visible_rows, self.items.len());
 
         for (row, item) in self
             .items
@@ -326,7 +326,7 @@ impl ContextMenu {
                 .map(|s| format!(" [{s}]"))
                 .unwrap_or_default();
             let left_w = (inner.width as usize).saturating_sub(sc.len() + 2);
-            let left = crate::ui::truncate_width(&item.label, left_w);
+            let left = truncate_width(&item.label, left_w);
             let line = Line::from(vec![
                 Span::styled(format!(" {left}"), style),
                 Span::styled(

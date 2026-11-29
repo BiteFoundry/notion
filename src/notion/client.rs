@@ -1111,20 +1111,6 @@ impl NotionClient {
         Ok((pages, has_more, next_cursor))
     }
 
-    /// Paginated `POST /v1/databases/{database_id}/query`
-    pub async fn query_database_all(
-        &self,
-        database_id: &str,
-        filter: Option<Value>,
-        sorts: Option<Value>,
-        max_rows: usize,
-    ) -> Result<Vec<NotionPage>> {
-        let (rows, _, _) = self
-            .query_database_all_with_meta(database_id, filter, sorts, max_rows, None)
-            .await?;
-        Ok(rows)
-    }
-
     /// Paginated `POST /v1/databases/{database_id}/query` returning `(rows, has_more, next_cursor)`.
     pub async fn query_database_all_with_meta(
         &self,
@@ -1167,16 +1153,6 @@ impl NotionClient {
             cursor = next_cursor;
         }
         Ok((all, last_has_more, last_next_cursor))
-    }
-
-    /// `POST /v1/databases`
-    pub async fn create_database(&self, mut payload: Value) -> Result<NotionDatabase> {
-        chunk_payload(&mut payload)?;
-        let workspace_id = self.auth.active_workspace_id().await;
-        let val = self
-            .request_json(Method::POST, "/databases", Some(payload))
-            .await?;
-        parse_notion_database(&val, &workspace_id)
     }
 
     /// `GET /v1/comments?block_id={id}` paginated up to `limit` starting at `cursor`.
