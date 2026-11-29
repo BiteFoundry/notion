@@ -2,9 +2,24 @@
 //!
 //! Rebuilt every frame; later registrations (drawn on top) win on overlap.
 
+use bitefoundry_tui_mouse::ScrollbarGeom;
 use ratatui::layout::{Position, Rect};
 
 use crate::models::DatabaseViewMode;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DividerId {
+    Sidebar,
+    Comments,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrollId {
+    Sidebar,
+    Canvas,
+    InlineEditor,
+    ImagePreview,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ButtonId {
@@ -39,11 +54,20 @@ pub enum ButtonId {
     ConfirmCancel,
     HtmlToggleMode,
     HtmlServeBrowser,
+    ImagePrev,
+    ImageNext,
+    ImageZoomOut,
+    ImageZoomIn,
+    ImageZoomReset,
+    ImageProtocol,
+    ToggleMouseCapture,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HitTarget {
     Pane(crate::ui::app::Focus),
+    PaneDivider(DividerId),
+    Scrollbar { id: ScrollId, geom: ScrollbarGeom },
     SidebarRow(usize),
     SidebarToggle(usize),
     BreadcrumbSegment(usize),
@@ -60,8 +84,11 @@ pub enum HitTarget {
     DbBoardColumn(usize),
     DbBoardCard { col: usize, row: usize },
     Button(ButtonId),
+    OverlayBackdrop,
     OverlayBody,
     OverlayItem { index: usize },
+    ThemePickerFilter,
+    ThemePickerRow(usize),
 }
 
 #[derive(Debug, Clone, Default)]

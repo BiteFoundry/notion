@@ -6,7 +6,11 @@ use std::{
 };
 
 use bitefoundry_html::NativeHtmlServer;
-use ratatui::layout::Rect;
+use bitefoundry_theme::ThemePickerLayout;
+use bitefoundry_tui_mouse::{
+    ClickTracker, DragSelectionState, HoverState, PaneDividerDrag, ScrollbarDrag,
+};
+use ratatui::{buffer::Buffer, layout::Rect};
 use tokio::sync::mpsc;
 
 use crate::{
@@ -21,7 +25,7 @@ use crate::{
     storage::Storage,
     sync::{FocusTarget, SyncCommand, SyncController},
     ui::{
-        hitmap::HitMap,
+        hitmap::{DividerId, HitMap, ScrollId},
         keymap::KeyMap,
         overlays::Overlay,
         theme::Theme,
@@ -270,6 +274,18 @@ pub struct UiState {
     pub kitty_keyboard_supported: bool,
     pub pending_pixel_graphics: Vec<PendingPixelGraphic>,
     pub active_pixel_graphic: Option<(String, Rect, TerminalImageProtocol)>,
+    pub sidebar_width_override: Option<u16>,
+    pub comments_width_override: Option<u16>,
+    pub theme_picker_layout: ThemePickerLayout,
+    pub theme_picker_hover: Option<usize>,
+    pub mouse_clicks: ClickTracker,
+    pub drag_selection: DragSelectionState,
+    pub divider_drag: PaneDividerDrag<DividerId>,
+    pub scrollbar_drag: ScrollbarDrag<ScrollId>,
+    pub hover: HoverState,
+    pub last_frame_buf: Option<Buffer>,
+    pub mouse_capture_sync_needed: bool,
+    pub pending_osc52: Option<String>,
 }
 
 impl Default for UiState {
@@ -345,6 +361,18 @@ impl UiState {
             kitty_keyboard_supported: false,
             pending_pixel_graphics: Vec::new(),
             active_pixel_graphic: None,
+            sidebar_width_override: None,
+            comments_width_override: None,
+            theme_picker_layout: ThemePickerLayout::default(),
+            theme_picker_hover: None,
+            mouse_clicks: ClickTracker::new(),
+            drag_selection: DragSelectionState::default(),
+            divider_drag: PaneDividerDrag::new(),
+            scrollbar_drag: ScrollbarDrag::new(),
+            hover: HoverState::new(),
+            last_frame_buf: None,
+            mouse_capture_sync_needed: false,
+            pending_osc52: None,
         }
     }
 

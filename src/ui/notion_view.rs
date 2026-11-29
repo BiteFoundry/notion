@@ -12,6 +12,7 @@ use bitefoundry_html::layout::{
     pad_display_width, render_wrapped_table, wrap_styled_spans, TableAlign, TableBorder, TableSpec,
     WrapPrefix,
 };
+use bitefoundry_tui_mouse::{divider_hit_rect, ScrollbarGeom};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -40,7 +41,7 @@ use crate::{
             truncate_width,
         },
         composer::{text_layout, truncate_display},
-        hitmap::{ButtonId, HitMap, HitTarget},
+        hitmap::{ButtonId, DividerId, HitMap, HitTarget, ScrollId},
         theme::Theme,
     },
 };
@@ -218,7 +219,12 @@ fn draw_page_workspace(
     hitmap: &mut HitMap,
 ) {
     if ui.comments_drawer_open && area.width >= 72 {
-        let drawer_w = 34u16.min(area.width / 3).max(26);
+        let default_drawer_w = 34u16.min(area.width / 3).max(26);
+        let max_drawer_w = area.width.saturating_sub(37).max(20);
+        let drawer_w = ui
+            .comments_width_override
+            .map(|w| w.clamp(20, max_drawer_w))
+            .unwrap_or(default_drawer_w);
         let split = Layout::default()
             .direction(Direction::Horizontal)
             .constraints([
@@ -228,14 +234,34 @@ fn draw_page_workspace(
             ])
             .split(area);
         draw_page_canvas(frame, split[0], app, ui, hitmap);
+        let mut divider_hit = divider_hit_rect(split[1].x, split[1].y, split[1].height, 1);
+        let canvas_has_sb = matches!(
+            hitmap.hit(split[0].y, split[0].right().saturating_sub(1)),
+            Some(HitTarget::Scrollbar {
+                id: ScrollId::Canvas | ScrollId::InlineEditor,
+                ..
+            })
+        );
+        if canvas_has_sb && divider_hit.x < split[1].x && divider_hit.width > 1 {
+            divider_hit.x = divider_hit.x.saturating_add(1);
+            divider_hit.width = divider_hit.width.saturating_sub(1);
+        }
+        let div_fg = if ui.divider_drag.active_id() == Some(DividerId::Comments)
+            || ui.hover.is_hovered(divider_hit)
+        {
+            ui.theme.accent
+        } else {
+            ui.theme.border
+        };
         let div_lines: Vec<Line<'static>> = (0..split[1].height)
-            .map(|_| Line::from(Span::styled("│", Style::default().fg(ui.theme.border))))
+            .map(|_| Line::from(Span::styled("│", Style::default().fg(div_fg))))
             .collect();
         frame.render_widget(
             Paragraph::new(div_lines).style(Style::default().bg(ui.theme.bg_canvas)),
             split[1],
         );
         draw_comments_drawer(frame, split[2], app, ui, hitmap);
+        hitmap.add(divider_hit, HitTarget::PaneDivider(DividerId::Comments));
     } else {
         draw_page_canvas(frame, area, app, ui, hitmap);
     }
@@ -475,6 +501,20 @@ fn draw_page_canvas(
             .track_style(Style::default().fg(theme.divider).bg(theme.bg_canvas))
             .thumb_style(Style::default().fg(theme.fg_muted).bg(theme.bg_canvas));
         frame.render_stateful_widget(scrollbar, area, &mut sb_state);
+        let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
+        let geom = ScrollbarGeom::new(
+            track,
+            rendered_lines.len(),
+            content_area.height as usize,
+            scroll,
+        );
+        hitmap.add(
+            track,
+            HitTarget::Scrollbar {
+                id: ScrollId::Canvas,
+                geom,
+            },
+        );
     }
 }
 
@@ -717,6 +757,14 @@ fn draw_inline_page_editor(
             .track_style(Style::default().fg(theme.divider).bg(theme.bg_canvas))
             .thumb_style(Style::default().fg(theme.accent).bg(theme.bg_canvas));
         frame.render_stateful_widget(scrollbar, sb_area, &mut sb_state);
+        let geom = ScrollbarGeom::new(sb_area, total_rows, view_h, offset);
+        hitmap.add(
+            sb_area,
+            HitTarget::Scrollbar {
+                id: ScrollId::InlineEditor,
+                geom,
+            },
+        );
     }
 
     // 3. Live terminal cursor position

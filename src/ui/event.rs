@@ -31,6 +31,10 @@ pub fn key_to_action(
     let alt = key.modifiers.contains(KeyModifiers::ALT);
     let shift = key.modifiers.contains(KeyModifiers::SHIFT);
 
+    if alt && !ctrl && matches!(key.code, KeyCode::Char('m') | KeyCode::Char('M')) {
+        return Some(Action::ToggleMouseCapture);
+    }
+
     if focus == Focus::Overlay {
         if let Some(cmd) = keymap.resolve_overlay_global(&key, text_input) {
             return match cmd {
@@ -155,6 +159,7 @@ pub fn key_to_action(
             KeyCommand::NavigateBack => Action::NavigateBack,
             KeyCommand::SmoothScrollDown => Action::PageDown,
             KeyCommand::SmoothScrollUp => Action::PageUp,
+            KeyCommand::ToggleMouseCapture => Action::ToggleMouseCapture,
         });
     }
 
@@ -238,11 +243,29 @@ pub fn mouse_to_action(mouse: MouseEvent, hitmap: &HitMap) -> Option<Action> {
                 row: mouse.row,
             })
         }
+        MouseEventKind::Drag(MouseButton::Left) => Some(Action::MouseDrag {
+            col: mouse.column,
+            row: mouse.row,
+        }),
+        MouseEventKind::Up(MouseButton::Left) => Some(Action::MouseUp {
+            col: mouse.column,
+            row: mouse.row,
+        }),
+        MouseEventKind::Moved => Some(Action::MouseMove {
+            col: mouse.column,
+            row: mouse.row,
+        }),
         MouseEventKind::Down(MouseButton::Right) => {
             let target = hitmap.hit(mouse.row, mouse.column);
             if matches!(
                 target,
-                Some(HitTarget::OverlayBody | HitTarget::OverlayItem { .. })
+                Some(
+                    HitTarget::OverlayBackdrop
+                        | HitTarget::OverlayBody
+                        | HitTarget::OverlayItem { .. }
+                        | HitTarget::ThemePickerFilter
+                        | HitTarget::ThemePickerRow(_)
+                )
             ) {
                 return None;
             }

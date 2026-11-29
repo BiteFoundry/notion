@@ -159,8 +159,21 @@ pub enum Action {
     ToggleInlineImages,
     ToggleNotify,
     CycleSyncInterval,
+    ToggleMouseCapture,
     MouseClick {
         target: HitTarget,
+        col: u16,
+        row: u16,
+    },
+    MouseDrag {
+        col: u16,
+        row: u16,
+    },
+    MouseUp {
+        col: u16,
+        row: u16,
+    },
+    MouseMove {
         col: u16,
         row: u16,
     },
@@ -191,9 +204,39 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
         return false;
     }
 
-    // Mouse clicks on overlay items or outside overlay
-    if let Action::MouseClick { target, col, row } = action.clone() {
-        return mouse::handle_mouse_click(target, col, row, app, ui);
+    if matches!(action, Action::ToggleMouseCapture) {
+        let enabled = ui.hover.toggle_capture();
+        ui.mouse_capture_sync_needed = true;
+        ui.drag_selection.clear();
+        ui.divider_drag.cancel();
+        ui.scrollbar_drag.cancel();
+        ui.theme_picker_hover = None;
+        ui.info(if enabled {
+            "Mouse capture: ON (Alt+M to toggle)"
+        } else {
+            "Mouse capture: OFF — native select (Alt+M to restore)"
+        });
+        return false;
+    }
+
+    // Mouse clicks, drags, releases, and hover moves
+    match action.clone() {
+        Action::MouseClick { target, col, row } => {
+            return mouse::handle_mouse_click(target, col, row, app, ui);
+        }
+        Action::MouseDrag { col, row } => {
+            mouse::handle_mouse_drag(col, row, app, ui);
+            return false;
+        }
+        Action::MouseUp { col, row } => {
+            mouse::handle_mouse_up(col, row, app, ui);
+            return false;
+        }
+        Action::MouseMove { col, row } => {
+            mouse::handle_mouse_move(col, row, ui);
+            return false;
+        }
+        _ => {}
     }
 
     // Route through top overlay first when present — except internal effect actions
@@ -235,6 +278,7 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
     if !bypass_overlay {
         if let Some(mut top) = ui.overlays.pop() {
             let was_preview = matches!(top, Overlay::ImagePreview(_) | Overlay::HtmlPreview(_));
+            let was_theme_picker = matches!(top, Overlay::ThemePicker(_));
             let outcome = top.handle(&action, app, ui);
             match outcome {
                 OverlayOutcome::Handled => {
@@ -246,6 +290,9 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
                     if was_preview {
                         ui.bump_preview_request_seq();
                     }
+                    if was_theme_picker {
+                        ui.theme_picker_hover = None;
+                    }
                     return false;
                 }
                 OverlayOutcome::Dispatch(next) => {
@@ -256,6 +303,9 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
                     ui.active_pixel_graphic = None;
                     if was_preview {
                         ui.bump_preview_request_seq();
+                    }
+                    if was_theme_picker {
+                        ui.theme_picker_hover = None;
                     }
                     return dispatch(next, app, ui);
                 }
@@ -324,7 +374,12 @@ pub(super) fn effective_canvas_width(ui: &UiState) -> u16 {
     if ui.term_width < 80 {
         ui.term_width
     } else if ui.show_sidebar {
-        let nav_w = if ui.term_width >= 120 { 28 } else { 24 };
+        let default_nav_w = if ui.term_width >= 120 { 28 } else { 24 };
+        let max_nav_w = ui.term_width.saturating_sub(37).max(16);
+        let nav_w = ui
+            .sidebar_width_override
+            .map(|w| w.clamp(16, max_nav_w))
+            .unwrap_or(default_nav_w);
         ui.term_width.saturating_sub(nav_w + 1)
     } else {
         ui.term_width

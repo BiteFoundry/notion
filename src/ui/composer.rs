@@ -322,6 +322,64 @@ impl ComposerState {
         self.cursor = self.text.len();
     }
 
+    /// Selects the word (or non-whitespace token) around the current cursor position (double-click).
+    pub fn select_word_at_cursor(&mut self) {
+        if self.text.is_empty() {
+            self.anchor = None;
+            return;
+        }
+        let pos = self.cursor.min(self.text.len());
+        let is_word = |c: char| c.is_alphanumeric() || c == '_';
+        let pivot = if pos < self.text.len() {
+            self.text[pos..].chars().next()
+        } else {
+            self.text[..pos].chars().next_back()
+        };
+        let Some(pivot_ch) = pivot else {
+            return;
+        };
+        let target_word = is_word(pivot_ch);
+        let mut start = pos;
+        for (idx, ch) in self.text[..pos].char_indices().rev() {
+            if is_word(ch) == target_word && ch != '\n' {
+                start = idx;
+            } else {
+                break;
+            }
+        }
+        let mut end = pos;
+        for (rel, ch) in self.text[pos..].char_indices() {
+            if is_word(ch) == target_word && ch != '\n' {
+                end = pos + rel + ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        if start < end {
+            self.anchor = Some(start);
+            self.cursor = end;
+        }
+    }
+
+    /// Selects the full logical line containing the current cursor position (triple-click).
+    pub fn select_line_at_cursor(&mut self) {
+        if self.text.is_empty() {
+            self.anchor = None;
+            return;
+        }
+        let (line, _) = line_col(&self.text, self.cursor);
+        let ranges = line_ranges(&self.text);
+        if let Some(&(start, end)) = ranges.get(line) {
+            if start < end {
+                self.anchor = Some(start);
+                self.cursor = end;
+            } else {
+                self.anchor = None;
+                self.cursor = start;
+            }
+        }
+    }
+
     pub fn delete_selection(&mut self) -> bool {
         match self.selection_range() {
             Some((start, end)) => {
