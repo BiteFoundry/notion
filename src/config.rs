@@ -586,7 +586,17 @@ pub fn data_dir() -> PathBuf {
 /// Canonicalizes the deepest existing ancestor of `path` and re-appends any non-existent
 /// trailing components, falling back to `std::path::absolute`.
 pub fn canonicalize_existing_ancestor(path: &Path) -> PathBuf {
-    let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let raw_abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let mut abs = PathBuf::new();
+    for comp in raw_abs.components() {
+        match comp {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                abs.pop();
+            }
+            other => abs.push(other.as_os_str()),
+        }
+    }
     let mut cur: &Path = abs.as_path();
     let mut tail: Vec<std::ffi::OsString> = Vec::new();
     loop {
