@@ -110,7 +110,10 @@ async fn mcp_get_page_defaults_compact_and_text_is_minified() {
     )
     .await
     .unwrap();
-    assert_eq!(append_compact["result"]["isError"], false, "{append_compact}");
+    assert_eq!(
+        append_compact["result"]["isError"], false,
+        "{append_compact}"
+    );
     let ac = &append_compact["result"]["structuredContent"];
     assert_eq!(ac["ok"], true);
     assert_eq!(ac["appended"], 2);
@@ -156,9 +159,18 @@ async fn title_writes_need_one_exact_active_match() {
         let p_ws1 = page_obj(ws1, "Weekly Sync", "2026-11-22T12:00:00.000Z");
         let p_ws2 = page_obj(ws2, "Weekly Sync", "2026-11-22T12:05:00.000Z");
         let p_launch = page_obj(launch_id, "Q4 Launch Plan", "2026-11-20T00:00:00.000Z");
-        let p_sprint_retro =
-            page_obj(sprint_retro_id, "Sprint Retrospective", "2026-11-20T00:00:00.000Z");
-        let p_row = db_row_obj(row_id, db_id, "Ship CLI Audit", "Todo", "2026-11-20T00:00:00.000Z");
+        let p_sprint_retro = page_obj(
+            sprint_retro_id,
+            "Sprint Retrospective",
+            "2026-11-20T00:00:00.000Z",
+        );
+        let p_row = db_row_obj(
+            row_id,
+            db_id,
+            "Ship CLI Audit",
+            "Todo",
+            "2026-11-20T00:00:00.000Z",
+        );
         let mut pages = mock.pages.lock().unwrap();
         for p in [&p_ws1, &p_ws2, &p_launch, &p_sprint_retro, &p_row] {
             pages.insert(p["id"].as_str().unwrap().into(), p.clone());
@@ -173,7 +185,10 @@ async fn title_writes_need_one_exact_active_match() {
     {
         let mut blocks = mock.blocks.lock().unwrap();
         for id in [ws1, ws2, launch_id, sprint_retro_id, sprint_exact_id] {
-            blocks.insert(id.into(), vec![paragraph_block(&format!("blk-{id}"), "Body")]);
+            blocks.insert(
+                id.into(),
+                vec![paragraph_block(&format!("blk-{id}"), "Body")],
+            );
         }
     }
 
@@ -405,7 +420,13 @@ async fn title_writes_need_one_exact_active_match() {
         &tmp_empty.path().join("cfg"),
         &tmp_empty.path().join("data"),
     )
-    .args(["pages", "append", "Q4 Launch Plan", "unique-title", "--json"])
+    .args([
+        "pages",
+        "append",
+        "Q4 Launch Plan",
+        "unique-title",
+        "--json",
+    ])
     .output()
     .await
     .unwrap();
@@ -592,7 +613,14 @@ async fn cli_append_and_export_compact_defaults_and_full_flag() {
 
     // pages append --json --full returns blocks
     let app_full = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
-        .args(["pages", "append", "page-roadmap", "- Three", "--json", "--full"])
+        .args([
+            "pages",
+            "append",
+            "page-roadmap",
+            "- Three",
+            "--json",
+            "--full",
+        ])
         .output()
         .await
         .unwrap();
@@ -660,11 +688,18 @@ async fn cli_and_mcp_list_users_return_workspace_users() {
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let val: Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(val["ok"], true);
     assert_eq!(val["count"], 1);
-    assert_eq!(val["users"][0]["id"], "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
+    assert_eq!(
+        val["users"][0]["id"],
+        "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1"
+    );
     assert_eq!(val["users"][0]["name"], "Alice Kim");
 
     let text_out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)

@@ -510,8 +510,12 @@ pub fn save_clipboard_rgba_to_temp_png(
 ) -> Result<(std::path::PathBuf, Vec<u8>), String> {
     let png_bytes = encode_rgba_to_png(width, height, rgba)?;
     let path = temp_dir.join(format!("notion-pasted-{unix_ms}.png"));
-    std::fs::write(&path, &png_bytes)
-        .map_err(|err| format!("Failed to save clipboard image to {}: {err}", path.display()))?;
+    std::fs::write(&path, &png_bytes).map_err(|err| {
+        format!(
+            "Failed to save clipboard image to {}: {err}",
+            path.display()
+        )
+    })?;
     Ok((path, png_bytes))
 }
 
@@ -733,7 +737,9 @@ pub fn external_edit(current: &str) -> std::io::Result<String> {
 
     let status = status?;
     if !status.success() {
-        return Err(std::io::Error::other(format!("External editor exited with {status}")));
+        return Err(std::io::Error::other(format!(
+            "External editor exited with {status}"
+        )));
     }
     Ok(normalize(&contents?))
 }
@@ -918,7 +924,10 @@ mod tests {
 
         let mut composer = ComposerState::new();
         composer.load_text_cursor_start(&initial);
-        assert_eq!((history_bytes(&composer.undo), history_bytes(&composer.redo)), (0, 0));
+        assert_eq!(
+            (history_bytes(&composer.undo), history_bytes(&composer.redo)),
+            (0, 0)
+        );
 
         insert_ascii_chars(&mut composer, MAX_UNDO, b'A');
         let after_200 = composer.text().to_string();
@@ -931,7 +940,10 @@ mod tests {
         }
         assert!(!composer.undo());
         assert_state(&composer, &initial, 0);
-        assert_eq!((composer.undo.len(), history_bytes(&composer.redo)), (0, MAX_UNDO));
+        assert_eq!(
+            (composer.undo.len(), history_bytes(&composer.redo)),
+            (0, MAX_UNDO)
+        );
 
         for _ in 0..MAX_UNDO {
             assert!(composer.redo());
@@ -943,7 +955,10 @@ mod tests {
         composer.move_doc_end(false);
         let end_before = composer.cursor();
         composer.insert_str("!?");
-        assert_eq!((composer.undo.len(), history_bytes(&composer.undo)), (MAX_UNDO, MAX_UNDO + 1));
+        assert_eq!(
+            (composer.undo.len(), history_bytes(&composer.undo)),
+            (MAX_UNDO, MAX_UNDO + 1)
+        );
         assert!(composer.text().ends_with("!?") && composer.cursor() == end_before + 2);
         assert!(composer.undo());
         assert_state(&composer, &after_200, end_before);
@@ -956,7 +971,10 @@ mod tests {
         let mut composer = ComposerState::new();
         insert_ascii_chars(&mut composer, 250, b'a');
         let full = composer.text().to_string();
-        assert_eq!((composer.undo.len(), history_bytes(&composer.undo)), (MAX_UNDO, MAX_UNDO));
+        assert_eq!(
+            (composer.undo.len(), history_bytes(&composer.undo)),
+            (MAX_UNDO, MAX_UNDO)
+        );
 
         let undone = std::iter::from_fn(|| composer.undo().then_some(())).count();
         assert_eq!(undone, MAX_UNDO);
@@ -988,7 +1006,10 @@ mod tests {
     #[test]
     fn utf8_korean_emoji_selection_replace_delete_and_normalization() {
         let mut composer = composer_with("안녕 🚀 세계\r\n다음줄\r끝");
-        assert_eq!((composer.text(), composer.undo.len()), ("안녕 🚀 세계\n다음줄\n끝", 1));
+        assert_eq!(
+            (composer.text(), composer.undo.len()),
+            ("안녕 🚀 세계\n다음줄\n끝", 1)
+        );
 
         let (sel_start, sel_end) = ("안녕 ".len(), "안녕 🚀 세계".len());
         composer.set_cursor(sel_start);
@@ -997,12 +1018,20 @@ mod tests {
         }
         assert_eq!(composer.selected_text(), Some("🚀 세계"));
         composer.insert_str("🎉변경");
-        assert_state(&composer, "안녕 🎉변경\n다음줄\n끝", sel_start + "🎉변경".len());
+        assert_state(
+            &composer,
+            "안녕 🎉변경\n다음줄\n끝",
+            sel_start + "🎉변경".len(),
+        );
         assert!(!composer.has_selection() && composer.undo.len() == 2);
         assert!(composer.undo());
         assert_state(&composer, "안녕 🚀 세계\n다음줄\n끝", sel_end);
         assert!(composer.redo());
-        assert_state(&composer, "안녕 🎉변경\n다음줄\n끝", sel_start + "🎉변경".len());
+        assert_state(
+            &composer,
+            "안녕 🎉변경\n다음줄\n끝",
+            sel_start + "🎉변경".len(),
+        );
 
         // Backward selection over "🎉변경"
         for _ in 0..3 {
@@ -1020,7 +1049,11 @@ mod tests {
         composer.backspace();
         composer.delete_word_backward();
         assert_eq!(composer.text(), "안녕 다음줄\n끝");
-        for expected in ["안녕 한다음줄\n끝", "안녕 한글다음줄\n끝", "안녕 한글\n다음줄\n끝"] {
+        for expected in [
+            "안녕 한다음줄\n끝",
+            "안녕 한글다음줄\n끝",
+            "안녕 한글\n다음줄\n끝",
+        ] {
             assert!(composer.undo());
             assert_eq!(composer.text(), expected);
         }
@@ -1090,8 +1123,7 @@ mod tests {
         assert_eq!(prog, home.join("bin/my-editor"));
         assert_eq!(args, vec!["--wait", "-n"]);
 
-        let (quoted_prog, quoted_args) =
-            resolve_editor_command(r#""~/My Editors/edit.sh" --flag"#);
+        let (quoted_prog, quoted_args) = resolve_editor_command(r#""~/My Editors/edit.sh" --flag"#);
         assert_eq!(quoted_prog, home.join("My Editors/edit.sh"));
         assert_eq!(quoted_args, vec!["--flag"]);
 

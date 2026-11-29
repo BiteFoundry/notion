@@ -448,8 +448,9 @@ fn write_secret_file_atomic(path: &Path, data: &[u8]) -> Result<()> {
             .with_context(|| format!("Failed to write temporary state file: {}", tmp.display()))?;
         file.sync_all()
             .with_context(|| format!("Failed to sync temporary state file: {}", tmp.display()))?;
-        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))
-            .with_context(|| format!("Failed to set permissions on state file: {}", tmp.display()))?;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600)).with_context(|| {
+            format!("Failed to set permissions on state file: {}", tmp.display())
+        })?;
     }
 
     #[cfg(not(unix))]
@@ -468,13 +469,16 @@ fn write_secret_file_atomic(path: &Path, data: &[u8]) -> Result<()> {
 
     if let Err(err) = fs::rename(&tmp, path) {
         if path.exists() {
-            fs::remove_file(path)
-                .with_context(|| format!("Failed to replace existing state file: {}", path.display()))?;
-            fs::rename(&tmp, path)
-                .with_context(|| format!("Failed to atomically save state file: {}", path.display()))?;
+            fs::remove_file(path).with_context(|| {
+                format!("Failed to replace existing state file: {}", path.display())
+            })?;
+            fs::rename(&tmp, path).with_context(|| {
+                format!("Failed to atomically save state file: {}", path.display())
+            })?;
         } else {
             let _ = fs::remove_file(&tmp);
-            return Err(err).with_context(|| format!("Failed to save state file: {}", path.display()));
+            return Err(err)
+                .with_context(|| format!("Failed to save state file: {}", path.display()));
         }
     }
     Ok(())
@@ -677,11 +681,10 @@ async fn connect_ipc(transport: &str, endpoint: &str, timeout: Duration) -> Resu
         }
         #[cfg(unix)]
         "unix" => {
-            let stream =
-                tokio::time::timeout(timeout, tokio::net::UnixStream::connect(endpoint))
-                    .await
-                    .context("Unix socket connection timed out")?
-                    .context("Unix socket connection failed")?;
+            let stream = tokio::time::timeout(timeout, tokio::net::UnixStream::connect(endpoint))
+                .await
+                .context("Unix socket connection timed out")?
+                .context("Unix socket connection failed")?;
             Ok(IpcStream::Unix(stream))
         }
         "tcp" => {
@@ -821,7 +824,11 @@ fn is_daemon_alive_fast_at(paths: &DaemonPaths, expected_user_id: Option<&str>) 
                 cleanup_stale_files(paths, Some(&info));
                 return false;
             }
-            match OpenOptions::new().read(true).write(true).open(&info.endpoint) {
+            match OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(&info.endpoint)
+            {
                 Ok(_) => true,
                 Err(err) if err.raw_os_error() == Some(231) => true, // ERROR_PIPE_BUSY
                 Err(_) => {
@@ -1711,13 +1718,11 @@ mod tests {
             "focus must be cleared when last TUI client detaches"
         );
 
-        assert!(nudge_daemon_at(
-            &harness.paths,
-            Some(SyncCommand::RefreshTree),
-            None,
-        )
-        .await
-        .unwrap());
+        assert!(
+            nudge_daemon_at(&harness.paths, Some(SyncCommand::RefreshTree), None,)
+                .await
+                .unwrap()
+        );
         let nudged = tokio::time::timeout(Duration::from_secs(1), harness.nudge_rx.recv())
             .await
             .unwrap()
@@ -1794,7 +1799,12 @@ mod tests {
         .await;
         assert!(dup_res.is_ok());
 
-        assert!(query_daemon_status_at(&harness.paths).await.unwrap().running);
+        assert!(
+            query_daemon_status_at(&harness.paths)
+                .await
+                .unwrap()
+                .running
+        );
 
         assert!(stop_daemon_at(&harness.paths).await.unwrap());
         harness.wait_exit().await.unwrap();
@@ -1852,11 +1862,17 @@ mod tests {
         let valid = b"{\"ok\":true}\n{\"ok\":false}\n";
         let mut valid_reader = BufReader::new(std::io::Cursor::new(valid));
         assert_eq!(
-            read_limited_line(&mut valid_reader).await.unwrap().as_deref(),
+            read_limited_line(&mut valid_reader)
+                .await
+                .unwrap()
+                .as_deref(),
             Some("{\"ok\":true}")
         );
         assert_eq!(
-            read_limited_line(&mut valid_reader).await.unwrap().as_deref(),
+            read_limited_line(&mut valid_reader)
+                .await
+                .unwrap()
+                .as_deref(),
             Some("{\"ok\":false}")
         );
         assert_eq!(read_limited_line(&mut valid_reader).await.unwrap(), None);

@@ -98,13 +98,34 @@ async fn regression_notion_bug_04_children_of_headings_quote_paragraph_render_an
             }),
         ],
     );
-    map.insert(H1_ID.into(), vec![paragraph_json(H1_CH, H1_ID, "MARKER_IN_H1")]);
-    map.insert(H2_ID.into(), vec![paragraph_json(H2_CH, H2_ID, "MARKER_IN_H2")]);
-    map.insert(H3_ID.into(), vec![paragraph_json(H3_CH, H3_ID, "MARKER_IN_H3")]);
-    map.insert(QUOTE_ID.into(), vec![paragraph_json(QUOTE_CH, QUOTE_ID, "MARKER_IN_QUOTE")]);
-    map.insert(PARA_ID.into(), vec![paragraph_json(PARA_CH, PARA_ID, "MARKER_IN_PARA")]);
-    map.insert(TOGGLE_ID.into(), vec![paragraph_json(TOGGLE_CH, TOGGLE_ID, "MARKER_IN_TOGGLE")]);
-    map.insert(BULLET_ID.into(), vec![paragraph_json(BULLET_CH, BULLET_ID, "MARKER_IN_BULLET")]);
+    map.insert(
+        H1_ID.into(),
+        vec![paragraph_json(H1_CH, H1_ID, "MARKER_IN_H1")],
+    );
+    map.insert(
+        H2_ID.into(),
+        vec![paragraph_json(H2_CH, H2_ID, "MARKER_IN_H2")],
+    );
+    map.insert(
+        H3_ID.into(),
+        vec![paragraph_json(H3_CH, H3_ID, "MARKER_IN_H3")],
+    );
+    map.insert(
+        QUOTE_ID.into(),
+        vec![paragraph_json(QUOTE_CH, QUOTE_ID, "MARKER_IN_QUOTE")],
+    );
+    map.insert(
+        PARA_ID.into(),
+        vec![paragraph_json(PARA_CH, PARA_ID, "MARKER_IN_PARA")],
+    );
+    map.insert(
+        TOGGLE_ID.into(),
+        vec![paragraph_json(TOGGLE_CH, TOGGLE_ID, "MARKER_IN_TOGGLE")],
+    );
+    map.insert(
+        BULLET_ID.into(),
+        vec![paragraph_json(BULLET_CH, BULLET_ID, "MARKER_IN_BULLET")],
+    );
 
     let state = ColumnMockState {
         blocks_by_parent: Arc::new(Mutex::new(map)),
@@ -219,9 +240,15 @@ async fn regression_notion_bug_04_children_of_headings_quote_paragraph_render_an
         let mut last_pos = 0usize;
         for marker in markers {
             let count = text.matches(marker).count();
-            assert_eq!(count, 1, "{label}: expected {marker} exactly once, got {count} in:\n{text}");
+            assert_eq!(
+                count, 1,
+                "{label}: expected {marker} exactly once, got {count} in:\n{text}"
+            );
             let pos = text.find(marker).unwrap();
-            assert!(pos >= last_pos, "{label}: marker {marker} appeared out of order in:\n{text}");
+            assert!(
+                pos >= last_pos,
+                "{label}: marker {marker} appeared out of order in:\n{text}"
+            );
             last_pos = pos;
         }
     };
@@ -236,7 +263,11 @@ async fn regression_notion_bug_04_children_of_headings_quote_paragraph_render_an
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let md_out = String::from_utf8(out.stdout).unwrap();
     assert_all_markers_once_in_order("pages get --format md", &md_out);
     assert!(md_out.contains("## Plain Heading\n\n"));
@@ -250,7 +281,10 @@ async fn regression_notion_bug_04_children_of_headings_quote_paragraph_render_an
         .await
         .unwrap();
     assert!(out.status.success());
-    assert_all_markers_once_in_order("pages get --format plain", &String::from_utf8(out.stdout).unwrap());
+    assert_all_markers_once_in_order(
+        "pages get --format plain",
+        &String::from_utf8(out.stdout).unwrap(),
+    );
 
     // 3. pages get --json --compact
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
@@ -260,7 +294,10 @@ async fn regression_notion_bug_04_children_of_headings_quote_paragraph_render_an
         .unwrap();
     assert!(out.status.success());
     let compact_val: Value = serde_json::from_slice(&out.stdout).unwrap();
-    assert_all_markers_once_in_order("pages get --compact", compact_val["markdown"].as_str().unwrap());
+    assert_all_markers_once_in_order(
+        "pages get --compact",
+        compact_val["markdown"].as_str().unwrap(),
+    );
 
     // 4. pages export
     let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
@@ -312,11 +349,16 @@ async fn regression_notion_bug_04_children_of_headings_quote_paragraph_render_an
     .await
     .unwrap();
     assert_eq!(mcp_resp["result"]["isError"], json!(false), "{mcp_resp}");
-    let mcp_md = mcp_resp["result"]["structuredContent"]["markdown"].as_str().unwrap();
+    let mcp_md = mcp_resp["result"]["structuredContent"]["markdown"]
+        .as_str()
+        .unwrap();
     assert_all_markers_once_in_order("MCP get_page compact", mcp_md);
 
     // Control: reads & export issued 0 write requests
-    assert!(state.take_writes().is_empty(), "reads/export must issue 0 writes");
+    assert!(
+        state.take_writes().is_empty(),
+        "reads/export must issue 0 writes"
+    );
 
     // 7. Editor edit: edit ONLY H2 heading text -> 1 PATCH on H2_ID only; all children stay intact
     #[cfg(windows)]
@@ -336,7 +378,11 @@ $text = $text.Replace('## H2 Toggle', '## H2 Toggle v2')
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "H2 edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "H2 edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
     assert_eq!(writes.len(), 1, "expected 1 PATCH on H2_ID, got {writes:?}");
     assert_eq!(writes[0].method, "PATCH");
@@ -345,7 +391,10 @@ $text = $text.Replace('## H2 Toggle', '## H2 Toggle v2')
         let map = state.blocks_by_parent.lock().unwrap();
         assert_eq!(map[H2_ID].len(), 1);
         assert_eq!(map[H2_ID][0]["id"], H2_CH);
-        assert_eq!(map[H2_ID][0].pointer("/paragraph/rich_text/0/plain_text"), Some(&json!("MARKER_IN_H2")));
+        assert_eq!(
+            map[H2_ID][0].pointer("/paragraph/rich_text/0/plain_text"),
+            Some(&json!("MARKER_IN_H2"))
+        );
     }
 
     server.abort();
@@ -394,8 +443,14 @@ async fn regression_notion_bug_03_nested_columns_in_toggle_callout_and_synced_bl
                 }),
             ],
         );
-        map.insert(COL_L_ID.into(), vec![paragraph_json(LEFT_P_ID, COL_L_ID, "LEFT OLD")]);
-        map.insert(COL_R_ID.into(), vec![paragraph_json(RIGHT_P_ID, COL_R_ID, "RIGHT OLD")]);
+        map.insert(
+            COL_L_ID.into(),
+            vec![paragraph_json(LEFT_P_ID, COL_L_ID, "LEFT OLD")],
+        );
+        map.insert(
+            COL_R_ID.into(),
+            vec![paragraph_json(RIGHT_P_ID, COL_R_ID, "RIGHT OLD")],
+        );
         ColumnMockState {
             blocks_by_parent: Arc::new(Mutex::new(map)),
             writes: Arc::new(Mutex::new(Vec::new())),
@@ -567,8 +622,14 @@ $text = $text.Replace('LEFT OLD', 'LEFT NEW')
             .unwrap();
         assert!(exp.status.success(), "{label}: export failed");
         let exp_str = String::from_utf8(exp.stdout).unwrap();
-        assert!(exp_str.contains("LEFT OLD") && exp_str.contains("RIGHT OLD"), "{label}: {exp_str}");
-        assert!(!exp_str.contains("<!-- notion:column"), "{label}: export leaked markers");
+        assert!(
+            exp_str.contains("LEFT OLD") && exp_str.contains("RIGHT OLD"),
+            "{label}: {exp_str}"
+        );
+        assert!(
+            !exp_str.contains("<!-- notion:column"),
+            "{label}: export leaked markers"
+        );
 
         // Case 1: Edit INTRO -> 1 PATCH on INTRO_ID only; right & layout IDs preserved
         let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
@@ -583,7 +644,11 @@ $text = $text.Replace('LEFT OLD', 'LEFT NEW')
             String::from_utf8_lossy(&out.stderr)
         );
         let writes = state.take_writes();
-        assert_eq!(writes.len(), 1, "{label} INTRO: expected 1 PATCH, got {writes:?}");
+        assert_eq!(
+            writes.len(),
+            1,
+            "{label} INTRO: expected 1 PATCH, got {writes:?}"
+        );
         assert_eq!(writes[0].method, "PATCH");
         assert_eq!(writes[0].path, format!("/v1/blocks/{INTRO_ID}"));
 
@@ -600,7 +665,11 @@ $text = $text.Replace('LEFT OLD', 'LEFT NEW')
             String::from_utf8_lossy(&out.stderr)
         );
         let writes = state.take_writes();
-        assert_eq!(writes.len(), 1, "{label} LEFT: expected 1 PATCH, got {writes:?}");
+        assert_eq!(
+            writes.len(),
+            1,
+            "{label} LEFT: expected 1 PATCH, got {writes:?}"
+        );
         assert_eq!(writes[0].method, "PATCH");
         assert_eq!(writes[0].path, format!("/v1/blocks/{LEFT_P_ID}"));
 
@@ -612,9 +681,15 @@ $text = $text.Replace('LEFT OLD', 'LEFT NEW')
             assert_eq!(map[CL_ID][0]["id"], COL_L_ID);
             assert_eq!(map[CL_ID][1]["id"], COL_R_ID);
             assert_eq!(map[COL_L_ID][0]["id"], LEFT_P_ID);
-            assert_eq!(map[COL_L_ID][0].pointer("/paragraph/rich_text/0/plain_text"), Some(&json!("LEFT NEW")));
+            assert_eq!(
+                map[COL_L_ID][0].pointer("/paragraph/rich_text/0/plain_text"),
+                Some(&json!("LEFT NEW"))
+            );
             assert_eq!(map[COL_R_ID][0]["id"], RIGHT_P_ID);
-            assert_eq!(map[COL_R_ID][0].pointer("/paragraph/rich_text/0/plain_text"), Some(&json!("RIGHT OLD")));
+            assert_eq!(
+                map[COL_R_ID][0].pointer("/paragraph/rich_text/0/plain_text"),
+                Some(&json!("RIGHT OLD"))
+            );
         }
 
         // Control: missing marker, mismatched ID, and swapped column order fail before any write & save recovery draft
@@ -623,16 +698,21 @@ $text = $text.Replace('LEFT OLD', 'LEFT NEW')
             "param([string]$Path)\n$t=[System.IO.File]::ReadAllText($Path,[System.Text.Encoding]::UTF8)\n$t=$t.Replace('<!-- notion:column id={COL_R_ID} -->','')\n[System.IO.File]::WriteAllText($Path,$t,[System.Text.UTF8Encoding]::new($false))\n"
         );
         #[cfg(not(windows))]
-        let missing_script = format!("#!/bin/sh\nsed -i 's/<!-- notion:column id={COL_R_ID} -->//g' \"$1\"\n");
-        let ed_missing = write_editor_script(tmp.path(), &format!("bug03_miss_{label}"), &missing_script);
+        let missing_script =
+            format!("#!/bin/sh\nsed -i 's/<!-- notion:column id={COL_R_ID} -->//g' \"$1\"\n");
+        let ed_missing =
+            write_editor_script(tmp.path(), &format!("bug03_miss_{label}"), &missing_script);
 
         #[cfg(windows)]
         let bad_id_script = format!(
             "param([string]$Path)\n$t=[System.IO.File]::ReadAllText($Path,[System.Text.Encoding]::UTF8)\n$t=$t.Replace('{COL_R_ID}','23000000-0000-0000-0000-000000000099')\n[System.IO.File]::WriteAllText($Path,$t,[System.Text.UTF8Encoding]::new($false))\n"
         );
         #[cfg(not(windows))]
-        let bad_id_script = format!("#!/bin/sh\nsed -i 's/{COL_R_ID}/23000000-0000-0000-0000-000000000099/g' \"$1\"\n");
-        let ed_bad_id = write_editor_script(tmp.path(), &format!("bug03_badid_{label}"), &bad_id_script);
+        let bad_id_script = format!(
+            "#!/bin/sh\nsed -i 's/{COL_R_ID}/23000000-0000-0000-0000-000000000099/g' \"$1\"\n"
+        );
+        let ed_bad_id =
+            write_editor_script(tmp.path(), &format!("bug03_badid_{label}"), &bad_id_script);
 
         #[cfg(windows)]
         let swap_script = format!(
@@ -642,15 +722,25 @@ $text = $text.Replace('LEFT OLD', 'LEFT NEW')
         let swap_script = format!("#!/bin/sh\nsed -i 's/{COL_L_ID}/__TMP__/g; s/{COL_R_ID}/{COL_L_ID}/g; s/__TMP__/{COL_R_ID}/g' \"$1\"\n");
         let ed_swap = write_editor_script(tmp.path(), &format!("bug03_swap_{label}"), &swap_script);
 
-        for (case_name, ed) in [("missing", ed_missing), ("bad_id", ed_bad_id), ("swap", ed_swap)] {
+        for (case_name, ed) in [
+            ("missing", ed_missing),
+            ("bad_id", ed_bad_id),
+            ("swap", ed_swap),
+        ] {
             let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
                 .env("EDITOR", &ed)
                 .args(["pages", "edit", PAGE, "--editor"])
                 .output()
                 .await
                 .unwrap();
-            assert!(!out.status.success(), "{label} {case_name}: expected failure");
-            assert!(state.take_writes().is_empty(), "{label} {case_name}: expected 0 writes");
+            assert!(
+                !out.status.success(),
+                "{label} {case_name}: expected failure"
+            );
+            assert!(
+                state.take_writes().is_empty(),
+                "{label} {case_name}: expected 0 writes"
+            );
             let stderr = String::from_utf8_lossy(&out.stderr);
             let rec = extract_recovery_path(&stderr)
                 .unwrap_or_else(|| panic!("{label} {case_name}: missing recovery file: {stderr}"));
@@ -741,7 +831,11 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
     );
     map.insert(
         CHILD_CALLOUT_ID.to_string(),
-        vec![paragraph_json(CHILD_CALLOUT_P_ID, CHILD_CALLOUT_ID, "Child inside star callout")],
+        vec![paragraph_json(
+            CHILD_CALLOUT_P_ID,
+            CHILD_CALLOUT_ID,
+            "Child inside star callout",
+        )],
     );
 
     let state = ColumnMockState {
@@ -891,9 +985,17 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "star callout edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "star callout edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "star callout: expected 1 PATCH, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "star callout: expected 1 PATCH, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{STAR_CALLOUT_ID}"));
     assert_eq!(patch_plain(&writes[0], "callout"), "Star note v2");
@@ -907,9 +1009,17 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "flag callout edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "flag callout edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "flag callout: expected 1 PATCH, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "flag callout: expected 1 PATCH, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{FLAG_CALLOUT_ID}"));
     assert_eq!(patch_plain(&writes[0], "callout"), "Flag note v2");
@@ -922,9 +1032,17 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "fire quote edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "fire quote edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "fire quote: expected 1 PATCH, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "fire quote: expected 1 PATCH, got {writes:?}"
+    );
     assert_eq!(writes[0].method, "PATCH");
     assert_eq!(writes[0].path, format!("/v1/blocks/{FIRE_QUOTE_ID}"));
     assert_eq!(patch_plain(&writes[0], "quote"), "🔥 Hot take new");
@@ -937,9 +1055,17 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
         .output()
         .await
         .unwrap();
-    assert!(out.status.success(), "star parent callout edit failed: {}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "star parent callout edit failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let writes = state.take_writes();
-    assert_eq!(writes.len(), 1, "star parent callout: expected 1 PATCH, got {writes:?}");
+    assert_eq!(
+        writes.len(),
+        1,
+        "star parent callout: expected 1 PATCH, got {writes:?}"
+    );
     assert_eq!(writes[0].path, format!("/v1/blocks/{CHILD_CALLOUT_ID}"));
     assert_eq!(patch_plain(&writes[0], "callout"), "Star parent v2");
     {
@@ -950,9 +1076,30 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
 
     // 5. Controls: plain quote, 💡 callout, explicit toggle
     for (name, from, to, id, btype, expected) in [
-        ("b09_plain_q", "Plain quote old", "Plain quote new", PLAIN_QUOTE_ID, "quote", "Plain quote new"),
-        ("b09_bulb", "Bulb note old", "Bulb note new", BULB_CALLOUT_ID, "callout", "Bulb note new"),
-        ("b09_toggle", "Toggle note old", "Toggle note new", TOGGLE_ID, "toggle", "Toggle note new"),
+        (
+            "b09_plain_q",
+            "Plain quote old",
+            "Plain quote new",
+            PLAIN_QUOTE_ID,
+            "quote",
+            "Plain quote new",
+        ),
+        (
+            "b09_bulb",
+            "Bulb note old",
+            "Bulb note new",
+            BULB_CALLOUT_ID,
+            "callout",
+            "Bulb note new",
+        ),
+        (
+            "b09_toggle",
+            "Toggle note old",
+            "Toggle note new",
+            TOGGLE_ID,
+            "toggle",
+            "Toggle note new",
+        ),
     ] {
         let ed = run_replace_edit(name, from, to);
         let out = notion_cli_cmd(&base_url, &cfg_dir, &data_dir)
@@ -961,7 +1108,11 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
             .output()
             .await
             .unwrap();
-        assert!(out.status.success(), "{name} failed: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "{name} failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let writes = state.take_writes();
         assert_eq!(writes.len(), 1, "{name}: expected 1 PATCH, got {writes:?}");
         assert_eq!(writes[0].path, format!("/v1/blocks/{id}"));
@@ -982,12 +1133,20 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
             .output()
             .await
             .unwrap();
-        assert!(out.status.success(), "append `{input}` failed: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "append `{input}` failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         let writes = state.take_writes();
         assert_eq!(writes.len(), 1);
         let blk = &writes[0].body["children"][0];
         assert_eq!(blk["type"], "callout", "input={input}");
-        assert_eq!(blk.pointer("/callout/icon/emoji"), Some(&json!(exp_icon)), "input={input}: {blk}");
+        assert_eq!(
+            blk.pointer("/callout/icon/emoji"),
+            Some(&json!(exp_icon)),
+            "input={input}: {blk}"
+        );
         let plain: String = blk
             .pointer("/callout/rich_text")
             .and_then(Value::as_array)
@@ -1010,4 +1169,3 @@ async fn regression_notion_bug_09_callout_quote_type_and_grapheme_emoji_preserva
 
     server.abort();
 }
-

@@ -146,17 +146,27 @@ impl WorkspaceSwitcherOverlay {
                     format!(" {icon} {} ", ws.display_name()),
                     style.add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(format!("({}) [{}]", ws.name, ws.auth_mode), theme.muted_style()),
+                Span::styled(
+                    format!("({}) [{}]", ws.name, ws.auth_mode),
+                    theme.muted_style(),
+                ),
                 Span::styled(
                     active_badge,
-                    Style::default().fg(theme.success).add_modifier(Modifier::BOLD),
+                    Style::default()
+                        .fg(theme.success)
+                        .add_modifier(Modifier::BOLD),
                 ),
             ]);
             frame.render_widget(
                 Paragraph::new(line).style(style),
                 Rect::new(inner.x, y, inner.width, 1),
             );
-            hitmap.add_line(inner.x, y, inner.width, HitTarget::OverlayItem { index: idx });
+            hitmap.add_line(
+                inner.x,
+                y,
+                inner.width,
+                HitTarget::OverlayItem { index: idx },
+            );
         }
     }
 }

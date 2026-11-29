@@ -3,7 +3,9 @@ use ratatui::{backend::TestBackend, Terminal};
 use crate::{
     auth::AuthManager,
     config::AppConfig,
-    models::{NotionBlock, NotionBlockKind, NotionColor, NotionPage, NotionPageDetail, RichTextSpan},
+    models::{
+        NotionBlock, NotionBlockKind, NotionColor, NotionPage, NotionPageDetail, RichTextSpan,
+    },
     notion::NotionClient,
     storage::Storage,
     sync::{FocusTarget, SyncController},
@@ -16,14 +18,15 @@ use crate::{
 };
 
 #[tokio::test]
-async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_esc_done_scroll_preserved() {
-    use std::sync::{Arc, Mutex};
+async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_esc_done_scroll_preserved(
+) {
     use axum::{
         extract::Path as AxumPath,
         routing::{delete, get},
         Json, Router,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 
     type AppendPayloadLog = Arc<Mutex<Vec<(Option<String>, Vec<serde_json::Value>)>>>;
@@ -229,9 +232,18 @@ async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_
     .unwrap();
     assert_eq!(act_e, Action::OpenPageEditor);
     dispatch(act_e, &mut app, &mut ui);
-    assert!(!ui.editor_requested, "'e' must NEVER launch external editor");
-    assert!(ui.inline_editor.is_some(), "'e' must open inline Canvas editor");
-    assert!(ui.overlays.is_empty(), "inline editor must NOT open a popup overlay");
+    assert!(
+        !ui.editor_requested,
+        "'e' must NEVER launch external editor"
+    );
+    assert!(
+        ui.inline_editor.is_some(),
+        "'e' must open inline Canvas editor"
+    );
+    assert!(
+        ui.overlays.is_empty(),
+        "inline editor must NOT open a popup overlay"
+    );
 
     // Pressing Esc when clean exits inline editor cleanly
     let act_esc = crate::ui::event::key_to_action(
@@ -267,7 +279,10 @@ async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_
         &mut app,
         &mut ui,
     );
-    assert!(!ui.editor_requested, "[✎ Edit] must NEVER launch external editor");
+    assert!(
+        !ui.editor_requested,
+        "[✎ Edit] must NEVER launch external editor"
+    );
     assert!(ui.inline_editor.is_some());
     assert!(ui.overlays.is_empty());
 
@@ -289,7 +304,10 @@ async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_
     assert!(edit_screen.contains("[Ctrl+S Save]"));
     assert!(edit_screen.contains("[Ext $EDITOR]"));
     assert!(edit_screen.contains("Ln 1, Col 1"));
-    assert!(ui.cursor_pos.is_some(), "inline editor must expose live terminal cursor");
+    assert!(
+        ui.cursor_pos.is_some(),
+        "inline editor must expose live terminal cursor"
+    );
     assert!(ui
         .hitmap
         .region_of(HitTarget::Button(ButtonId::FinishInlineEdit))
@@ -463,13 +481,9 @@ async fn test_inline_editor_opens_in_canvas_without_popup_optimistic_update_and_
 
 #[tokio::test]
 async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
+    use axum::{extract::Path as AxumPath, routing::get, Json, Router};
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
-    use axum::{
-        extract::Path as AxumPath,
-        routing::get,
-        Json, Router,
-    };
     use tokio::net::TcpListener;
 
     let patch_texts: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
@@ -584,13 +598,22 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
 
     // 1. Typing makes 0 API calls (manual save-only) and shows "● Unsaved"
     assert!(app.open_inline_editor(&mut ui));
-    assert_eq!(ui.inline_editor.as_ref().unwrap().sync_status().0, "✓ Saved");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().sync_status().0,
+        "✓ Saved"
+    );
     dispatch(Action::CursorEnd, &mut app, &mut ui);
     dispatch(Action::Paste(" World".into()), &mut app, &mut ui);
     assert!(ui.inline_editor.as_ref().unwrap().is_dirty());
     assert!(!ui.inline_editor.as_ref().unwrap().sync_in_flight);
-    assert_eq!(ui.inline_editor.as_ref().unwrap().sync_status().0, "● Unsaved");
-    assert!(patch_texts.lock().unwrap().is_empty(), "typing must NEVER auto-sync");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().sync_status().0,
+        "● Unsaved"
+    );
+    assert!(
+        patch_texts.lock().unwrap().is_empty(),
+        "typing must NEVER auto-sync"
+    );
 
     // 2. Undo before saving reverts is_dirty() -> false and Ctrl+S makes 0 API calls
     dispatch(Action::Undo, &mut app, &mut ui);
@@ -598,7 +621,10 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
     assert!(!ui.inline_editor.as_ref().unwrap().is_dirty());
     dispatch(Action::SaveInlineEdit, &mut app, &mut ui);
     assert!(!ui.inline_editor.as_ref().unwrap().sync_in_flight);
-    assert!(patch_texts.lock().unwrap().is_empty(), "saving unchanged buffer must make 0 API calls");
+    assert!(
+        patch_texts.lock().unwrap().is_empty(),
+        "saving unchanged buffer must make 0 API calls"
+    );
     assert_eq!(
         ui.toasts.latest().map(|t| t.message.as_str()),
         Some("No changes to save")
@@ -608,10 +634,16 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
     dispatch(Action::Paste(" Temp".into()), &mut app, &mut ui);
     assert_eq!(app.active_page_detail.as_ref().unwrap().markdown, "Hello");
     dispatch(Action::CancelInlineEdit, &mut app, &mut ui);
-    assert!(ui.inline_editor.is_some(), "1st Esc with unsaved edits must keep editor open");
+    assert!(
+        ui.inline_editor.is_some(),
+        "1st Esc with unsaved edits must keep editor open"
+    );
     assert!(ui.inline_editor.as_ref().unwrap().confirm_discard);
     assert!(!ui.inline_editor.as_ref().unwrap().sync_in_flight);
-    assert!(patch_texts.lock().unwrap().is_empty(), "1st Esc must NEVER fire Notion API sync");
+    assert!(
+        patch_texts.lock().unwrap().is_empty(),
+        "1st Esc must NEVER fire Notion API sync"
+    );
 
     // Typing resets confirm_discard
     dispatch(Action::Input('!'), &mut app, &mut ui);
@@ -621,8 +653,14 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
     dispatch(Action::CancelInlineEdit, &mut app, &mut ui);
     assert!(ui.inline_editor.as_ref().unwrap().confirm_discard);
     dispatch(Action::CancelInlineEdit, &mut app, &mut ui);
-    assert!(ui.inline_editor.is_none(), "2nd Esc must exit inline edit mode");
-    assert!(patch_texts.lock().unwrap().is_empty(), "2nd Esc discard must make 0 API calls");
+    assert!(
+        ui.inline_editor.is_none(),
+        "2nd Esc must exit inline edit mode"
+    );
+    assert!(
+        patch_texts.lock().unwrap().is_empty(),
+        "2nd Esc discard must make 0 API calls"
+    );
     assert_eq!(
         app.active_page_detail.as_ref().unwrap().markdown,
         "Hello",
@@ -633,20 +671,35 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
     assert!(app.open_inline_editor(&mut ui));
     dispatch(Action::CursorEnd, &mut app, &mut ui);
     dispatch(Action::Paste(" World".into()), &mut app, &mut ui);
-    assert_eq!(ui.inline_editor.as_ref().unwrap().composer.text(), "Hello World");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().composer.text(),
+        "Hello World"
+    );
 
     // Save "Hello World"
     dispatch(Action::SaveInlineEdit, &mut app, &mut ui);
     assert!(ui.inline_editor.as_ref().unwrap().sync_in_flight);
-    assert_eq!(ui.inline_editor.as_ref().unwrap().sync_status().0, "● Saving...");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().sync_status().0,
+        "● Saving..."
+    );
     let msg1 = tokio::time::timeout(Duration::from_secs(5), ui_rx.recv())
         .await
         .expect("timed out waiting for save 1")
         .expect("ui_rx closed");
     app.handle_ui_msg(&mut ui, msg1);
-    assert_eq!(ui.inline_editor.as_ref().unwrap().sync_status().0, "✓ Saved");
-    assert_eq!(ui.inline_editor.as_ref().unwrap().last_synced_markdown, "Hello World");
-    assert_eq!(app.active_page_detail.as_ref().unwrap().markdown, "Hello World");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().sync_status().0,
+        "✓ Saved"
+    );
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().last_synced_markdown,
+        "Hello World"
+    );
+    assert_eq!(
+        app.active_page_detail.as_ref().unwrap().markdown,
+        "Hello World"
+    );
 
     // Ctrl+Z (Undo back to "Hello") -> must be dirty!
     dispatch(Action::Undo, &mut app, &mut ui);
@@ -655,7 +708,10 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
         ui.inline_editor.as_ref().unwrap().is_dirty(),
         "undoing after save must mark buffer dirty vs last_synced_markdown"
     );
-    assert_eq!(ui.inline_editor.as_ref().unwrap().sync_status().0, "● Unsaved");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().sync_status().0,
+        "● Unsaved"
+    );
 
     // Ctrl+S (Save reverted "Hello") -> MUST PATCH Notion back to "Hello"!
     dispatch(Action::SaveInlineEdit, &mut app, &mut ui);
@@ -683,7 +739,10 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
     dispatch(Action::SaveInlineEdit, &mut app, &mut ui);
     assert!(ui.inline_editor.as_ref().unwrap().sync_in_flight);
     dispatch(Action::Input('B'), &mut app, &mut ui);
-    assert_eq!(ui.inline_editor.as_ref().unwrap().composer.text(), "Hello AB");
+    assert_eq!(
+        ui.inline_editor.as_ref().unwrap().composer.text(),
+        "Hello AB"
+    );
 
     let msg3 = tokio::time::timeout(Duration::from_secs(5), ui_rx.recv())
         .await
@@ -702,12 +761,12 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
 
 #[tokio::test]
 async fn test_diff_sync_single_paragraph_edit_calls_one_patch_and_zero_deletes() {
-    use std::sync::{Arc, Mutex};
     use axum::{
         extract::Path as AxumPath,
         routing::{delete, get},
         Json, Router,
     };
+    use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 
     type AppendCallLog = Arc<Mutex<Vec<(Option<String>, usize)>>>;
@@ -904,18 +963,16 @@ async fn test_diff_sync_single_paragraph_edit_calls_one_patch_and_zero_deletes()
         );
     }
     assert!(detail.markdown.contains("Middle line UPDATED!"));
-    assert!(detail
-        .blocks
-        .iter()
-        .any(|b| matches!(b.kind, NotionBlockKind::ChildPage { ref title } if title == "Preserved Child")));
+    assert!(detail.blocks.iter().any(
+        |b| matches!(b.kind, NotionBlockKind::ChildPage { ref title } if title == "Preserved Child")
+    ));
 
     // 2. Pure middle insertion after `blk-3` -> 0 DELETEs, 1 PATCH /children with `"after": "blk-3"`
     patched_ids.lock().unwrap().clear();
     let inserted_md = "# Title Section\n\nFirst untouched paragraph\n\nMiddle line UPDATED!\n\nBrand new inserted line\n\n- [ ] Untouched todo\n\nLast untouched paragraph";
-    let detail2 =
-        crate::cli::op_replace_page_markdown(&client, &storage, page_id, inserted_md)
-            .await
-            .unwrap();
+    let detail2 = crate::cli::op_replace_page_markdown(&client, &storage, page_id, inserted_md)
+        .await
+        .unwrap();
     assert_eq!(deleted_ids.lock().unwrap().len(), 0);
     assert_eq!(patched_ids.lock().unwrap().len(), 0);
     {
@@ -931,7 +988,6 @@ async fn test_diff_sync_single_paragraph_edit_calls_one_patch_and_zero_deletes()
 
 #[tokio::test]
 async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id() {
-    use std::sync::{Arc, Mutex};
     use axum::{
         extract::Path as AxumPath,
         http::StatusCode,
@@ -939,6 +995,7 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
         routing::{delete, get},
         Json, Router,
     };
+    use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 
     type AppendPayloadLog = Arc<Mutex<Vec<(Option<String>, Vec<serde_json::Value>)>>>;
@@ -946,7 +1003,8 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
     let patched_ids: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let appended_payloads: AppendPayloadLog = Arc::new(Mutex::new(Vec::new()));
 
-    let hosted_url = "https://prod-files-secure.s3.us-west-2.amazonaws.com/ws/blk/demo.png?X-Amz=sig";
+    let hosted_url =
+        "https://prod-files-secure.s3.us-west-2.amazonaws.com/ws/blk/demo.png?X-Amz=sig";
     let state_blocks = Arc::new(Mutex::new(vec![
         serde_json::json!({
             "id": "blk-top",
@@ -1103,7 +1161,11 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
         .await
         .unwrap();
     assert!(
-        !deleted_ids.lock().unwrap().iter().any(|id| id == "blk-hosted-img"),
+        !deleted_ids
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|id| id == "blk-hosted-img"),
         "hosted image must NEVER be deleted"
     );
     assert!(deleted_ids.lock().unwrap().is_empty());
@@ -1114,14 +1176,17 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
 
     // 2. Insert a new paragraph ABOVE the hosted image: 0 deletes on hosted image, exact order!
     patched_ids.lock().unwrap().clear();
-    let inserted_above_md =
-        format!("Intro\n\nTop Updated\n\n![]({hosted_url})\n\nBottom");
+    let inserted_above_md = format!("Intro\n\nTop Updated\n\n![]({hosted_url})\n\nBottom");
     let detail2 =
         crate::cli::op_replace_page_markdown(&client, &storage, page_id, &inserted_above_md)
             .await
             .unwrap();
     assert!(
-        !deleted_ids.lock().unwrap().iter().any(|id| id == "blk-hosted-img"),
+        !deleted_ids
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|id| id == "blk-hosted-img"),
         "inserting above hosted image must make 0 DELETE calls on the hosted image"
     );
     assert!(
@@ -1133,7 +1198,11 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
             .all(|c| c["type"] != "image"),
         "hosted image must NEVER be re-appended as an external image payload"
     );
-    let types: Vec<&str> = detail2.blocks.iter().map(|b| b.block_type.as_str()).collect();
+    let types: Vec<&str> = detail2
+        .blocks
+        .iter()
+        .map(|b| b.block_type.as_str())
+        .collect();
     assert_eq!(types, vec!["paragraph", "paragraph", "image", "paragraph"]);
     assert_eq!(detail2.blocks[0].plain_text(), "Intro");
     assert_eq!(detail2.blocks[1].plain_text(), "Top Updated");

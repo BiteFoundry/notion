@@ -57,8 +57,7 @@ pub fn looks_like_svg_document(bytes: &[u8]) -> bool {
     let text = String::from_utf8_lossy(sample);
     let trimmed = text.trim_start_matches('\u{feff}').trim_start();
     let lower = trimmed.to_ascii_lowercase();
-    lower.starts_with("<svg")
-        || (lower.starts_with("<?xml") && lower.contains("<svg"))
+    lower.starts_with("<svg") || (lower.starts_with("<?xml") && lower.contains("<svg"))
 }
 
 /// Detects genuine XML documents (excluding HTML and SVG).
@@ -158,11 +157,19 @@ pub async fn download_media_target(
         let blk = client.get_block(trimmed, "").await?;
         match blk.kind {
             NotionBlockKind::Image { url, .. } if !url.is_empty() => (url, None),
-            NotionBlockKind::Video { url, .. } if !url.is_empty() => (url, Some("video.mp4".into())),
-            NotionBlockKind::Audio { url, .. } if !url.is_empty() => (url, Some("audio.mp3".into())),
+            NotionBlockKind::Video { url, .. } if !url.is_empty() => {
+                (url, Some("video.mp4".into()))
+            }
+            NotionBlockKind::Audio { url, .. } if !url.is_empty() => {
+                (url, Some("audio.mp3".into()))
+            }
             NotionBlockKind::File { url, name, .. } if !url.is_empty() => (url, name),
-            NotionBlockKind::Pdf { url, .. } if !url.is_empty() => (url, Some("document.pdf".into())),
-            other => bail!("Block `{trimmed}` is not a downloadable image/file/pdf block ({other:?})"),
+            NotionBlockKind::Pdf { url, .. } if !url.is_empty() => {
+                (url, Some("document.pdf".into()))
+            }
+            other => {
+                bail!("Block `{trimmed}` is not a downloadable image/file/pdf block ({other:?})")
+            }
         }
     };
 
@@ -245,11 +252,15 @@ fn sanitize_filename(raw: &str, mime: &str) -> String {
     };
     // Windows device names are reserved with any extension; keep synced folders portable.
     let stem = name.split('.').next().unwrap_or_default().trim_end();
-    let reserved = matches!(stem.to_ascii_uppercase().as_str(), "CON" | "PRN" | "AUX" | "NUL")
-        || (stem.len() == 4
-            && stem.is_ascii()
-            && ["COM", "LPT"].iter().any(|p| stem[..3].eq_ignore_ascii_case(p))
-            && matches!(stem.as_bytes()[3], b'1'..=b'9'));
+    let reserved = matches!(
+        stem.to_ascii_uppercase().as_str(),
+        "CON" | "PRN" | "AUX" | "NUL"
+    ) || (stem.len() == 4
+        && stem.is_ascii()
+        && ["COM", "LPT"]
+            .iter()
+            .any(|p| stem[..3].eq_ignore_ascii_case(p))
+        && matches!(stem.as_bytes()[3], b'1'..=b'9'));
     if reserved {
         name.insert(0, '_');
     }
@@ -491,18 +502,34 @@ mod tests {
     #[test]
     fn sanitize_filename_keeps_cjk_names_and_ascii_rules() {
         let pdf = "application/pdf";
-        assert_eq!(sanitize_filename("2026년_회의록.pdf", pdf), "2026년_회의록.pdf");
-        assert_eq!(sanitize_filename("議事録 最終.docx", pdf), "議事録 最終.docx");
+        assert_eq!(
+            sanitize_filename("2026년_회의록.pdf", pdf),
+            "2026년_회의록.pdf"
+        );
+        assert_eq!(
+            sanitize_filename("議事録 最終.docx", pdf),
+            "議事録 最終.docx"
+        );
         assert_eq!(sanitize_filename("report (1).pdf", pdf), "report _1_.pdf");
         assert_eq!(sanitize_filename("a/b\\c:d.png", pdf), "a_b_c_d.png");
-        assert_eq!(sanitize_filename("evil\u{202E}gpj.exe", pdf), "evil_gpj.exe");
-        assert_eq!(sanitize_filename("line\u{2028}break\u{FF0F}x.txt", pdf), "line_break_x.txt");
+        assert_eq!(
+            sanitize_filename("evil\u{202E}gpj.exe", pdf),
+            "evil_gpj.exe"
+        );
+        assert_eq!(
+            sanitize_filename("line\u{2028}break\u{FF0F}x.txt", pdf),
+            "line_break_x.txt"
+        );
         assert_eq!(sanitize_filename("CON.txt", pdf), "_CON.txt");
         assert_eq!(sanitize_filename("nul", "image/png"), "_nul.png");
         assert_eq!(sanitize_filename("com7.log", pdf), "_com7.log");
         assert_eq!(sanitize_filename("COM0.log", pdf), "COM0.log");
         assert_eq!(sanitize_filename("console.txt", pdf), "console.txt");
-        assert_eq!(sanitize_filename("a가.txt", pdf), "a가.txt", "a 4-byte non-ASCII stem is not a device name");
+        assert_eq!(
+            sanitize_filename("a가.txt", pdf),
+            "a가.txt",
+            "a 4-byte non-ASCII stem is not a device name"
+        );
         assert_eq!(sanitize_filename("name. ", "image/png"), "name.png");
         assert_eq!(sanitize_filename("", "image/png"), "notion-media.png");
         let long = format!("{}.pdf", "가".repeat(300));
@@ -520,7 +547,11 @@ mod tests {
             "text/html"
         );
         assert_eq!(
-            resolve_mime(Some("image/png"), "https://example.com/fake.png", html_bytes),
+            resolve_mime(
+                Some("image/png"),
+                "https://example.com/fake.png",
+                html_bytes
+            ),
             "text/html"
         );
         assert_eq!(
@@ -539,7 +570,8 @@ mod tests {
         assert_eq!(ext_for_mime("text/html; charset=utf-8"), ".html");
         assert_eq!(ext_for_mime("application/xhtml+xml"), ".html");
 
-        let svg_bytes = b"<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"10\" height=\"10\"/></svg>";
+        let svg_bytes =
+            b"<svg xmlns=\"http://www.w3.org/2000/svg\"><rect width=\"10\" height=\"10\"/></svg>";
         assert_eq!(
             detect_mime(svg_bytes, "https://example.com/logo.png"),
             "image/svg+xml"
@@ -556,7 +588,8 @@ mod tests {
             detect_mime(xml_svg, "https://example.com/icon.png"),
             "image/svg+xml"
         );
-        let xml_doc = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><catalog><item>Notion</item></catalog>";
+        let xml_doc =
+            b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><catalog><item>Notion</item></catalog>";
         assert_eq!(
             detect_mime(xml_doc, "https://example.com/feed.png"),
             "application/xml"
@@ -584,22 +617,26 @@ mod tests {
         assert!(is_expiring_notion_s3_url(
             "https://prod-files-secure.s3.us-west-2.amazonaws.com/ws/blk/shot.png"
         ));
-        assert!(!is_expiring_notion_s3_url("https://example.com/static/logo.png"));
+        assert!(!is_expiring_notion_s3_url(
+            "https://example.com/static/logo.png"
+        ));
 
         let s3_err = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>";
         assert!(is_s3_error_xml(s3_err));
 
-        let benign_xml = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed><title>Updates</title></feed>";
+        let benign_xml =
+            b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><feed><title>Updates</title></feed>";
         assert!(!is_s3_error_xml(benign_xml));
     }
 
     #[tokio::test]
-    async fn test_fetch_media_bytes_cached_evicts_poisoned_s3_error_xml_and_never_caches_s3_errors() {
+    async fn test_fetch_media_bytes_cached_evicts_poisoned_s3_error_xml_and_never_caches_s3_errors()
+    {
+        use axum::{http::header, routing::get, Router};
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc,
         };
-        use axum::{http::header, routing::get, Router};
         use tokio::net::TcpListener;
 
         let valid_png: Vec<u8> = {

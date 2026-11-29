@@ -34,9 +34,7 @@ pub(super) fn handle_mouse_scroll(
         Some(HitTarget::SidebarRow(_))
         | Some(HitTarget::SidebarToggle(_))
         | Some(HitTarget::Pane(Focus::Sidebar)) => Focus::Sidebar,
-        Some(HitTarget::Pane(Focus::Comments)) if ui.comments_drawer_open => {
-            Focus::Comments
-        }
+        Some(HitTarget::Pane(Focus::Comments)) if ui.comments_drawer_open => Focus::Comments,
         Some(HitTarget::CanvasBlock(_))
         | Some(HitTarget::InlineEditorBody)
         | Some(HitTarget::TodoToggle(_))
@@ -121,8 +119,7 @@ pub(super) fn handle_mouse_scroll(
                     if delta < 0 {
                         ui.db_selected_row = ui.db_selected_row.saturating_sub(steps);
                     } else {
-                        ui.db_selected_row =
-                            ui.db_selected_row.saturating_add(steps).min(max_idx);
+                        ui.db_selected_row = ui.db_selected_row.saturating_add(steps).min(max_idx);
                     }
                 }
                 DatabaseViewMode::Board => {
@@ -595,4 +592,3 @@ pub(super) fn handle_mouse_click(
 
     false
 }
-

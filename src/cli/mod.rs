@@ -27,6 +27,7 @@ use crate::{
     sync, tui, updater,
 };
 
+pub(crate) use self::pages::op_update_page_metadata;
 pub use self::{
     args::{
         parse_cli_from, try_fast_help_or_version, BlocksCommand, Cli, Command, CommentsCommand,
@@ -49,7 +50,6 @@ pub use self::{
         op_add_comment, op_list_comments, op_list_users, op_list_workspaces, op_search, op_whoami,
     },
 };
-pub(crate) use self::pages::op_update_page_metadata;
 
 use self::{
     args::{error_envelope, leaf_json_flag, normalize_cli_args},
@@ -197,7 +197,9 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
                 println!(
                     "Workspace: {} ({})\nUser/Bot:  {} ({})\nAuth Mode: {}",
                     sanitize_terminal_inline(val["workspace_name"].as_str().unwrap_or("default")),
-                    sanitize_terminal_inline(val["workspace_profile"].as_str().unwrap_or("default")),
+                    sanitize_terminal_inline(
+                        val["workspace_profile"].as_str().unwrap_or("default")
+                    ),
                     sanitize_terminal_inline(val["user"]["name"].as_str().unwrap_or("Unknown")),
                     sanitize_terminal_inline(val["user"]["user_type"].as_str().unwrap_or("bot")),
                     sanitize_terminal_inline(val["auth_mode"].as_str().unwrap_or("unknown")),
@@ -284,7 +286,10 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
             }
             Ok(())
         }
-        Command::Sync { full, json: as_json } => {
+        Command::Sync {
+            full,
+            json: as_json,
+        } => {
             let (_auth, client, storage) = open_runtime(&config, workspace_override).await?;
             let show_progress = !as_json && io::stderr().is_terminal();
             let started = std::time::Instant::now();
@@ -433,4 +438,3 @@ fn prompt_token_interactive(no_browser: bool, no_qr: bool) -> Result<String> {
     }
     Ok(trimmed)
 }
-

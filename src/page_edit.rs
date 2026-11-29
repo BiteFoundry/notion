@@ -4,7 +4,10 @@ use anyhow::{bail, ensure, Result};
 use serde_json::{json, Value};
 
 use crate::{
-    models::{normalize_notion_id, NotionBlock, NotionBlockKind, NotionPageDetail, RichTextKind, RichTextSpan},
+    models::{
+        normalize_notion_id, NotionBlock, NotionBlockKind, NotionPageDetail, RichTextKind,
+        RichTextSpan,
+    },
     notion::NotionClient,
     parser::{
         blocks_to_editor_markdown, has_column_blocks, is_markdown_table_separator,
@@ -233,10 +236,7 @@ fn split_column_lists(markdown: &str) -> Result<(Vec<String>, Vec<ParsedColumnLi
                 depth = 1;
             }
             (0, Some(ColumnMarker::ColumnStart(id))) => {
-                bail!(
-                    "Column marker for {} appeared outside a column list",
-                    id
-                );
+                bail!("Column marker for {} appeared outside a column list", id);
             }
             (0, Some(ColumnMarker::ColumnListEnd)) => {
                 bail!("Closing column-list marker appeared without a matching start marker");
@@ -382,7 +382,8 @@ impl PageEdit {
             let (segments, parsed_lists) = split_column_lists(markdown)?;
             let mut old_cls: Vec<&NotionBlock> = Vec::new();
             let mut seg_groups: Vec<Vec<SegmentGroup<'_>>> = vec![Vec::new()];
-            let mut seg_fallbacks: Vec<(&str, Option<String>)> = vec![(parent, initial_after.clone())];
+            let mut seg_fallbacks: Vec<(&str, Option<String>)> =
+                vec![(parent, initial_after.clone())];
             collect_same_depth_columns(
                 parent,
                 old,
@@ -477,15 +478,18 @@ impl PageEdit {
                 for (g_idx, group) in many.iter().enumerate() {
                     if g_idx + 1 == many.len() {
                         let tail = new_lines[cursor..].join("\n");
-                        self.siblings_plain(group.parent, group.blocks, &tail, group.after.clone())?;
+                        self.siblings_plain(
+                            group.parent,
+                            group.blocks,
+                            &tail,
+                            group.after.clone(),
+                        )?;
                         break;
                     }
                     let next_group = &many[g_idx + 1];
                     let (next_rendered, _) =
                         markdown_edit_ranges_with_options(next_group.blocks, include_markers);
-                    let next_first_vis = next_rendered
-                        .lines()
-                        .find(|l| !l.trim().is_empty());
+                    let next_first_vis = next_rendered.lines().find(|l| !l.trim().is_empty());
                     let split = next_first_vis
                         .and_then(|needle| {
                             (cursor..new_lines.len()).find(|&pos| new_lines[pos] == needle)
@@ -710,7 +714,10 @@ impl PageEdit {
         } else {
             let first_line = draft.source.lines().next().unwrap_or_default();
             let inline = if let NotionBlockKind::Callout { icon, .. } = &block.kind {
-                let after_gt = first_line.trim().strip_prefix("> ").unwrap_or(first_line.trim());
+                let after_gt = first_line
+                    .trim()
+                    .strip_prefix("> ")
+                    .unwrap_or(first_line.trim());
                 if let Some(ic) = icon.as_deref() {
                     if let Some(rest) = after_gt.strip_prefix(ic) {
                         if rest.is_empty() || rest.starts_with(char::is_whitespace) {
@@ -718,7 +725,9 @@ impl PageEdit {
                         } else {
                             block_inline_markdown(kind, first_line)
                         }
-                    } else if let Some((_, rest)) = crate::parser::notion::split_leading_emoji(after_gt) {
+                    } else if let Some((_, rest)) =
+                        crate::parser::notion::split_leading_emoji(after_gt)
+                    {
                         rest.trim()
                     } else {
                         after_gt.trim()
@@ -950,8 +959,15 @@ pub(crate) fn same_edit_baseline(original: &[NotionBlock], current: &[NotionBloc
 /// text already in the edit (one of our own writes that landed before the failure), or be a
 /// cached block that came back under a new ID with the same content. Blocks that exist only in
 /// `baseline` were deleted remotely, which caused the failure, and are tolerated.
-pub(crate) fn retry_is_safe(baseline: &[NotionBlock], fresh: &[NotionBlock], edited_markdown: &str) -> bool {
-    fn index<'a>(blocks: &'a [NotionBlock], out: &mut std::collections::HashMap<&'a str, &'a NotionBlock>) {
+pub(crate) fn retry_is_safe(
+    baseline: &[NotionBlock],
+    fresh: &[NotionBlock],
+    edited_markdown: &str,
+) -> bool {
+    fn index<'a>(
+        blocks: &'a [NotionBlock],
+        out: &mut std::collections::HashMap<&'a str, &'a NotionBlock>,
+    ) {
         for block in blocks {
             out.insert(block.id.as_str(), block);
             index(&block.children, out);
@@ -989,7 +1005,10 @@ pub(crate) fn retry_is_safe(baseline: &[NotionBlock], fresh: &[NotionBlock], edi
     walk(fresh, &mut |block| match known.get(block.id.as_str()) {
         Some(before) => same_content(before, block) || in_edit(block),
         None => {
-            if let Some(slot) = gone.iter_mut().find(|g| g.is_some_and(|g| same_content(g, block))) {
+            if let Some(slot) = gone
+                .iter_mut()
+                .find(|g| g.is_some_and(|g| same_content(g, block)))
+            {
                 *slot = None;
                 return true;
             }
@@ -1129,7 +1148,9 @@ fn parse_drafts(lines: &[&str]) -> Result<Vec<Draft>> {
         }
         // A GFM table (header, separator, rows) is one `table` block, not a paragraph per line.
         let is_table = line.trim().starts_with('|')
-            && lines.get(i).is_some_and(|next| is_markdown_table_separator(next));
+            && lines
+                .get(i)
+                .is_some_and(|next| is_markdown_table_separator(next));
         if is_table {
             i += 1;
             while i < lines.len() && lines[i].trim().starts_with('|') {
@@ -1147,7 +1168,10 @@ fn parse_drafts(lines: &[&str]) -> Result<Vec<Draft>> {
         };
         let child_start = i;
         // A table's rows are its children; it takes no indented child blocks.
-        while !is_table && i < lines.len() && (lines[i].trim().is_empty() || lines[i].starts_with("  ")) {
+        while !is_table
+            && i < lines.len()
+            && (lines[i].trim().is_empty() || lines[i].starts_with("  "))
+        {
             i += 1;
         }
         let child_lines: Vec<_> = lines[child_start..i]
@@ -1284,7 +1308,7 @@ pub(crate) fn edited_rich_text(original: &[Value], edited: &str) -> Result<Vec<V
             (value.get("annotations").is_some()
                 || value["text"].get("link").is_some()
                 || value.get("type").and_then(Value::as_str) == Some("equation"))
-                .then_some(range)
+            .then_some(range)
         })
         .collect();
     let mut start = 0;
@@ -1461,15 +1485,24 @@ mod tests {
 
     #[test]
     fn parse_drafts_groups_a_typed_table_into_one_block() {
-        let drafts = parse_drafts(&["| A | B |", "| --- | --- |", "| 1 | 2 |", "| 3 | 4 |"]).unwrap();
+        let drafts =
+            parse_drafts(&["| A | B |", "| --- | --- |", "| 1 | 2 |", "| 3 | 4 |"]).unwrap();
         assert_eq!(drafts.len(), 1);
         assert_eq!(drafts[0].kind(), "table");
         assert_eq!(drafts[0].payload["table"]["table_width"], 2);
         let rows = drafts[0].payload["table"]["children"].as_array().unwrap();
         assert_eq!(rows.len(), 3);
         assert!(rows.iter().all(|r| r["type"] == "table_row"));
-        let payload = parse_drafts(&["| A | B |", "| --- | --- |", "| 1 | 2 |"]).unwrap().remove(0).into_payload().unwrap();
-        assert_eq!(payload["table"]["children"].as_array().unwrap().len(), 2, "rows survive into_payload");
+        let payload = parse_drafts(&["| A | B |", "| --- | --- |", "| 1 | 2 |"])
+            .unwrap()
+            .remove(0)
+            .into_payload()
+            .unwrap();
+        assert_eq!(
+            payload["table"]["children"].as_array().unwrap().len(),
+            2,
+            "rows survive into_payload"
+        );
 
         // A lone pipe line is a paragraph, as before.
         let lone = parse_drafts(&["| a | b |"]).unwrap();
@@ -1478,7 +1511,10 @@ mod tests {
 
         // A table followed by a paragraph is two blocks.
         let two = parse_drafts(&["| A | B |", "| --- | --- |", "| 1 | 2 |", "", "After"]).unwrap();
-        assert_eq!(two.iter().map(Draft::kind).collect::<Vec<_>>(), vec!["table", "paragraph"]);
+        assert_eq!(
+            two.iter().map(Draft::kind).collect::<Vec<_>>(),
+            vec!["table", "paragraph"]
+        );
 
         // A table inside a fenced code block stays code.
         let code = parse_drafts(&["```", "| A | B |", "| --- | --- |", "```"]).unwrap();
@@ -1652,14 +1688,18 @@ mod tests {
             "page",
             Some("col-list"),
         );
-        left_col.children.push(block("para-left", "paragraph", "LEFT OLD"));
+        left_col
+            .children
+            .push(block("para-left", "paragraph", "LEFT OLD"));
 
         let mut right_col = parse_notion_block(
             &json!({ "id": "col-right", "type": "column", "has_children": true, "column": {} }),
             "page",
             Some("col-list"),
         );
-        right_col.children.push(block("para-right", "paragraph", "RIGHT OLD"));
+        right_col
+            .children
+            .push(block("para-right", "paragraph", "RIGHT OLD"));
 
         let mut col_list = parse_notion_block(
             &json!({ "id": "col-list", "type": "column_list", "has_children": true, "column_list": {} }),
@@ -1681,16 +1721,14 @@ mod tests {
         assert!(editor_md.contains("<!-- notion:column id=col-right -->"));
         assert!(editor_md.contains("<!-- /notion:column-list -->"));
 
-        assert!(PageEdit::plan("page", &blocks, &editor_md).unwrap().is_empty());
+        assert!(PageEdit::plan("page", &blocks, &editor_md)
+            .unwrap()
+            .is_empty());
         assert!(PageEdit::plan("page", &blocks, &plain).unwrap().is_empty());
 
         // 1. Edit only the left column -> 1 PATCH on para-left, 0 inserts, 0 archives
-        let left_only = PageEdit::plan(
-            "page",
-            &blocks,
-            &editor_md.replace("LEFT OLD", "LEFT NEW"),
-        )
-        .unwrap();
+        let left_only =
+            PageEdit::plan("page", &blocks, &editor_md.replace("LEFT OLD", "LEFT NEW")).unwrap();
         assert!(left_only.inserts.is_empty());
         assert!(left_only.archives.is_empty());
         assert_eq!(left_only.patches.len(), 1);
@@ -1743,7 +1781,10 @@ mod tests {
         assert!(PageEdit::plan(
             "page",
             &blocks,
-            &editor_md.replace("<!-- notion:column id=col-left -->", "<!-- notion:column id=col-left"),
+            &editor_md.replace(
+                "<!-- notion:column id=col-left -->",
+                "<!-- notion:column id=col-left"
+            ),
         )
         .is_err());
     }

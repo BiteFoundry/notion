@@ -133,9 +133,9 @@ impl NotionFormOverlay {
                     in_database: true,
                 })
             }
-            NotionFormMode::DatabaseFilter => {
-                OverlayOutcome::CloseAndDispatch(Action::ApplyDbFilter(self.title.trim().to_string()))
-            }
+            NotionFormMode::DatabaseFilter => OverlayOutcome::CloseAndDispatch(
+                Action::ApplyDbFilter(self.title.trim().to_string()),
+            ),
         }
     }
 
@@ -154,7 +154,9 @@ impl NotionFormOverlay {
             NotionFormMode::QuickAppend => {
                 " Slash Quick Append · /h1 /h2 /todo /callout /code /quote /toggle · Enter Send "
             }
-            NotionFormMode::NewChildPage => " New Child Page · Tab Body · Enter Create · Esc Cancel ",
+            NotionFormMode::NewChildPage => {
+                " New Child Page · Tab Body · Enter Create · Esc Cancel "
+            }
             NotionFormMode::NewDatabaseItem => {
                 " New Database Item · Tab Body · Enter Create · Esc Cancel "
             }
@@ -183,7 +185,10 @@ impl NotionFormOverlay {
                     Span::raw(self.title.clone()),
                     Span::styled("▏", theme.accent_style()),
                 ]);
-                frame.render_widget(Paragraph::new(line), Rect::new(inner.x, inner.y + 1, inner.width, 1));
+                frame.render_widget(
+                    Paragraph::new(line),
+                    Rect::new(inner.x, inner.y + 1, inner.width, 1),
+                );
             }
             NotionFormMode::QuickAppend => {
                 frame.render_widget(
@@ -212,7 +217,12 @@ impl NotionFormOverlay {
                 }
                 frame.render_widget(
                     Paragraph::new(lines).style(Style::default().bg(theme.bg_composer)),
-                    Rect::new(inner.x, inner.y + 2, inner.width, inner.height.saturating_sub(2)),
+                    Rect::new(
+                        inner.x,
+                        inner.y + 2,
+                        inner.width,
+                        inner.height.saturating_sub(2),
+                    ),
                 );
             }
             NotionFormMode::NewChildPage | NotionFormMode::NewDatabaseItem => {
@@ -230,7 +240,10 @@ impl NotionFormOverlay {
                     Rect::new(inner.x, inner.y, inner.width, 1),
                 );
                 frame.render_widget(
-                    Paragraph::new(Span::styled(" Body (optional Markdown):", theme.title(self.focus_body))),
+                    Paragraph::new(Span::styled(
+                        " Body (optional Markdown):",
+                        theme.title(self.focus_body),
+                    )),
                     Rect::new(inner.x, inner.y + 2, inner.width, 1),
                 );
                 let body_display = if self.body.is_empty() {
@@ -246,7 +259,12 @@ impl NotionFormOverlay {
                 };
                 frame.render_widget(
                     Paragraph::new(body_display).style(Style::default().bg(theme.bg_composer)),
-                    Rect::new(inner.x, inner.y + 3, inner.width, inner.height.saturating_sub(3)),
+                    Rect::new(
+                        inner.x,
+                        inner.y + 3,
+                        inner.width,
+                        inner.height.saturating_sub(3),
+                    ),
                 );
             }
         }

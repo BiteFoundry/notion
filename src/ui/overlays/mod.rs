@@ -202,10 +202,16 @@ impl Overlay {
                 }
                 Action::Activate | Action::OverlaySubmit => menu.activate(),
                 Action::RightClick { col, row } => {
-                    OverlayOutcome::CloseAndDispatch(Action::RightClick { col: *col, row: *row })
+                    OverlayOutcome::CloseAndDispatch(Action::RightClick {
+                        col: *col,
+                        row: *row,
+                    })
                 }
                 Action::OpenContextMenu { col, row } => {
-                    OverlayOutcome::CloseAndDispatch(Action::OpenContextMenu { col: *col, row: *row })
+                    OverlayOutcome::CloseAndDispatch(Action::OpenContextMenu {
+                        col: *col,
+                        row: *row,
+                    })
                 }
                 Action::CloseOverlay | Action::Input('q') => OverlayOutcome::Close,
                 Action::Quit | Action::QuitConfirm => OverlayOutcome::NotHandled,
@@ -231,9 +237,10 @@ impl Overlay {
             Overlay::ImagePreview(preview) => preview.handle(action),
             Overlay::HtmlPreview(html) => html.handle(action),
             Overlay::Help(_) => match action {
-                Action::CloseOverlay | Action::Activate | Action::Input('q') | Action::Input('?') => {
-                    OverlayOutcome::Close
-                }
+                Action::CloseOverlay
+                | Action::Activate
+                | Action::Input('q')
+                | Action::Input('?') => OverlayOutcome::Close,
                 Action::Quit | Action::QuitConfirm => OverlayOutcome::NotHandled,
                 _ => OverlayOutcome::Handled,
             },
@@ -434,9 +441,7 @@ mod tests {
             app::Focus,
             event::key_to_action,
             overlays::{
-                context_menu::ContextTarget,
-                file_picker::FilePickerMode,
-                links::ExtractedLink,
+                context_menu::ContextTarget, file_picker::FilePickerMode, links::ExtractedLink,
             },
         },
     };
@@ -538,19 +543,40 @@ mod tests {
 
         // 2. CommandPalette (6 pages + 16 workspace commands = 22 items)
         let mut palette = CommandPalette::new();
-        assert_eq!(palette.handle(&wheel(3), &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&wheel(3), &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 3);
-        assert_eq!(palette.handle(&Action::PageDown, &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&Action::PageDown, &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 8);
-        assert_eq!(palette.handle(&wheel(100), &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&wheel(100), &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 21);
-        assert_eq!(palette.handle(&wheel(3), &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&wheel(3), &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 21);
-        assert_eq!(palette.handle(&wheel(-3), &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&wheel(-3), &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 18);
-        assert_eq!(palette.handle(&wheel(-100), &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&wheel(-100), &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 0);
-        assert_eq!(palette.handle(&wheel(-3), &app, &ui), OverlayOutcome::Handled);
+        assert_eq!(
+            palette.handle(&wheel(-3), &app, &ui),
+            OverlayOutcome::Handled
+        );
         assert_eq!(palette.selected, 0);
 
         // 3. SearchOverlay (6 pages)
@@ -634,15 +660,27 @@ mod tests {
         let mut attachments = AttachmentsState::default();
         assert_eq!(attachments.handle(&wheel(3), &app), OverlayOutcome::Handled);
         assert_eq!(attachments.selected, 3);
-        assert_eq!(attachments.handle(&wheel(100), &app), OverlayOutcome::Handled);
+        assert_eq!(
+            attachments.handle(&wheel(100), &app),
+            OverlayOutcome::Handled
+        );
         assert_eq!(attachments.selected, 5);
         assert_eq!(attachments.handle(&wheel(3), &app), OverlayOutcome::Handled);
         assert_eq!(attachments.selected, 5);
-        assert_eq!(attachments.handle(&wheel(-3), &app), OverlayOutcome::Handled);
+        assert_eq!(
+            attachments.handle(&wheel(-3), &app),
+            OverlayOutcome::Handled
+        );
         assert_eq!(attachments.selected, 2);
-        assert_eq!(attachments.handle(&wheel(-100), &app), OverlayOutcome::Handled);
+        assert_eq!(
+            attachments.handle(&wheel(-100), &app),
+            OverlayOutcome::Handled
+        );
         assert_eq!(attachments.selected, 0);
-        assert_eq!(attachments.handle(&wheel(-3), &app), OverlayOutcome::Handled);
+        assert_eq!(
+            attachments.handle(&wheel(-3), &app),
+            OverlayOutcome::Handled
+        );
         assert_eq!(attachments.selected, 0);
 
         // 7. SettingsState (7 settings)
@@ -715,9 +753,7 @@ mod tests {
         assert_eq!(copy_action, Action::Input('y'));
         assert_eq!(
             links.handle(&copy_action, &app, &ui),
-            OverlayOutcome::Dispatch(Action::CopyUrlToClipboard(
-                "https://notion.so/docs".into()
-            ))
+            OverlayOutcome::Dispatch(Action::CopyUrlToClipboard("https://notion.so/docs".into()))
         );
 
         // 'v' opens ImagePreview from Attachments overlay through key_to_action -> Overlay::handle

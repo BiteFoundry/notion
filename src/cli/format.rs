@@ -46,7 +46,10 @@ pub fn list_envelope<T: serde::Serialize>(key: &str, page: &ListPage<T>) -> Valu
 
 pub(super) fn require_limit(limit: usize) -> Result<()> {
     if limit == 0 {
-        return Err(coded("invalid_input", "Invalid limit 0: must be at least 1"));
+        return Err(coded(
+            "invalid_input",
+            "Invalid limit 0: must be at least 1",
+        ));
     }
     Ok(())
 }
@@ -56,7 +59,9 @@ pub(super) fn parse_offset_cursor(cursor: Option<&str>) -> Result<usize> {
         None => Ok(0),
         Some(raw) => {
             if raw.is_empty() || !raw.bytes().all(|b| b.is_ascii_digit()) {
-                bail!("Invalid cursor '{raw}': expected the integer offset returned as next_cursor");
+                bail!(
+                    "Invalid cursor '{raw}': expected the integer offset returned as next_cursor"
+                );
             }
             let parsed: u64 = raw.parse().map_err(|_| {
                 anyhow::anyhow!(
@@ -69,7 +74,11 @@ pub(super) fn parse_offset_cursor(cursor: Option<&str>) -> Result<usize> {
 }
 
 /// Slices a fully loaded cache list by integer-offset cursor.
-pub(super) fn offset_page<T>(all: Vec<T>, limit: usize, cursor: Option<&str>) -> Result<ListPage<T>> {
+pub(super) fn offset_page<T>(
+    all: Vec<T>,
+    limit: usize,
+    cursor: Option<&str>,
+) -> Result<ListPage<T>> {
     require_limit(limit)?;
     let offset = parse_offset_cursor(cursor)?;
     let total = all.len();
@@ -93,7 +102,10 @@ pub(super) fn offset_page<T>(all: Vec<T>, limit: usize, cursor: Option<&str>) ->
     })
 }
 
-pub(super) fn search_hits_from_response(resp: SearchResponse, limit: usize) -> Vec<NotionSearchHit> {
+pub(super) fn search_hits_from_response(
+    resp: SearchResponse,
+    limit: usize,
+) -> Vec<NotionSearchHit> {
     let mut hits = Vec::new();
     for p in resp.pages {
         hits.push(NotionSearchHit {
@@ -123,8 +135,10 @@ pub(super) fn search_hits_from_response(resp: SearchResponse, limit: usize) -> V
     hits
 }
 
-
-pub(super) fn read_body_or_file(body: Option<String>, file: Option<PathBuf>) -> Result<Option<String>> {
+pub(super) fn read_body_or_file(
+    body: Option<String>,
+    file: Option<PathBuf>,
+) -> Result<Option<String>> {
     let file_content = match file {
         Some(path) => Some(
             fs::read_to_string(&path)
@@ -168,4 +182,3 @@ pub(super) fn warn_more_results<T>(page: &ListPage<T>) {
         }
     }
 }
-

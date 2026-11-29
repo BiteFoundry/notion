@@ -92,7 +92,10 @@ pub fn key_to_action(
                 KeyCode::Char('m') | KeyCode::Char('M') => return Some(Action::ToggleEditorMode),
                 KeyCode::Char('v') | KeyCode::Char('V') => return Some(Action::PasteClipboard),
                 KeyCode::Char('b') | KeyCode::Char('B') => return Some(Action::ToggleSidebar),
-                KeyCode::Char('k') | KeyCode::Char('K') | KeyCode::Char('p') | KeyCode::Char('P') => {
+                KeyCode::Char('k')
+                | KeyCode::Char('K')
+                | KeyCode::Char('p')
+                | KeyCode::Char('P') => {
                     return Some(Action::OpenOverlay(OverlayKind::CommandPalette));
                 }
                 _ => return None,
@@ -236,7 +239,10 @@ pub fn mouse_to_action(mouse: MouseEvent, hitmap: &HitMap) -> Option<Action> {
         }
         MouseEventKind::Down(MouseButton::Right) => {
             let target = hitmap.hit(mouse.row, mouse.column);
-            if matches!(target, Some(HitTarget::OverlayBody | HitTarget::OverlayItem { .. })) {
+            if matches!(
+                target,
+                Some(HitTarget::OverlayBody | HitTarget::OverlayItem { .. })
+            ) {
                 return None;
             }
             Some(Action::RightClick {

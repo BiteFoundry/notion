@@ -72,7 +72,11 @@ mod tests {
     #[test]
     fn detects_multi_thread_commands_only_for_tui_serve_mcp_and_daemon_run() {
         assert!(needs_multi_thread_runtime(["notion"]));
-        assert!(needs_multi_thread_runtime(["notion", "--workspace", "acme"]));
+        assert!(needs_multi_thread_runtime([
+            "notion",
+            "--workspace",
+            "acme"
+        ]));
         assert!(needs_multi_thread_runtime(["notion", "tui"]));
         assert!(needs_multi_thread_runtime(["notion", "serve"]));
         assert!(needs_multi_thread_runtime(["notion", "api"]));

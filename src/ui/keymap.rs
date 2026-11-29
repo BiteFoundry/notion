@@ -64,9 +64,10 @@ impl KeyMap {
         if ctrl {
             return match key.code {
                 KeyCode::Char('q') | KeyCode::Char('Q') => Some(KeyCommand::Quit),
-                KeyCode::Char('k') | KeyCode::Char('K') | KeyCode::Char('p') | KeyCode::Char('P') => {
-                    Some(KeyCommand::CommandPalette)
-                }
+                KeyCode::Char('k')
+                | KeyCode::Char('K')
+                | KeyCode::Char('p')
+                | KeyCode::Char('P') => Some(KeyCommand::CommandPalette),
                 KeyCode::Char('s') | KeyCode::Char('S') if !text_input => {
                     Some(KeyCommand::WorkspaceSwitcher)
                 }

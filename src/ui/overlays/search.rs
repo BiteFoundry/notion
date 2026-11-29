@@ -90,7 +90,8 @@ impl SearchOverlay {
                 OverlayOutcome::Handled
             }
             Action::MouseScroll { delta, .. } => {
-                self.selected = scroll_selection_clamped(self.selected, hits.len(), *delta as isize);
+                self.selected =
+                    scroll_selection_clamped(self.selected, hits.len(), *delta as isize);
                 OverlayOutcome::Handled
             }
             Action::Backspace => {
@@ -165,7 +166,10 @@ impl SearchOverlay {
         let hits = self.hits(app);
         if hits.is_empty() {
             frame.render_widget(
-                Paragraph::new(Span::styled(" No matching pages or databases.", theme.muted_style())),
+                Paragraph::new(Span::styled(
+                    " No matching pages or databases.",
+                    theme.muted_style(),
+                )),
                 Rect::new(inner.x, inner.y + 2, inner.width, 1),
             );
             return;
@@ -187,7 +191,11 @@ impl SearchOverlay {
             let icon = hit
                 .icon
                 .as_deref()
-                .unwrap_or(if hit.item_type == "database" { "🗂" } else { "📄" });
+                .unwrap_or(if hit.item_type == "database" {
+                    "🗂"
+                } else {
+                    "📄"
+                });
             let title_w = 28.min((inner.width as usize) / 2);
             let snip_w = (inner.width as usize).saturating_sub(title_w + 8);
             let line = Line::from(vec![
@@ -206,7 +214,12 @@ impl SearchOverlay {
                 Paragraph::new(line).style(style),
                 Rect::new(inner.x, y, inner.width, 1),
             );
-            hitmap.add_line(inner.x, y, inner.width, HitTarget::OverlayItem { index: idx });
+            hitmap.add_line(
+                inner.x,
+                y,
+                inner.width,
+                HitTarget::OverlayItem { index: idx },
+            );
         }
     }
 }

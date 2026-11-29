@@ -113,9 +113,10 @@ impl AppState {
                             ed.remote_conflict = None;
                             ed.confirm_overwrite = false;
                             if self.active_page_id.as_deref() == Some(detail.page.id.as_str()) {
-                                let detail_changed = self.active_page_detail.as_ref().is_none_or(|cur| {
-                                    !crate::sync::page_detail_semantically_equal(cur, &detail)
-                                });
+                                let detail_changed =
+                                    self.active_page_detail.as_ref().is_none_or(|cur| {
+                                        !crate::sync::page_detail_semantically_equal(cur, &detail)
+                                    });
                                 if detail_changed {
                                     self.reload_page_parent_hints();
                                     self.active_page_detail = Some(*detail);
@@ -302,5 +303,4 @@ impl AppState {
             }
         }
     }
-
 }

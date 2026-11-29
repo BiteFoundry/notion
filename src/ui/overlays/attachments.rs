@@ -57,9 +57,14 @@ impl AttachmentsState {
     }
 
     fn media<'a>(&'a self, app: &'a AppState) -> &'a [NotionMediaRef] {
-        self.draft_media.as_deref().or_else(|| {
-            app.active_page_detail.as_ref().map(|detail| detail.media.as_slice())
-        }).unwrap_or_default()
+        self.draft_media
+            .as_deref()
+            .or_else(|| {
+                app.active_page_detail
+                    .as_ref()
+                    .map(|detail| detail.media.as_slice())
+            })
+            .unwrap_or_default()
     }
 
     pub fn handle(&mut self, action: &Action, app: &AppState) -> OverlayOutcome {
@@ -171,7 +176,10 @@ impl AttachmentsState {
         let media = self.media(app);
         if media.is_empty() {
             frame.render_widget(
-                Paragraph::new(Span::styled("No media or files on this page.", theme.muted_style())),
+                Paragraph::new(Span::styled(
+                    "No media or files on this page.",
+                    theme.muted_style(),
+                )),
                 inner,
             );
             return;
@@ -206,7 +214,12 @@ impl AttachmentsState {
                 .style(style),
                 Rect::new(inner.x, y, inner.width, 1),
             );
-            hitmap.add_line(inner.x, y, inner.width, HitTarget::OverlayItem { index: idx });
+            hitmap.add_line(
+                inner.x,
+                y,
+                inner.width,
+                HitTarget::OverlayItem { index: idx },
+            );
         }
     }
 }

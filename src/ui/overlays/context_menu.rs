@@ -55,30 +55,62 @@ impl ContextMenu {
     pub fn build(target: ContextTarget, anchor: (u16, u16), app: &AppState, ui: &UiState) -> Self {
         let items = match target {
             ContextTarget::PageCanvas => vec![
-                MenuItem::new("Quick Append (/h1, /todo, ...)", Some("a"), Action::OpenQuickAppend),
+                MenuItem::new(
+                    "Quick Append (/h1, /todo, ...)",
+                    Some("a"),
+                    Action::OpenQuickAppend,
+                ),
                 MenuItem::new("Edit Page", Some("e"), Action::OpenPageEditor),
-                MenuItem::new("Open in External $EDITOR", Some("Ctrl+E"), Action::RequestExternalEditor),
+                MenuItem::new(
+                    "Open in External $EDITOR",
+                    Some("Ctrl+E"),
+                    Action::RequestExternalEditor,
+                ),
                 MenuItem::new("New Child Page", Some("n"), Action::OpenNewPageModal),
                 MenuItem::new("Toggle Favorite ★", Some("f"), Action::ToggleFavorite),
                 MenuItem::new("Comments Drawer", Some("C"), Action::ToggleCommentsDrawer),
-                MenuItem::new("Toggle Centered / Full Width", Some("w"), Action::TogglePageWidth),
+                MenuItem::new(
+                    "Toggle Centered / Full Width",
+                    Some("w"),
+                    Action::TogglePageWidth,
+                ),
                 MenuItem::new("Extract Links", Some("u"), Action::OpenLinkExtractor),
                 MenuItem::new("Preview Images", Some("v"), Action::OpenImagePreview),
-                MenuItem::new("Copy Code / Markdown", Some("y"), Action::CopySelectionOrMarkdown),
+                MenuItem::new(
+                    "Copy Code / Markdown",
+                    Some("y"),
+                    Action::CopySelectionOrMarkdown,
+                ),
                 MenuItem::new("Open in Browser", Some("o"), Action::OpenActiveInBrowser),
                 MenuItem::new("Archive Page", Some("D"), Action::ConfirmArchivePage),
             ],
             ContextTarget::Database => {
                 let mut db_items = vec![
                     MenuItem::new("Open Selected Item", Some("Enter"), Action::Activate),
-                    MenuItem::new("Table View", Some("1"), Action::SetDbViewMode(DatabaseViewMode::Table)),
-                    MenuItem::new("Board (Kanban) View", Some("2"), Action::SetDbViewMode(DatabaseViewMode::Board)),
-                    MenuItem::new("List View", Some("3"), Action::SetDbViewMode(DatabaseViewMode::List)),
+                    MenuItem::new(
+                        "Table View",
+                        Some("1"),
+                        Action::SetDbViewMode(DatabaseViewMode::Table),
+                    ),
+                    MenuItem::new(
+                        "Board (Kanban) View",
+                        Some("2"),
+                        Action::SetDbViewMode(DatabaseViewMode::Board),
+                    ),
+                    MenuItem::new(
+                        "List View",
+                        Some("3"),
+                        Action::SetDbViewMode(DatabaseViewMode::List),
+                    ),
                     MenuItem::new("Filter Rows", Some("f"), Action::OpenDbFilter),
                     MenuItem::new("Cycle Sort", Some("s"), Action::CycleDbSort),
                     MenuItem::new("New Database Item", Some("n"), Action::OpenNewPageModal),
                     MenuItem::new("Open in Browser", Some("o"), Action::OpenActiveInBrowser),
-                    MenuItem::new("Archive Selected Item", Some("D"), Action::ConfirmArchivePage),
+                    MenuItem::new(
+                        "Archive Selected Item",
+                        Some("D"),
+                        Action::ConfirmArchivePage,
+                    ),
                 ];
                 if app.filtered_sorted_db_rows(ui).is_empty() {
                     db_items.remove(0);
@@ -161,20 +193,44 @@ impl ContextMenu {
                     menu_items
                 } else {
                     vec![
-                        MenuItem::new("Quick Find & Commands", Some("Ctrl+K"), Action::OpenOverlay(OverlayKind::CommandPalette)),
-                        MenuItem::new("Switch Workspace", Some("Ctrl+S"), Action::OpenOverlay(OverlayKind::WorkspaceSwitcher)),
+                        MenuItem::new(
+                            "Quick Find & Commands",
+                            Some("Ctrl+K"),
+                            Action::OpenOverlay(OverlayKind::CommandPalette),
+                        ),
+                        MenuItem::new(
+                            "Switch Workspace",
+                            Some("Ctrl+S"),
+                            Action::OpenOverlay(OverlayKind::WorkspaceSwitcher),
+                        ),
                         MenuItem::new("New Child Page", Some("n"), Action::OpenNewPageModal),
                         MenuItem::new("Sync Workspace", Some("Ctrl+R"), Action::RefreshAll),
-                        MenuItem::new("Settings & Palettes", Some("Ctrl+,"), Action::OpenOverlay(OverlayKind::Settings)),
+                        MenuItem::new(
+                            "Settings & Palettes",
+                            Some("Ctrl+,"),
+                            Action::OpenOverlay(OverlayKind::Settings),
+                        ),
                     ]
                 }
             }
             ContextTarget::Global => vec![
-                MenuItem::new("Quick Find & Commands", Some("Ctrl+K"), Action::OpenOverlay(OverlayKind::CommandPalette)),
-                MenuItem::new("Switch Workspace", Some("Ctrl+S"), Action::OpenOverlay(OverlayKind::WorkspaceSwitcher)),
+                MenuItem::new(
+                    "Quick Find & Commands",
+                    Some("Ctrl+K"),
+                    Action::OpenOverlay(OverlayKind::CommandPalette),
+                ),
+                MenuItem::new(
+                    "Switch Workspace",
+                    Some("Ctrl+S"),
+                    Action::OpenOverlay(OverlayKind::WorkspaceSwitcher),
+                ),
                 MenuItem::new("New Child Page", Some("n"), Action::OpenNewPageModal),
                 MenuItem::new("Sync Workspace", Some("Ctrl+R"), Action::RefreshAll),
-                MenuItem::new("Settings & Palettes", Some("Ctrl+,"), Action::OpenOverlay(OverlayKind::Settings)),
+                MenuItem::new(
+                    "Settings & Palettes",
+                    Some("Ctrl+,"),
+                    Action::OpenOverlay(OverlayKind::Settings),
+                ),
             ],
         };
 
@@ -205,11 +261,8 @@ impl ContextMenu {
     }
 
     pub fn scroll_by(&mut self, delta: isize) {
-        self.selected = crate::ui::overlays::scroll_selection_clamped(
-            self.selected,
-            self.items.len(),
-            delta,
-        );
+        self.selected =
+            crate::ui::overlays::scroll_selection_clamped(self.selected, self.items.len(), delta);
     }
 
     pub fn activate(&self) -> OverlayOutcome {
@@ -226,7 +279,10 @@ impl ContextMenu {
             .min(area.height.saturating_sub(2))
             .max(4);
         let x = self.anchor.0.min(area.x + area.width.saturating_sub(width));
-        let y = self.anchor.1.min(area.y + area.height.saturating_sub(height));
+        let y = self
+            .anchor
+            .1
+            .min(area.y + area.height.saturating_sub(height));
         let rect = Rect::new(x, y, width, height);
 
         frame.render_widget(Clear, rect);
@@ -246,9 +302,16 @@ impl ContextMenu {
 
         let visible_rows = inner.height as usize;
         let selected = self.selected.min(self.items.len().saturating_sub(1));
-        let offset = crate::ui::nav_pane::selection_offset(selected, visible_rows, self.items.len());
+        let offset =
+            crate::ui::nav_pane::selection_offset(selected, visible_rows, self.items.len());
 
-        for (row, item) in self.items.iter().skip(offset).take(visible_rows).enumerate() {
+        for (row, item) in self
+            .items
+            .iter()
+            .skip(offset)
+            .take(visible_rows)
+            .enumerate()
+        {
             let idx = offset + row;
             let row_y = inner.y + row as u16;
             let is_sel = idx == selected;
@@ -279,7 +342,12 @@ impl ContextMenu {
                 Paragraph::new(line).style(style),
                 Rect::new(inner.x, row_y, inner.width, 1),
             );
-            hitmap.add_line(inner.x, row_y, inner.width, HitTarget::OverlayItem { index: idx });
+            hitmap.add_line(
+                inner.x,
+                row_y,
+                inner.width,
+                HitTarget::OverlayItem { index: idx },
+            );
         }
     }
 }

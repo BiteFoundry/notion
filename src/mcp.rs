@@ -706,7 +706,8 @@ async fn dispatch_tool(
         "update_page" => {
             let page = req_str("page")?;
             if let Some(key) = args.as_object().and_then(|map| {
-                map.keys().find(|key| !matches!(key.as_str(), "page" | "title" | "icon"))
+                map.keys()
+                    .find(|key| !matches!(key.as_str(), "page" | "title" | "icon"))
             }) {
                 bail!("Unknown update_page argument `{key}`");
             }
@@ -863,15 +864,14 @@ async fn dispatch_tool(
         "download_media" => {
             let target = req_str("target")?;
             let out_dir = opt_str("out_dir").map(PathBuf::from);
-            let res = media::download_media_target(config, client, &target, out_dir.as_deref())
-                .await?;
+            let res =
+                media::download_media_target(config, client, &target, out_dir.as_deref()).await?;
             Ok(serde_json::to_value(res)?)
         }
         "sync_now" => {
             let full = opt_bool("full", false);
             let (ws_id, pages, databases, outcome) =
-                sync::sync_workspace_tree_with_options(client, storage, full, |_, _, _| {})
-                    .await?;
+                sync::sync_workspace_tree_with_options(client, storage, full, |_, _, _| {}).await?;
             Ok(json!({
                 "ok": true,
                 "workspace_id": ws_id,
@@ -942,10 +942,17 @@ mod tests {
             );
         }
         let sync_now = tools.iter().find(|t| t["name"] == "sync_now").unwrap();
-        assert_eq!(sync_now["inputSchema"]["properties"]["full"]["type"], "boolean");
+        assert_eq!(
+            sync_now["inputSchema"]["properties"]["full"]["type"],
+            "boolean"
+        );
         for tool in &tools {
             let len = tool["description"].as_str().unwrap_or("").chars().count();
-            assert!(len < 600, "{} description is {len} characters", tool["name"]);
+            assert!(
+                len < 600,
+                "{} description is {len} characters",
+                tool["name"]
+            );
         }
         for tool in &tools {
             let desc = tool["description"].as_str().unwrap_or("");
@@ -1019,7 +1026,9 @@ mod tests {
                 "MCP tool `{tool_name}` annotations.title must be non-empty"
             );
             assert!(
-                !title.chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
+                !title
+                    .chars()
+                    .any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c)),
                 "MCP tool `{tool_name}` annotations.title must be 100% English: {title}"
             );
             for key in [
@@ -1048,8 +1057,14 @@ mod tests {
                 .find(|t| t["name"] == name)
                 .unwrap_or_else(|| panic!("Missing tool `{name}`"))
         };
-        assert_eq!(by_name("archive_page")["annotations"]["destructiveHint"], json!(true));
-        assert_eq!(by_name("list_workspaces")["annotations"]["openWorldHint"], json!(false));
+        assert_eq!(
+            by_name("archive_page")["annotations"]["destructiveHint"],
+            json!(true)
+        );
+        assert_eq!(
+            by_name("list_workspaces")["annotations"]["openWorldHint"],
+            json!(false)
+        );
         for ro in [
             "whoami",
             "list_workspaces",
@@ -1090,11 +1105,7 @@ mod tests {
 
     #[tokio::test]
     async fn mcp_get_page_compact_omitted_properties_and_selective_fields_projection() {
-        use axum::{
-            extract::State,
-            routing::get,
-            Json, Router,
-        };
+        use axum::{extract::State, routing::get, Json, Router};
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc,
@@ -1233,7 +1244,10 @@ mod tests {
             ])
         );
         let hint = compact["hint"].as_str().unwrap();
-        assert!(hint.contains("fields"), "hint should mention fields: {hint}");
+        assert!(
+            hint.contains("fields"),
+            "hint should mention fields: {hint}"
+        );
         assert_eq!(state.comment_reqs.load(Ordering::SeqCst), 0);
 
         // 2. Selective fields (metadata + dynamic properties) fetches NEITHER blocks NOR comments!
@@ -1300,7 +1314,10 @@ mod tests {
         .unwrap();
         assert_eq!(body_resp["result"]["isError"], false, "{body_resp}");
         let body = &body_resp["result"]["structuredContent"];
-        assert!(body["body_markdown"].as_str().unwrap().contains("Overview text"));
+        assert!(body["body_markdown"]
+            .as_str()
+            .unwrap()
+            .contains("Overview text"));
         assert_eq!(body["properties"]["Status"]["value"]["name"], "In Review");
         assert!(body.get("missing_fields").is_none());
         assert_eq!(state.comment_reqs.load(Ordering::SeqCst), 0);

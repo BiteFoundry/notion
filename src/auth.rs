@@ -64,7 +64,11 @@ pub fn render_terminal_qr(data: &str) -> Option<String> {
         out.push_str("  ");
         for x in 0..total {
             let top = is_dark(x, y);
-            let bottom = if y + 1 < total { is_dark(x, y + 1) } else { false };
+            let bottom = if y + 1 < total {
+                is_dark(x, y + 1)
+            } else {
+                false
+            };
             // Light background (inverted for dark terminals: dark modules = space, light = block)
             let ch = match (top, bottom) {
                 (false, false) => '█',
@@ -210,7 +214,10 @@ impl AuthManager {
     pub async fn active_workspace_id(&self) -> String {
         let env_token = self.env_token();
         if let Some(cred) = self.cached_cred.read().await.as_ref() {
-            if let Some(token) = env_token.as_deref().filter(|token| *token != cred.access_token) {
+            if let Some(token) = env_token
+                .as_deref()
+                .filter(|token| *token != cred.access_token)
+            {
                 return env_token_partition(token);
             }
             if !cred.workspace_id.trim().is_empty() {
@@ -332,7 +339,10 @@ impl AuthManager {
             });
 
         let workspace_id = if !me.id.trim().is_empty() {
-            format!("ws-{}", &me.id.replace('-', "")[..me.id.replace('-', "").len().min(12)])
+            format!(
+                "ws-{}",
+                &me.id.replace('-', "")[..me.id.replace('-', "").len().min(12)]
+            )
         } else {
             alias.clone()
         };
@@ -483,12 +493,11 @@ pub async fn validate_token_via_users_me(
         .header("Notion-Version", NOTION_API_VERSION)
         .send()
         .await
-        .map_err(|err| crate::http::transport_error(err, format!("Failed to reach Notion API at {url}")))?;
+        .map_err(|err| {
+            crate::http::transport_error(err, format!("Failed to reach Notion API at {url}"))
+        })?;
     let status = resp.status();
-    let body: Value = resp
-        .json()
-        .await
-        .unwrap_or_else(|_| serde_json::json!({}));
+    let body: Value = resp.json().await.unwrap_or_else(|_| serde_json::json!({}));
     if !status.is_success() {
         let msg = body
             .get("message")
@@ -524,7 +533,10 @@ pub async fn exchange_oauth_code(
         .send()
         .await
         .map_err(|err| {
-            crate::http::transport_error(err, format!("Failed to exchange Notion OAuth token at {url}"))
+            crate::http::transport_error(
+                err,
+                format!("Failed to exchange Notion OAuth token at {url}"),
+            )
         })?;
     let status = resp.status();
     let body: Value = resp
@@ -625,12 +637,15 @@ async fn wait_for_oauth_callback(listener: TcpListener, expected_state: &str) ->
 
         let (html, res) = if let Some(err) = err_msg {
             (
-                format!("<html><body><h2>Notion authorization failed</h2><p>{err}</p></body></html>"),
+                format!(
+                    "<html><body><h2>Notion authorization failed</h2><p>{err}</p></body></html>"
+                ),
                 Err(anyhow!("Notion OAuth authorization rejected: {err}")),
             )
         } else if state.as_deref() != Some(expected_state) {
             (
-                "<html><body><h2>State mismatch</h2><p>Please retry login.</p></body></html>".to_string(),
+                "<html><body><h2>State mismatch</h2><p>Please retry login.</p></body></html>"
+                    .to_string(),
                 Err(anyhow!("OAuth CSRF state mismatch")),
             )
         } else if let Some(c) = code {
@@ -755,12 +770,16 @@ fn should_disable_keyring() -> bool {
 }
 
 fn keyring_account(workspace_profile: &str) -> String {
-    format!("workspace:{}", workspace_profile.trim().to_ascii_lowercase())
+    format!(
+        "workspace:{}",
+        workspace_profile.trim().to_ascii_lowercase()
+    )
 }
 
 pub fn save_credential(cred: &StoredCredential) -> Result<()> {
     let payload = serde_json::to_string(cred)?;
-    if !should_disable_keyring() && try_keyring_set(&keyring_account(&cred.workspace_profile), &payload)
+    if !should_disable_keyring()
+        && try_keyring_set(&keyring_account(&cred.workspace_profile), &payload)
     {
         // Also remove any stale plaintext entry for this workspace if keyring succeeded.
         let _ = remove_credential_from_file(&credential_fallback_path(), &cred.workspace_profile);
@@ -851,7 +870,10 @@ fn save_credential_to_file(path: &Path, cred: &StoredCredential) -> Result<()> {
     write_atomic_0600(path, &bytes)
 }
 
-fn load_credential_from_file(path: &Path, workspace_profile: &str) -> Result<Option<StoredCredential>> {
+fn load_credential_from_file(
+    path: &Path,
+    workspace_profile: &str,
+) -> Result<Option<StoredCredential>> {
     let store = read_cred_file_store(path);
     let key = workspace_profile.trim().to_ascii_lowercase();
     Ok(store.workspaces.get(&key).cloned())
@@ -927,7 +949,10 @@ mod tests {
         // A saved login with the same token: its workspace ID, as before.
         *auth.cached_cred.write().await = Some(saved_login("ntn_env_token_x", "ws-saved-1"));
         assert_eq!(auth.active_workspace_id().await, "ws-saved-1");
-        assert_eq!(auth.current_credential().await.unwrap().workspace_id, "ws-saved-1");
+        assert_eq!(
+            auth.current_credential().await.unwrap().workspace_id,
+            "ws-saved-1"
+        );
 
         // A saved login with another token: the env token gets a partition of its own.
         *auth.cached_cred.write().await = Some(saved_login("ntn_saved_token_y", "ws-saved-1"));
@@ -935,8 +960,15 @@ mod tests {
         assert!(partition_x.starts_with("env-"), "{partition_x}");
         assert_eq!(partition_x.len(), "env-".len() + 12);
         assert!(partition_x[4..].chars().all(|c| c.is_ascii_hexdigit()));
-        assert!(!partition_x.contains("token"), "the token must not appear in the ID");
-        assert_eq!(auth.active_workspace_id().await, partition_x, "stable across calls");
+        assert!(
+            !partition_x.contains("token"),
+            "the token must not appear in the ID"
+        );
+        assert_eq!(
+            auth.active_workspace_id().await,
+            partition_x,
+            "stable across calls"
+        );
         let cred = auth.current_credential().await.unwrap();
         assert_eq!(cred.access_token, "ntn_env_token_x");
         assert_eq!(cred.workspace_id, partition_x, "token and partition agree");
@@ -1030,7 +1062,11 @@ mod tests {
                         .unwrap_or("");
                     let expected = format!("Basic {}", B64_STANDARD.encode("cid-1:csec-2"));
                     if auth != expected {
-                        return (StatusCode::UNAUTHORIZED, Json(serde_json::json!({"error":"invalid_client"}))).into_response();
+                        return (
+                            StatusCode::UNAUTHORIZED,
+                            Json(serde_json::json!({"error":"invalid_client"})),
+                        )
+                            .into_response();
                     }
                     assert_eq!(body["code"], "oauth-code-99");
                     Json(serde_json::json!({

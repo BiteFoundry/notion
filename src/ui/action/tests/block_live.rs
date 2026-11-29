@@ -4,7 +4,10 @@ use super::make_test_app_and_ui;
 use crate::{
     auth::AuthManager,
     config::AppConfig,
-    models::{NotionBlock, NotionBlockKind, NotionColor, NotionMediaRef, NotionPage, NotionPageDetail, RichTextSpan},
+    models::{
+        NotionBlock, NotionBlockKind, NotionColor, NotionMediaRef, NotionPage, NotionPageDetail,
+        RichTextSpan,
+    },
     notion::NotionClient,
     storage::Storage,
     sync::{FocusTarget, SyncController},
@@ -137,7 +140,11 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
     });
 
     let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
-    terminal.draw(|f| { ui::draw(f, &mut app, &mut ui); }).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
 
     // 1. Direct click on Paragraph ("Hello 한글 세계") at column of '글' (width("Hello 한") = 8)
     let para_lay = ui
@@ -166,10 +173,17 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
         .expect("clicking paragraph must open block_editor directly");
     assert_eq!(bed.block_id, "b-para");
     assert_eq!(bed.composer.cursor(), "Hello 한".len());
-    assert!(ui.inline_editor.is_none(), "must stay in block-live mode, not full-page mode");
+    assert!(
+        ui.inline_editor.is_none(),
+        "must stay in block-live mode, not full-page mode"
+    );
 
     // Re-render and verify hardware cursor matches Korean wide-char width AND other blocks stay rendered!
-    terminal.draw(|f| { ui::draw(f, &mut app, &mut ui); }).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
     assert_eq!(ui.cursor_pos, Some((click_col, click_row)));
     let screen: String = terminal
         .backend()
@@ -178,10 +192,22 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
         .iter()
         .map(|c| c.symbol())
         .collect();
-    assert!(screen.contains("Section Header"), "heading must stay rendered");
-    assert!(screen.contains("Ship live editor"), "todo must stay rendered");
-    assert!(screen.contains("Details Toggle"), "toggle must stay rendered");
-    assert!(screen.contains("Subpage Card"), "child page card must stay rendered");
+    assert!(
+        screen.contains("Section Header"),
+        "heading must stay rendered"
+    );
+    assert!(
+        screen.contains("Ship live editor"),
+        "todo must stay rendered"
+    );
+    assert!(
+        screen.contains("Details Toggle"),
+        "toggle must stay rendered"
+    );
+    assert!(
+        screen.contains("Subpage Card"),
+        "child page card must stay rendered"
+    );
     assert!(screen.contains("Hero Img"), "image chip must stay rendered");
 
     // 2. Clicking To-Do checkbox `[ ] ` toggles checkmark WITHOUT opening block editor on To-Do
@@ -204,14 +230,21 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
         &mut app,
         &mut ui,
     );
-    assert!(ui.block_editor.is_none(), "checkbox click should toggle, not edit");
+    assert!(
+        ui.block_editor.is_none(),
+        "checkbox click should toggle, not edit"
+    );
     assert!(matches!(
         app.active_page_detail.as_ref().unwrap().blocks[2].kind,
         NotionBlockKind::ToDo { checked: true, .. }
     ));
 
     // Clicking To-Do TEXT opens inline block editor on the To-Do block at clicked col!
-    terminal.draw(|f| { ui::draw(f, &mut app, &mut ui); }).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
     let todo_text_col = todo_lay.first_text_x + 5;
     dispatch(
         Action::MouseClick {
@@ -222,7 +255,10 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
         &mut app,
         &mut ui,
     );
-    assert_eq!(ui.block_editor.as_ref().map(|b| b.block_id.as_str()), Some("b-todo"));
+    assert_eq!(
+        ui.block_editor.as_ref().map(|b| b.block_id.as_str()),
+        Some("b-todo")
+    );
     assert_eq!(ui.block_editor.as_ref().unwrap().composer.cursor(), 5);
 
     // 3. Clicking Toggle triangle `▸ ` expands toggle (revealing nested child)
@@ -246,7 +282,11 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
     assert!(ui.expanded_toggles.contains("b-toggle"));
 
     // 4. Clicking inline link opens URL instead of editing block
-    terminal.draw(|f| { ui::draw(f, &mut app, &mut ui); }).unwrap();
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
     let link_hit = ui
         .canvas_link_hits
         .iter()
@@ -286,7 +326,10 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
     )
     .unwrap();
     dispatch(act_enter, &mut app, &mut ui);
-    assert_eq!(ui.block_editor.as_ref().map(|b| b.block_id.as_str()), Some("b-h1"));
+    assert_eq!(
+        ui.block_editor.as_ref().map(|b| b.block_id.as_str()),
+        Some("b-h1")
+    );
 
     dispatch(Action::CancelInlineEdit, &mut app, &mut ui);
     assert!(ui.block_editor.is_none());
@@ -302,7 +345,10 @@ fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved()
     .unwrap();
     assert_eq!(act_i, Action::OpenBlockEditor);
     dispatch(act_i, &mut app, &mut ui);
-    assert_eq!(ui.block_editor.as_ref().map(|b| b.block_id.as_str()), Some("b-h1"));
+    assert_eq!(
+        ui.block_editor.as_ref().map(|b| b.block_id.as_str()),
+        Some("b-h1")
+    );
 }
 
 #[test]
@@ -370,7 +416,15 @@ fn test_block_live_cross_block_up_down_navigation_with_optimistic_persistence() 
     // 1st Up moves inside b-2 from Line Two -> Line One (still editing b-2)
     dispatch(Action::CursorUp, &mut app, &mut ui);
     assert_eq!(ui.block_editor.as_ref().unwrap().block_id, "b-2");
-    assert_eq!(ui.block_editor.as_ref().unwrap().composer.cursor_line_col().0, 1);
+    assert_eq!(
+        ui.block_editor
+            .as_ref()
+            .unwrap()
+            .composer
+            .cursor_line_col()
+            .0,
+        1
+    );
 
     // Edit Line One before crossing up
     dispatch(Action::CursorEnd, &mut app, &mut ui);
@@ -400,7 +454,15 @@ fn test_block_live_cross_block_up_down_navigation_with_optimistic_persistence() 
     // 1st Down inside b-2 moves Line One -> Line Two
     dispatch(Action::CursorDown, &mut app, &mut ui);
     assert_eq!(ui.block_editor.as_ref().unwrap().block_id, "b-2");
-    assert_eq!(ui.block_editor.as_ref().unwrap().composer.cursor_line_col().0, 2);
+    assert_eq!(
+        ui.block_editor
+            .as_ref()
+            .unwrap()
+            .composer
+            .cursor_line_col()
+            .0,
+        2
+    );
 
     // 2nd Down (already on last visual line) skips non-editable Divider and enters b-3 at START!
     dispatch(Action::CursorDown, &mut app, &mut ui);
@@ -412,13 +474,13 @@ fn test_block_live_cross_block_up_down_navigation_with_optimistic_persistence() 
 
 #[tokio::test]
 async fn test_block_live_enter_splits_sibling_shift_enter_soft_newline_and_coalesced_sync() {
-    use std::sync::{Arc, Mutex};
     use axum::{
         extract::Path as AxumPath,
         routing::{delete, get},
         Json, Router,
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 
     let state_blocks: Arc<Mutex<Vec<serde_json::Value>>> = Arc::new(Mutex::new(vec![
@@ -595,7 +657,11 @@ async fn test_block_live_enter_splits_sibling_shift_enter_soft_newline_and_coale
 
     {
         let blocks = &app.active_page_detail.as_ref().unwrap().blocks;
-        assert_eq!(blocks.len(), 3, "Enter must insert a new sibling block optimistically");
+        assert_eq!(
+            blocks.len(),
+            3,
+            "Enter must insert a new sibling block optimistically"
+        );
         assert_eq!(blocks[0].plain_text(), "Hello");
         assert_eq!(blocks[1].plain_text(), "World");
         assert!(blocks[1].id.starts_with("__optimistic_live_"));
@@ -620,7 +686,10 @@ async fn test_block_live_enter_splits_sibling_shift_enter_soft_newline_and_coale
     dispatch(act_shift_enter, &mut app, &mut ui);
     dispatch(Action::Paste("Line2".into()), &mut app, &mut ui);
     assert_eq!(app.active_page_detail.as_ref().unwrap().blocks.len(), 3);
-    assert_eq!(ui.block_editor.as_ref().unwrap().composer.text(), "World\nLine2");
+    assert_eq!(
+        ui.block_editor.as_ref().unwrap().composer.text(),
+        "World\nLine2"
+    );
 
     // 3. Rapid edit & Enter on the optimistic block BEFORE server replies -> coalesces cleanly!
     dispatch(Action::Newline, &mut app, &mut ui);
@@ -647,7 +716,10 @@ async fn test_block_live_enter_splits_sibling_shift_enter_soft_newline_and_coale
     assert!(synced.markdown.contains("World\nLine2"));
     assert!(synced.markdown.contains("ThirdBlock"));
     assert!(
-        synced.blocks.iter().all(|b| !b.id.starts_with("__optimistic_")),
+        synced
+            .blocks
+            .iter()
+            .all(|b| !b.id.starts_with("__optimistic_")),
         "after coalesced sync completes, all blocks must have real server IDs"
     );
 
@@ -1014,7 +1086,10 @@ fn test_ctrl_m_toggles_between_rendered_block_live_and_markdown_source_preservin
         .as_ref()
         .expect("clicking [Render] pill must switch back into Rendered Block-Live WYSIWYG");
     assert!(
-        bed_after.composer.text().contains("Hello 안녕 세계! [Source추가]"),
+        bed_after
+            .composer
+            .text()
+            .contains("Hello 안녕 세계! [Source추가]"),
         "Block-Live editor must show the updated text from Markdown Source, got: {:?}",
         bed_after.composer.text()
     );

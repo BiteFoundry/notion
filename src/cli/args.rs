@@ -89,7 +89,12 @@ pub enum PagesCommand {
         #[arg(long, requires = "json")]
         compact: bool,
         /// Select specific standard fields or dynamic property names (comma-separated or repeatable)
-        #[arg(long, requires = "json", conflicts_with = "full", value_delimiter = ',')]
+        #[arg(
+            long,
+            requires = "json",
+            conflicts_with = "full",
+            value_delimiter = ','
+        )]
         fields: Vec<String>,
     },
     /// Create a new Notion page under a parent page or database
@@ -559,9 +564,10 @@ fn is_text_slot_hyphen_literal(s: &str, cmd: &clap::Command) -> bool {
         return true;
     }
     let rest = &s[1..];
-    if rest.chars().all(|c| {
-        find_short_option(cmd, c).is_some_and(|arg| !arg.get_action().takes_values())
-    }) {
+    if rest
+        .chars()
+        .all(|c| find_short_option(cmd, c).is_some_and(|arg| !arg.get_action().takes_values()))
+    {
         return false;
     }
     true
@@ -576,14 +582,13 @@ fn is_separate_hyphen_literal(s: &str, cmd: &clap::Command) -> bool {
     }
     let rest = &s[1..];
     if let Some(first) = rest.chars().next() {
-        if find_short_option(cmd, first)
-            .is_some_and(|arg| arg.get_action().takes_values())
-        {
+        if find_short_option(cmd, first).is_some_and(|arg| arg.get_action().takes_values()) {
             return false;
         }
-        if rest.chars().all(|c| {
-            find_short_option(cmd, c).is_some_and(|arg| !arg.get_action().takes_values())
-        }) {
+        if rest
+            .chars()
+            .all(|c| find_short_option(cmd, c).is_some_and(|arg| !arg.get_action().takes_values()))
+        {
             return false;
         }
     }
@@ -606,9 +611,12 @@ fn is_long_equals_option(s: &str) -> bool {
 }
 
 pub(super) fn normalize_cli_args(raw: Vec<OsString>) -> Vec<OsString> {
-    if !raw.iter().skip(1).take_while(|arg| *arg != "--").any(|arg| {
-        arg.to_str().is_some_and(could_be_hyphen_literal)
-    }) {
+    if !raw
+        .iter()
+        .skip(1)
+        .take_while(|arg| *arg != "--")
+        .any(|arg| arg.to_str().is_some_and(could_be_hyphen_literal))
+    {
         return raw;
     }
     let mut root = Cli::command();
@@ -646,9 +654,7 @@ pub(super) fn normalize_cli_args(raw: Vec<OsString>) -> Vec<OsString> {
                 .is_some_and(|arg| arg.get_action().takes_values())
             {
                 idx += 1;
-                if idx < raw.len()
-                    && !raw[idx].to_str().is_some_and(|next| next.starts_with('-'))
-                {
+                if idx < raw.len() && !raw[idx].to_str().is_some_and(|next| next.starts_with('-')) {
                     idx += 1;
                 }
                 continue;
@@ -772,10 +778,9 @@ pub(super) fn normalize_cli_args(raw: Vec<OsString>) -> Vec<OsString> {
                     .and_then(|ch| find_short_option(cmd, ch))
                     .is_some_and(|arg| arg.get_action().takes_values());
                 if takes_value {
-                    if let Some(next) = tail
-                        .get(i + 1)
-                        .filter(|next| !is_flag_like_token(next, cmd) && next.to_str() != Some("--"))
-                    {
+                    if let Some(next) = tail.get(i + 1).filter(|next| {
+                        !is_flag_like_token(next, cmd) && next.to_str() != Some("--")
+                    }) {
                         in_place.push(tok.clone());
                         in_place.push(next.clone());
                         option_tokens.push(tok.clone());
@@ -860,4 +865,3 @@ pub(super) fn error_envelope(err: &anyhow::Error) -> Value {
         }
     })
 }
-
