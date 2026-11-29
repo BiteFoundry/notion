@@ -1,6 +1,6 @@
 //! Keyboard shortcut resolver for the Notion Terminal UI (`KeyMap`).
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyCommand {
@@ -44,7 +44,9 @@ impl KeyMap {
     /// `Ctrl+Q` (`Quit`) always, plus `Ctrl+D` / `Ctrl+U` (`SmoothScrollDown` / `SmoothScrollUp`)
     /// when the active overlay is not accepting text input.
     pub fn resolve_overlay_global(&self, key: &KeyEvent, text_input: bool) -> Option<KeyCommand> {
-        if !key.modifiers.contains(KeyModifiers::CONTROL) {
+        if !key.modifiers.contains(KeyModifiers::CONTROL)
+            || key.modifiers.contains(KeyModifiers::ALT)
+        {
             return None;
         }
         match key.code {
@@ -63,7 +65,7 @@ impl KeyMap {
         let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
         let alt = key.modifiers.contains(KeyModifiers::ALT);
 
-        if ctrl {
+        if ctrl && !alt {
             return match key.code {
                 KeyCode::Char('q') | KeyCode::Char('Q') => Some(KeyCommand::Quit),
                 KeyCode::Char('k')
@@ -90,13 +92,17 @@ impl KeyMap {
             };
         }
 
-        if alt {
+        if alt && !ctrl {
             return match key.code {
                 KeyCode::Char('v') | KeyCode::Char('V') => Some(KeyCommand::OpenImagePreview),
                 KeyCode::Char('m') | KeyCode::Char('M') => Some(KeyCommand::ToggleMouseCapture),
                 KeyCode::Left => Some(KeyCommand::NavigateBack),
                 _ => None,
             };
+        }
+
+        if ctrl && alt {
+            return None;
         }
 
         if key.code == KeyCode::F(5) {

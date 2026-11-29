@@ -1,14 +1,11 @@
 //! Full-screen HD inline terminal image preview modal (`v` / `Alt+V` or clicking `[IMG ...]`).
 
-use bitefoundry_tui_mouse::ScrollbarGeom;
+use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
 use ratatui::{
     layout::Rect,
     style::Style,
     text::{Line, Span},
-    widgets::{
-        Block, BorderType, Borders, Clear, Paragraph, Scrollbar, ScrollbarOrientation,
-        ScrollbarState,
-    },
+    widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
 use unicode_width::UnicodeWidthStr;
@@ -234,7 +231,7 @@ impl ImagePreviewOverlay {
     ) {
         let theme = ui.theme.clone();
         let rect = Self::modal_rect(area);
-        frame.render_widget(Clear, rect);
+        bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
         let proto = ui.graphics_caps.protocol;
@@ -400,14 +397,15 @@ impl ImagePreviewOverlay {
 
             if show_scrollbar {
                 let sb_area = Rect::new(inner.right().saturating_sub(1), inner.y, 1, inner.height);
-                let mut sb_state = ScrollbarState::new(max_scroll_y.saturating_add(1) as usize)
-                    .position(sy as usize);
-                let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-                    .thumb_style(Style::default().fg(theme.accent))
-                    .track_style(theme.muted_style());
-                frame.render_stateful_widget(scrollbar, sb_area, &mut sb_state);
                 let geom =
                     ScrollbarGeom::new(sb_area, total_rows as usize, avail_h as usize, sy as usize);
+                render_scrollbar(
+                    frame.buffer_mut(),
+                    geom,
+                    Style::default().fg(theme.accent),
+                    theme.muted_style(),
+                    ScrollbarStyle::TrackAndThumb,
+                );
                 hitmap.add(
                     sb_area,
                     HitTarget::Scrollbar {

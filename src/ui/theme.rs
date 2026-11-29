@@ -7,10 +7,36 @@
 
 use std::{ops::Deref, path::Path};
 
-use bitefoundry_theme::{NamedThemeResolution, SemanticStyles, TerminalColorTier, ThemeTokens};
+use bitefoundry_theme::{
+    BrandAccent, NamedThemeResolution, SemanticStyles, TerminalColorTier, ThemeTokens,
+};
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::{config::ThemePreset, models::NotionColor};
+
+/// Notion Warm Amber brand DNA (`#D9730D` light / `#F59E0B` dark), overlaid automatically
+/// onto neutral transparent-canvas presets (`editorial-light`, `editorial-dark`, `default`)
+/// via [`SemanticStyles::with_brand_accent`] while preserving colored presets verbatim.
+pub const NOTION_BRAND: BrandAccent = BrandAccent {
+    primary_light: Color::Rgb(217, 115, 13),   // #D9730D
+    primary_dark: Color::Rgb(245, 158, 11),    // #F59E0B
+    secondary_light: Color::Rgb(15, 123, 108), // #0F7B6C
+    secondary_dark: Color::Rgb(77, 171, 154),  // #4DAB9A
+    tertiary_light: Color::Rgb(105, 64, 165),  // #6940A5
+    tertiary_dark: Color::Rgb(180, 142, 232),  // #B48EE8
+    pill_fg_light: Color::Rgb(133, 76, 29),    // #854C1D
+    pill_bg_light: Color::Rgb(250, 222, 201),  // #FADEC9
+    pill_fg_dark: Color::Rgb(253, 211, 132),   // #FDD384
+    pill_bg_dark: Color::Rgb(74, 48, 22),      // #4A3016
+    pill_hover_fg_light: Color::Rgb(255, 255, 255),
+    pill_hover_bg_light: Color::Rgb(217, 115, 13), // #D9730D
+    pill_hover_fg_dark: Color::Rgb(25, 25, 25),    // #191919
+    pill_hover_bg_dark: Color::Rgb(245, 158, 11),  // #F59E0B
+    selected_fg_light: Color::Rgb(55, 53, 47),     // #37352F
+    selected_bg_light: Color::Rgb(253, 236, 200),  // #FDECC8
+    selected_fg_dark: Color::Rgb(254, 243, 199),   // #FEF3C7
+    selected_bg_dark: Color::Rgb(68, 48, 24),      // #443018
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Theme {
@@ -34,13 +60,13 @@ impl Default for Theme {
 }
 
 impl Theme {
-    /// Maps a [`bitefoundry_theme::ThemeTokens`] palette into Notion's TUI [`Theme`].
+    /// Maps a [`bitefoundry_theme::ThemeTokens`] palette into Notion's TUI [`Theme`],
+    /// attaching [`NOTION_BRAND`] via [`SemanticStyles::with_brand_accent`].
     pub fn from_tokens(t: &ThemeTokens) -> Self {
-        Self {
-            styles: SemanticStyles::from_tokens(t),
-            fg: t.fg_primary,
-            muted: t.fg_muted,
-        }
+        let styles = SemanticStyles::with_brand_accent(t.clone(), NOTION_BRAND);
+        let fg = styles.fg_primary;
+        let muted = styles.fg_muted;
+        Self { styles, fg, muted }
     }
 
     /// Exports this [`Theme`] as [`bitefoundry_theme::ThemeTokens`] for shared widgets such as
@@ -296,29 +322,39 @@ mod tests {
     }
 
     #[test]
-    fn from_tokens_and_to_tokens_cover_all_14_builtins_and_terminal_inherit() {
+    fn from_tokens_and_to_tokens_cover_all_16_builtins_and_notion_brand_dna() {
         let catalog = bitefoundry_theme::discover_themes(&[]);
-        assert_eq!(catalog.len(), 14);
+        assert_eq!(catalog.len(), 16);
 
         for entry in catalog.entries() {
             let theme = Theme::from_tokens(&entry.tokens);
+            assert_eq!(theme.brand_accent(), Some(&NOTION_BRAND));
             assert_eq!(theme.is_light, entry.tokens.is_light);
             assert_eq!(theme.no_color, entry.tokens.no_color);
             assert_eq!(theme.ansi16_only, entry.tokens.ansi16_only);
             assert_eq!(theme.bg_canvas, entry.tokens.bg_canvas);
             assert_eq!(theme.bg_sidebar, entry.tokens.bg_sidebar);
             assert_eq!(theme.fg_primary, entry.tokens.fg_primary);
-            assert_eq!(theme.accent, entry.tokens.accent);
 
-            let roundtrip = theme.to_tokens();
-            assert_eq!(roundtrip, entry.tokens);
+            let expected = entry.tokens.with_brand_accent(&NOTION_BRAND, true);
+            assert_eq!(theme.accent, expected.accent);
+            assert_eq!(theme.to_tokens(), expected);
         }
+
+        // Neutral editorial presets pick up Notion Warm Amber BrandAccent (#D9730D / #F59E0B).
+        let ed_light = Theme::from_tokens(&bitefoundry_theme::editorial_light());
+        assert_eq!(ed_light.accent, Color::Rgb(217, 115, 13));
+        assert_eq!(ed_light.border_focus, Color::Rgb(217, 115, 13));
+        let ed_dark = Theme::from_tokens(&bitefoundry_theme::editorial_dark());
+        assert_eq!(ed_dark.accent, Color::Rgb(245, 158, 11));
+        assert_eq!(ed_dark.border_focus, Color::Rgb(245, 158, 11));
 
         let term = Theme::from_tokens(&bitefoundry_theme::terminal_default());
         assert!(!term.no_color);
         assert_eq!(term.bg_canvas, Color::Reset);
         assert_eq!(term.bg_sidebar, Color::Reset);
         assert_eq!(term.fg_primary, Color::Reset);
+        assert_eq!(term.accent, NOTION_BRAND.primary_dark);
     }
 
     #[tokio::test]

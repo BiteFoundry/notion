@@ -21,7 +21,7 @@ use crate::{
 
 #[test]
 fn test_block_live_direct_click_cursor_placement_korean_and_controls_preserved() {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use unicode_width::UnicodeWidthStr;
 
     let (mut app, mut ui) = make_test_app_and_ui();
@@ -479,7 +479,7 @@ async fn test_block_live_enter_splits_sibling_shift_enter_soft_newline_and_coale
         routing::{delete, get},
         Json, Router,
     };
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use std::sync::{Arc, Mutex};
     use tokio::net::TcpListener;
 
@@ -850,7 +850,7 @@ fn test_block_live_markdown_prefix_shortcuts_convert_paragraph_on_the_fly() {
 
 #[test]
 fn test_ctrl_m_toggles_between_rendered_block_live_and_markdown_source_preserving_edits() {
-    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use unicode_width::UnicodeWidthStr;
 
     let (mut app, mut ui) = make_test_app_and_ui();

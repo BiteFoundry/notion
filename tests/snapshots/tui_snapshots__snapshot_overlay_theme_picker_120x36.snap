@@ -9,7 +9,7 @@ expression: rendered
   WORKSPACE                 │  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web] [🔗  Links] [hrefs] [📎  Files]
    ▪ Design System          │
  ▾ ▪ Product Specs          │  Owner: Alex Rivera   Priority:  P0    Status:  In Progress    Tags:  Core   Q4
-   └ ▪ API Architecture    ╭ Theme Picker (14) ─────────────────────────────────────────────╮─────────────────────────
+   └ ▪ API Architecture    ╭ Theme Picker (16) ─────────────────────────────────────────────╮─────────────────────────
    └ ▸ Q4 Launch Plan ★    │ / Type / to filter themes...                                   │
    ▪ Weekly Sync Notes     │  Default (Terminal)       ░░ ██ ██ ██ ░░ [Term]                │ncy & zero-warning CI.
   DATABASES                │▶ Midnight Dark            ██ ██ ██ ██ ██ [Dark]                │
@@ -25,8 +25,8 @@ expression: rendered
                            │  Dracula                  ██ ██ ██ ██ ██ [Dark]                │  │
                            │  Everforest Dark          ██ ██ ██ ██ ██ [Dark]                │──┤
                            │  Rosé Pine                ██ ██ ██ ██ ██ [Dark]                │  │
-                           │                                                                │a │
-                           │                                                                │──┘
+                           │  Editorial Dark           ░░ ██ ██ ██ ██ [Dark]                │a │
+                           │  Editorial Light          ░░ ██ ██ ██ ██ [Light]               │──┘
                            │                                                                │
                            │                                                                │
                            │ ↑/↓ Live Preview · Enter Save · / Filter · Esc Revert          │

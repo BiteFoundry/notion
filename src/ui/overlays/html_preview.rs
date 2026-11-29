@@ -10,14 +10,13 @@ use std::fmt;
 use std::sync::Arc;
 
 use bitefoundry_html::{HtmlEffect, HtmlTheme, HtmlViewSession, SourceKind};
+use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
 use ratatui::{
+    buffer::CellDiffOption,
     layout::Rect,
     style::{Color, Modifier, Style},
     text::{Line, Span},
-    widgets::{
-        Block, BorderType, Borders, Clear, Paragraph, Scrollbar, ScrollbarOrientation,
-        ScrollbarState,
-    },
+    widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
 use unicode_width::UnicodeWidthStr;
@@ -364,7 +363,7 @@ impl HtmlPreviewOverlay {
     ) {
         let theme = ui.theme.clone();
         let rect = Self::modal_rect(area);
-        frame.render_widget(Clear, rect);
+        bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
         let mode_pill = if self.session.raw_mode {
@@ -628,7 +627,7 @@ impl HtmlPreviewOverlay {
                     for col in g_rect.x..g_rect.right() {
                         if let Some(cell) = buf.cell_mut((col, row)) {
                             cell.set_symbol(" ");
-                            cell.set_skip(true);
+                            cell.set_diff_option(CellDiffOption::Skip);
                         }
                     }
                 }
@@ -637,12 +636,14 @@ impl HtmlPreviewOverlay {
 
         if show_scrollbar {
             let sb_area = Rect::new(inner.right().saturating_sub(1), inner.y, 1, body_h);
-            let mut sb_state =
-                ScrollbarState::new(max_scroll.saturating_add(1) as usize).position(sy as usize);
-            let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-                .thumb_style(Style::default().fg(theme.accent))
-                .track_style(theme.muted_style());
-            frame.render_stateful_widget(scrollbar, sb_area, &mut sb_state);
+            let geom = ScrollbarGeom::new(sb_area, total_rows, body_h as usize, sy as usize);
+            render_scrollbar(
+                frame.buffer_mut(),
+                geom,
+                Style::default().fg(theme.accent),
+                theme.muted_style(),
+                ScrollbarStyle::TrackAndThumb,
+            );
         }
 
         if inner.height >= 2 {
@@ -962,7 +963,8 @@ mod tests {
                 hitmap.clear();
                 ov.draw(frame, area, &app, &mut ui, &mut hitmap);
                 if let Some(pg) = ui.pending_pixel_graphics.first() {
-                    frame_cell_skipped = frame.buffer_mut()[(pg.rect.x, pg.rect.y)].skip;
+                    frame_cell_skipped = frame.buffer_mut()[(pg.rect.x, pg.rect.y)].diff_option
+                        == CellDiffOption::Skip;
                 }
             })
             .unwrap();
