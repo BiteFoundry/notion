@@ -475,7 +475,8 @@ async fn sidebar_page_drag_moves_parent_and_root_rejects_descendant_cycle_and_ro
         );
     }
 
-    // 3. Valid move to WorkspaceRoot (__sec_workspace header) sends workspace parent payload.
+    // 3. WorkspaceRoot (__sec_workspace header) is rejected because Notion's move API only accepts
+    //    `page_id` or `data_source_id` parents (never `{ "type": "workspace", "workspace": true }`).
     let _ = draw_frame(&mut app, &mut ui, 120, 36);
     let items2 = app.build_sidebar_items(&ui);
     let child_idx2 = items2.iter().position(|it| it.id == "page-child").unwrap();
@@ -500,12 +501,13 @@ async fn sidebar_page_drag_moves_parent_and_root_rejects_descendant_cycle_and_ro
         &mut app,
         &mut ui,
     );
-    assert_eq!(
-        ui.item_drag
-            .active_feedback()
-            .map(|fb| (fb.valid, fb.position.target().clone())),
-        Some((true, NotionDropTarget::WorkspaceRoot))
-    );
+    let ws_fb = ui
+        .item_drag
+        .active_feedback()
+        .expect("invalid feedback over workspace root");
+    assert!(!ws_fb.valid);
+    assert_eq!(ws_fb.position.target(), &NotionDropTarget::WorkspaceRoot);
+    assert_eq!(ws_fb.label, "Notion API cannot move to root");
     dispatch(
         Action::MouseUp {
             col: ws_header_rect.x + 6,
@@ -514,22 +516,11 @@ async fn sidebar_page_drag_moves_parent_and_root_rejects_descendant_cycle_and_ro
         &mut app,
         &mut ui,
     );
-    assert_eq!(app.effective_parent_page_id("page-child"), None);
-    let msg2 = tokio::time::timeout(std::time::Duration::from_secs(5), ui_rx.recv())
-        .await
-        .expect("timed out waiting for WorkspaceRoot PageMoved")
-        .expect("ui_rx closed");
-    app.handle_ui_msg(&mut ui, msg2);
-    {
-        let moves = captured_moves.lock().unwrap();
-        assert_eq!(moves.len(), 2);
-        assert_eq!(moves[1].0, "page-child");
-        assert_eq!(moves[1].1, "2026-03-11");
-        assert_eq!(
-            moves[1].2,
-            json!({ "parent": { "type": "workspace", "workspace": true } })
-        );
-    }
+    assert_eq!(
+        app.effective_parent_page_id("page-child").as_deref(),
+        Some("page-root")
+    );
+    assert_eq!(captured_moves.lock().unwrap().len(), 1);
 
     // 4. API failure rolls back optimistic parent_id in both memory and SQLite + shows error toast.
     *fail_next.lock().unwrap() = true;
@@ -543,6 +534,11 @@ async fn sidebar_page_drag_moves_parent_and_root_rejects_descendant_cycle_and_ro
         .hitmap
         .region_of(HitTarget::SidebarRow(sibling_idx3))
         .unwrap();
+    let child_idx3 = items3.iter().position(|it| it.id == "page-child").unwrap();
+    let child_rect3 = ui
+        .hitmap
+        .region_of(HitTarget::SidebarRow(child_idx3))
+        .unwrap();
     dispatch(
         Action::MouseClick {
             target: HitTarget::SidebarRow(sibling_idx3),
@@ -554,22 +550,25 @@ async fn sidebar_page_drag_moves_parent_and_root_rejects_descendant_cycle_and_ro
     );
     dispatch(
         Action::MouseDrag {
-            col: ws_header_rect.x + 6,
-            row: ws_header_rect.y,
+            col: child_rect3.x + 6,
+            row: child_rect3.y,
         },
         &mut app,
         &mut ui,
     );
     dispatch(
         Action::MouseUp {
-            col: ws_header_rect.x + 6,
-            row: ws_header_rect.y,
+            col: child_rect3.x + 6,
+            row: child_rect3.y,
         },
         &mut app,
         &mut ui,
     );
-    // Optimistically moved to root before API replies.
-    assert_eq!(app.effective_parent_page_id("page-sibling"), None);
+    // Optimistically moved under page-child before API replies.
+    assert_eq!(
+        app.effective_parent_page_id("page-sibling").as_deref(),
+        Some("page-child")
+    );
 
     let fail_msg = tokio::time::timeout(std::time::Duration::from_secs(5), ui_rx.recv())
         .await

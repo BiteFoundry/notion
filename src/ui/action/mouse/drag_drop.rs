@@ -58,17 +58,11 @@ pub(super) fn handle_item_drop(col: u16, row: u16, app: &mut AppState, ui: &mut 
                 execute_sidebar_page_move(
                     page_id,
                     title,
-                    Some((target_id.clone(), target_title.clone())),
+                    target_id.clone(),
+                    target_title.clone(),
                     app,
                     ui,
                 );
-                false
-            }
-            (
-                NotionDragPayload::SidebarPage { page_id, title, .. },
-                NotionDropTarget::WorkspaceRoot,
-            ) => {
-                execute_sidebar_page_move(page_id, title, None, app, ui);
                 false
             }
             _ => false,
@@ -229,25 +223,23 @@ fn workspace_root_feedback(
                 .map(|r| Rect::new(r.x, r.y, r.width, 1))
         })
         .unwrap_or_else(|| Rect::new(pos.x, pos.y, 1, 1));
-    if current_parent_id.is_none() {
-        DropFeedback::invalid(
-            DropPosition::Into(NotionDropTarget::WorkspaceRoot),
-            rect,
-            "Already at workspace root",
-        )
+    let reason = if current_parent_id.is_none() {
+        "Already at workspace root"
     } else {
-        DropFeedback::valid(
-            DropPosition::Into(NotionDropTarget::WorkspaceRoot),
-            rect,
-            "Workspace Root",
-        )
-    }
+        "Notion API cannot move to root"
+    };
+    DropFeedback::invalid(
+        DropPosition::Into(NotionDropTarget::WorkspaceRoot),
+        rect,
+        reason,
+    )
 }
 
 fn execute_sidebar_page_move(
     page_id: String,
     page_title: String,
-    target_parent: Option<(String, String)>,
+    target_id: String,
+    target_title: String,
     app: &mut AppState,
     ui: &mut UiState,
 ) {
@@ -260,32 +252,18 @@ fn execute_sidebar_page_move(
         return;
     };
 
-    if let Some((ref target_id, _)) = target_parent {
-        if target_id == &page_id || app.is_descendant_page(&page_id, target_id) {
-            ui.warning("Cannot move into descendant");
-            return;
-        }
+    if target_id == page_id || app.is_descendant_page(&page_id, &target_id) {
+        ui.warning("Cannot move into descendant");
+        return;
     }
 
-    let (new_parent_type, new_parent_id, parent_json, target_label) = match target_parent {
-        Some((target_id, target_title)) => {
-            if ui.collapsed_nodes.remove(&target_id) {
-                ui.collapsed_gen = ui.collapsed_gen.wrapping_add(1);
-            }
-            (
-                "page_id",
-                Some(target_id.clone()),
-                json!({ "type": "page_id", "page_id": target_id }),
-                target_title,
-            )
-        }
-        None => (
-            "workspace",
-            None,
-            json!({ "type": "workspace", "workspace": true }),
-            "Workspace Root".to_string(),
-        ),
-    };
+    if ui.collapsed_nodes.remove(&target_id) {
+        ui.collapsed_gen = ui.collapsed_gen.wrapping_add(1);
+    }
+    let new_parent_type = "page_id";
+    let new_parent_id = Some(target_id.clone());
+    let parent_json = json!({ "type": "page_id", "page_id": target_id });
+    let target_label = target_title;
 
     if let Some(p) = app.pages.iter_mut().find(|p| p.id == page_id) {
         p.parent_type = new_parent_type.to_string();
