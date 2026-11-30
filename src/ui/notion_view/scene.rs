@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use bitefoundry_html::layout::{wrap_styled_spans, WrapPrefix};
+use bitefoundry_tui_chrome::cache::SegmentedLineStream;
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -21,7 +22,7 @@ use crate::{
 use super::{
     block_editor::render_active_block_editor_lines,
     cache::{
-        compute_theme_sig, render_block_cached, ActiveBlockRenderInfo, CanvasSegment,
+        compute_theme_sig, render_block_cached, ActiveBlockRenderInfo, CanvasSegmentMeta,
         PageCanvasScene, RenderedCanvasLine, BLOCK_RENDER_CACHE,
     },
     short_timestamp,
@@ -238,12 +239,9 @@ pub(super) fn build_page_canvas_scene(
     ));
     header_lines.push(RenderedCanvasLine::new(Line::from(""), None));
 
-    let mut segments: Vec<CanvasSegment> = Vec::with_capacity(visible.len() + 2);
-    let mut prefix_sums: Vec<usize> = Vec::with_capacity(visible.len() + 2);
+    let mut stream = SegmentedLineStream::<RenderedCanvasLine, CanvasSegmentMeta>::builder();
     let mut block_ranges: Vec<Option<(usize, usize)>> = Vec::with_capacity(visible.len());
-    let mut cum_lines = header_lines.len();
-    segments.push(CanvasSegment::Static(Arc::from(header_lines)));
-    prefix_sums.push(cum_lines);
+    stream.push_segment(CanvasSegmentMeta::Static, Arc::from(header_lines));
 
     // Interactive Blocks
     if visible.is_empty() {
@@ -256,18 +254,14 @@ pub(super) fn build_page_canvas_scene(
                 .into_iter()
                 .map(|line| RenderedCanvasLine::new(line, None))
                 .collect();
-        if !notice_lines.is_empty() {
-            cum_lines += notice_lines.len();
-            segments.push(CanvasSegment::Static(Arc::from(notice_lines)));
-            prefix_sums.push(cum_lines);
-        }
+        stream.push_segment(CanvasSegmentMeta::Static, Arc::from(notice_lines));
     } else {
         BLOCK_RENDER_CACHE.with_borrow_mut(|cache| {
             cache.bump_frame();
         });
         for (idx, vblk) in visible.iter().enumerate() {
             let is_active_edit = active_bed.is_some_and(|b| b.block_id == vblk.block.id);
-            let start_line = cum_lines;
+            let start_line = stream.total_lines();
             if let Some(bed) = active_bed.filter(|_| is_active_edit) {
                 let mut edit_lines: Vec<RenderedCanvasLine> = Vec::new();
                 let info = render_active_block_editor_lines(
@@ -299,20 +293,19 @@ pub(super) fn build_page_canvas_scene(
                 let text_line_offset = info.text_start_line.saturating_sub(start_line);
                 let count = edit_lines.len();
                 if count > 0 {
-                    cum_lines += count;
-                    let end_line = cum_lines - 1;
+                    let end_line = stream.push_segment(
+                        CanvasSegmentMeta::Block {
+                            visible_idx: idx,
+                            block_id: vblk.block.id.clone(),
+                            first_prefix_w: info.prefix_w,
+                            cont_prefix_w: info.prefix_w,
+                            text_width: info.wrap_w,
+                            has_leading_toggle,
+                            text_line_offset,
+                        },
+                        Arc::from(edit_lines),
+                    ) - 1;
                     block_ranges.push(Some((start_line, end_line)));
-                    segments.push(CanvasSegment::Block {
-                        visible_idx: idx,
-                        block_id: vblk.block.id.clone(),
-                        lines: Arc::from(edit_lines),
-                        first_prefix_w: info.prefix_w,
-                        cont_prefix_w: info.prefix_w,
-                        text_width: info.wrap_w,
-                        has_leading_toggle,
-                        text_line_offset,
-                    });
-                    prefix_sums.push(cum_lines);
                 } else {
                     block_ranges.push(None);
                 }
@@ -321,20 +314,19 @@ pub(super) fn build_page_canvas_scene(
                 let rendered = render_block_cached(vblk, false, content_w, ui, theme, theme_sig);
                 let count = rendered.lines.len();
                 if count > 0 {
-                    cum_lines += count;
-                    let end_line = cum_lines - 1;
+                    let end_line = stream.push_segment(
+                        CanvasSegmentMeta::Block {
+                            visible_idx: idx,
+                            block_id: vblk.block.id.clone(),
+                            first_prefix_w: rendered.first_prefix_w,
+                            cont_prefix_w: rendered.cont_prefix_w,
+                            text_width: rendered.text_width,
+                            has_leading_toggle: rendered.has_leading_toggle,
+                            text_line_offset: rendered.text_line_offset,
+                        },
+                        rendered.lines,
+                    ) - 1;
                     block_ranges.push(Some((start_line, end_line)));
-                    segments.push(CanvasSegment::Block {
-                        visible_idx: idx,
-                        block_id: vblk.block.id.clone(),
-                        lines: rendered.lines,
-                        first_prefix_w: rendered.first_prefix_w,
-                        cont_prefix_w: rendered.cont_prefix_w,
-                        text_width: rendered.text_width,
-                        has_leading_toggle: rendered.has_leading_toggle,
-                        text_line_offset: rendered.text_line_offset,
-                    });
-                    prefix_sums.push(cum_lines);
                 } else {
                     block_ranges.push(None);
                 }
@@ -344,8 +336,7 @@ pub(super) fn build_page_canvas_scene(
 
     PageCanvasScene {
         theme_sig,
-        segments: Arc::from(segments),
-        prefix_sums: Arc::from(prefix_sums),
+        stream: stream.build(),
         block_ranges: Arc::from(block_ranges),
         visible_blocks: Arc::from(visible),
         active_block_edit,

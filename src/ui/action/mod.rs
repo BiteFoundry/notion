@@ -506,12 +506,7 @@ pub(super) fn copy_to_clipboard(text: &str, ok_msg: &str, ui: &mut UiState) {
     }
     #[cfg(not(test))]
     {
-        let seq = if std::env::var_os("TMUX").is_some() {
-            bitefoundry_tui_mouse::encode_osc52_tmux(text)
-        } else {
-            bitefoundry_tui_mouse::encode_osc52(text)
-        };
-        ui.pending_osc52 = Some(seq);
+        ui.pending_osc52 = Some(bitefoundry_tui_mouse::encode_osc52_auto(text));
         match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text.to_string())) {
             Ok(()) => ui.success(ok_msg),
             Err(err) => ui.error(format!("Clipboard error: {err}")),

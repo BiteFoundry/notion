@@ -2,8 +2,9 @@ use std::cell::RefCell;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use bitefoundry_tui_chrome::cache::{DualHasher, FrameLruCache, SegmentedLineStream};
 use ratatui::{layout::Rect, text::Line};
-use rustc_hash::{FxHashMap, FxHasher};
+use rustc_hash::{FxBuildHasher, FxHasher};
 use smallvec::SmallVec;
 
 use crate::{
@@ -84,81 +85,40 @@ pub(super) struct RenderedBlock {
     pub(super) text_line_offset: usize,
 }
 
-pub(super) struct BlockRenderCache {
-    entries: FxHashMap<BlockRenderKey, (u64, u64, RenderedBlock)>,
-    frame_clock: u64,
-    access_seq: u64,
-}
+pub(super) struct BlockRenderCache(FrameLruCache<BlockRenderKey, RenderedBlock, FxBuildHasher>);
 
 impl BlockRenderCache {
     pub(super) fn new() -> Self {
-        Self {
-            entries: FxHashMap::default(),
-            frame_clock: 0,
-            access_seq: 0,
-        }
+        Self(FrameLruCache::with_capacity_and_hasher(
+            BLOCK_RENDER_CACHE_MAX,
+            FxBuildHasher,
+        ))
     }
 
     pub(super) fn bump_frame(&mut self) -> u64 {
-        self.frame_clock = self.frame_clock.wrapping_add(1);
-        self.frame_clock
+        self.0.bump_frame()
     }
 
-    fn next_seq(&mut self) -> u64 {
-        self.access_seq = self.access_seq.wrapping_add(1);
-        self.access_seq
+    pub(super) fn frame(&self) -> u64 {
+        self.0.frame()
     }
 
     pub(super) fn get(&mut self, key: &BlockRenderKey, frame: u64) -> Option<RenderedBlock> {
-        let seq = self.next_seq();
-        let entry = self.entries.get_mut(key)?;
-        entry.0 = frame;
-        entry.1 = seq;
-        Some(entry.2.clone())
+        self.0.get_cloned(key, frame)
     }
 
     pub(super) fn insert(&mut self, key: BlockRenderKey, frame: u64, val: RenderedBlock) {
-        let seq = self.next_seq();
-        self.entries.insert(key, (frame, seq, val));
-        if self.entries.len() > BLOCK_RENDER_CACHE_MAX {
-            self.evict_half(frame);
-        }
-    }
-
-    fn evict_half(&mut self, current_frame: u64) {
-        let target_keep = BLOCK_RENDER_CACHE_MAX / 2;
-        if self.entries.len() <= target_keep {
-            return;
-        }
-        let current_frame_count = self
-            .entries
-            .values()
-            .filter(|(f, _, _)| *f == current_frame)
-            .count();
-        let old_count = self.entries.len() - current_frame_count;
-        if old_count > 0
-            && current_frame_count > target_keep
-            && current_frame_count <= BLOCK_RENDER_CACHE_MAX
-        {
-            self.entries.retain(|_, (f, _, _)| *f == current_frame);
-            return;
-        }
-
-        let mut seqs: Vec<u64> = self.entries.values().map(|(_, seq, _)| *seq).collect();
-        let pivot_idx = seqs.len().saturating_sub(target_keep);
-        let (_, pivot, _) = seqs.select_nth_unstable(pivot_idx);
-        let cutoff = *pivot;
-        self.entries.retain(|_, (_, seq, _)| *seq >= cutoff);
+        self.0.insert(key, frame, val);
     }
 
     #[cfg(test)]
     pub(super) fn clear(&mut self) {
-        self.entries.clear();
+        self.0.clear();
     }
 
     #[cfg(test)]
     pub(super) fn len(&self) -> usize {
-        self.entries.len()
+        self.0.len()
     }
 }
 
@@ -169,33 +129,33 @@ thread_local! {
 }
 
 pub(super) fn compute_theme_sig(theme: &Theme) -> u64 {
-    let mut h = FxHasher::default();
-    theme.no_color.hash(&mut h);
-    theme.ansi16_only.hash(&mut h);
-    theme.is_light.hash(&mut h);
-    theme.bg_canvas.hash(&mut h);
-    theme.bg_header.hash(&mut h);
-    theme.bg_card.hash(&mut h);
-    theme.bg_code.hash(&mut h);
-    theme.bg_elevated.hash(&mut h);
-    theme.bg_selected.hash(&mut h);
-    theme.fg_primary.hash(&mut h);
-    theme.fg_secondary.hash(&mut h);
-    theme.fg_muted.hash(&mut h);
-    theme.fg_subtle.hash(&mut h);
-    theme.accent.hash(&mut h);
-    theme.accent_soft.hash(&mut h);
-    theme.success.hash(&mut h);
-    theme.warning.hash(&mut h);
-    theme.error.hash(&mut h);
-    theme.code_fg.hash(&mut h);
-    theme.border.hash(&mut h);
-    theme.divider.hash(&mut h);
-    theme.selection_bg.hash(&mut h);
-    theme.selection_fg.hash(&mut h);
-    theme.fg.hash(&mut h);
-    theme.muted.hash(&mut h);
-    h.finish()
+    let mut h = DualHasher::new(0x5448_454D_4553_4947);
+    h.write_hash(&theme.no_color);
+    h.write_hash(&theme.ansi16_only);
+    h.write_hash(&theme.is_light);
+    h.write_hash(&theme.bg_canvas);
+    h.write_hash(&theme.bg_header);
+    h.write_hash(&theme.bg_card);
+    h.write_hash(&theme.bg_code);
+    h.write_hash(&theme.bg_elevated);
+    h.write_hash(&theme.bg_selected);
+    h.write_hash(&theme.fg_primary);
+    h.write_hash(&theme.fg_secondary);
+    h.write_hash(&theme.fg_muted);
+    h.write_hash(&theme.fg_subtle);
+    h.write_hash(&theme.accent);
+    h.write_hash(&theme.accent_soft);
+    h.write_hash(&theme.success);
+    h.write_hash(&theme.warning);
+    h.write_hash(&theme.error);
+    h.write_hash(&theme.code_fg);
+    h.write_hash(&theme.border);
+    h.write_hash(&theme.divider);
+    h.write_hash(&theme.selection_bg);
+    h.write_hash(&theme.selection_fg);
+    h.write_hash(&theme.fg);
+    h.write_hash(&theme.muted);
+    h.finish_mixed()
 }
 
 fn compute_block_render_key(
@@ -288,7 +248,7 @@ pub(super) fn render_block_cached(
 ) -> RenderedBlock {
     let key = compute_block_render_key(vblk, selected, content_w, ui, theme_sig);
     BLOCK_RENDER_CACHE.with_borrow_mut(|cache| {
-        let frame = cache.frame_clock;
+        let frame = cache.frame();
         if let Some(hit) = cache.get(&key, frame) {
             return hit;
         }
@@ -362,12 +322,11 @@ pub(crate) struct PageCanvasSceneCache {
 }
 
 #[derive(Clone)]
-pub(super) enum CanvasSegment {
-    Static(Arc<[RenderedCanvasLine]>),
+pub(super) enum CanvasSegmentMeta {
+    Static,
     Block {
         visible_idx: usize,
         block_id: String,
-        lines: Arc<[RenderedCanvasLine]>,
         first_prefix_w: u16,
         cont_prefix_w: u16,
         text_width: u16,
@@ -378,9 +337,7 @@ pub(super) enum CanvasSegment {
 
 pub(super) struct PageCanvasScene {
     pub(super) theme_sig: u64,
-    pub(super) segments: Arc<[CanvasSegment]>,
-    /// Cumulative line counts per segment: `prefix_sums[i]` = total lines in `segments[0..=i]`.
-    pub(super) prefix_sums: Arc<[usize]>,
+    pub(super) stream: SegmentedLineStream<RenderedCanvasLine, CanvasSegmentMeta>,
     /// Inclusive `(start_line, end_line)` for each visible block index (`None` if zero lines).
     pub(super) block_ranges: Arc<[Option<(usize, usize)>]>,
     pub(super) visible_blocks: Arc<[VisibleBlock]>,
@@ -390,7 +347,7 @@ pub(super) struct PageCanvasScene {
 impl PageCanvasScene {
     #[inline]
     pub(super) fn total_lines(&self) -> usize {
-        self.prefix_sums.last().copied().unwrap_or(0)
+        self.stream.total_lines()
     }
 
     #[inline]
@@ -399,41 +356,21 @@ impl PageCanvasScene {
     }
 
     /// Visits only visible lines in `scroll..(scroll + view_h)` in O(log S + view_h)
-    /// using binary search (`partition_point`) over `prefix_sums`.
+    /// via [`SegmentedLineStream::for_each_visible_line`].
     pub(super) fn for_each_visible_line(
         &self,
         scroll: usize,
         view_h: usize,
         mut f: impl FnMut(usize, Option<usize>, usize, &RenderedCanvasLine),
     ) {
-        let total = self.total_lines();
-        let end = scroll.saturating_add(view_h).min(total);
-        if scroll >= end {
-            return;
-        }
-        let mut seg_idx = self.prefix_sums.partition_point(|&cum| cum <= scroll);
-        let mut global_idx = scroll;
-        while global_idx < end && seg_idx < self.segments.len() {
-            let seg_start = if seg_idx == 0 {
-                0
-            } else {
-                self.prefix_sums[seg_idx - 1]
-            };
-            let local_start = global_idx.saturating_sub(seg_start);
-            let (seg_block_idx, lines): (Option<usize>, &[RenderedCanvasLine]) =
-                match &self.segments[seg_idx] {
-                    CanvasSegment::Static(lines) => (None, lines),
-                    CanvasSegment::Block {
-                        visible_idx, lines, ..
-                    } => (Some(*visible_idx), lines),
+        self.stream
+            .for_each_visible_line(scroll, view_h, |global_idx, local_idx, meta, line| {
+                let seg_block_idx = match meta {
+                    CanvasSegmentMeta::Static => None,
+                    CanvasSegmentMeta::Block { visible_idx, .. } => Some(*visible_idx),
                 };
-            let take = (end - global_idx).min(lines.len().saturating_sub(local_start));
-            for (i, line) in lines[local_start..local_start + take].iter().enumerate() {
-                f(global_idx, seg_block_idx, local_start + i, line);
-                global_idx += 1;
-            }
-            seg_idx += 1;
-        }
+                f(global_idx, seg_block_idx, local_idx, line);
+            });
     }
 
     /// Collects `CanvasBlockLayout` entries ONLY for block segments intersecting `scroll..view_end`
@@ -450,19 +387,21 @@ impl PageCanvasScene {
         if scroll >= view_end {
             return;
         }
-        let mut seg_idx = self.prefix_sums.partition_point(|&cum| cum <= scroll);
-        while seg_idx < self.segments.len() {
+        let prefix_sums = self.stream.prefix_sums();
+        let segments = self.stream.segments();
+        let mut seg_idx = prefix_sums.partition_point(|&cum| cum <= scroll);
+        while seg_idx < segments.len() {
             let seg_start = if seg_idx == 0 {
                 0
             } else {
-                self.prefix_sums[seg_idx - 1]
+                prefix_sums[seg_idx - 1]
             };
             if seg_start >= view_end {
                 break;
             }
-            let seg_end_excl = self.prefix_sums[seg_idx];
+            let seg_end_excl = prefix_sums[seg_idx];
             if seg_end_excl > seg_start {
-                if let CanvasSegment::Block {
+                if let CanvasSegmentMeta::Block {
                     visible_idx,
                     ref block_id,
                     first_prefix_w,
@@ -470,8 +409,7 @@ impl PageCanvasScene {
                     text_width,
                     has_leading_toggle,
                     text_line_offset,
-                    ..
-                } = self.segments[seg_idx]
+                } = segments[seg_idx].0
                 {
                     let end_line = seg_end_excl - 1;
                     let text_start_line = seg_start.saturating_add(text_line_offset).min(end_line);
@@ -506,16 +444,14 @@ impl PageCanvasScene {
     #[cfg(test)]
     pub(super) fn flatten_lines(&self) -> Vec<(Line<'static>, Option<HitTarget>)> {
         let mut out = Vec::with_capacity(self.total_lines());
-        for seg in self.segments.iter() {
-            match seg {
-                CanvasSegment::Static(lines) => {
+        for (meta, lines) in self.stream.segments() {
+            match meta {
+                CanvasSegmentMeta::Static => {
                     for l in lines.iter() {
                         out.push((l.line.clone(), l.target));
                     }
                 }
-                CanvasSegment::Block {
-                    visible_idx, lines, ..
-                } => {
+                CanvasSegmentMeta::Block { visible_idx, .. } => {
                     for l in lines.iter() {
                         out.push((
                             l.line.clone(),
@@ -533,9 +469,9 @@ impl PageCanvasScene {
     pub(super) fn flatten_inline_hits(&self) -> Vec<(usize, u16, u16, HitTarget)> {
         let mut out = Vec::new();
         let mut line_idx = 0usize;
-        for seg in self.segments.iter() {
-            match seg {
-                CanvasSegment::Static(lines) => {
+        for (meta, lines) in self.stream.segments() {
+            match meta {
+                CanvasSegmentMeta::Static => {
                     for l in lines.iter() {
                         for &(rx, w, hit) in &l.inline_hits {
                             out.push((line_idx, rx, w, hit));
@@ -543,9 +479,7 @@ impl PageCanvasScene {
                         line_idx += 1;
                     }
                 }
-                CanvasSegment::Block {
-                    visible_idx, lines, ..
-                } => {
+                CanvasSegmentMeta::Block { visible_idx, .. } => {
                     for l in lines.iter() {
                         for &(rx, w, hit) in &l.inline_hits {
                             out.push((

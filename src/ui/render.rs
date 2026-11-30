@@ -225,7 +225,7 @@ fn draw_status_bar(
 
     let mut left_spans: Vec<Span<'static>> = Vec::new();
     if let Some(toast) = ui.toasts.latest() {
-        let fg = match toast.kind {
+        let fg = match toast.level {
             ToastKind::Info => theme.accent_soft,
             ToastKind::Success => theme.success,
             ToastKind::Warning => theme.warning,

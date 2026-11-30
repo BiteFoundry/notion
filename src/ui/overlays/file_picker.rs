@@ -562,11 +562,8 @@ fn read_dir_entries(dir: &Path) -> std::io::Result<Vec<FilePickerEntry>> {
 
 /// Parses newline-delimited output from `zoxide query -l` into existing directory paths.
 pub fn parse_zoxide_output(stdout: &str) -> Vec<PathBuf> {
-    stdout
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(PathBuf::from)
+    bitefoundry_tui_chrome::parse_zoxide_output(stdout)
+        .into_iter()
         .filter(|p| p.is_dir())
         .collect()
 }
