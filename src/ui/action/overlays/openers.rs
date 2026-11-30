@@ -91,6 +91,11 @@ fn open_context_menu(col: u16, row: u16, app: &mut AppState, ui: &mut UiState) {
 }
 
 fn handle_right_click(col: u16, row: u16, app: &mut AppState, ui: &mut UiState) {
+    if ui.item_drag.is_active() {
+        ui.item_drag.cancel();
+        return;
+    }
+    ui.item_drag.cancel();
     if !ui.overlays.is_empty() {
         return;
     }
@@ -102,7 +107,7 @@ fn handle_right_click(col: u16, row: u16, app: &mut AppState, ui: &mut UiState) 
             app.snap_sidebar_selection(ui);
             ContextTarget::Sidebar
         }
-        Some(HitTarget::Pane(Focus::Sidebar)) => {
+        Some(HitTarget::Pane(Focus::Sidebar)) | Some(HitTarget::SidebarWorkspaceRoot) => {
             ui.focus = Focus::Sidebar;
             app.snap_sidebar_selection(ui);
             ContextTarget::Sidebar

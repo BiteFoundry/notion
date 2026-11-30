@@ -221,3 +221,14 @@ async fn test_integration_token_and_oauth_exchange_against_mock_server() {
 
     server.abort();
 }
+
+#[tokio::test]
+async fn unauthenticated_access_token_returns_not_authenticated_error_code() {
+    let auth = AuthManager::unauthenticated(AppConfig::default());
+    let err = auth.access_token().await.unwrap_err();
+    assert!(is_unauthenticated_error(&err));
+    let coded = err
+        .downcast_ref::<crate::models::CodedError>()
+        .expect("expected CodedError");
+    assert_eq!(coded.code, "not_authenticated");
+}

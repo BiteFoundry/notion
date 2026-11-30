@@ -17,8 +17,8 @@ use bitefoundry_media::pixel_layer::{flush_kitty_cleanup_if_used, PixelLayerTrac
 #[cfg(test)]
 use bitefoundry_tui_chrome::terminal::{event_invalidates_hitmap, next_loop_deadline};
 use bitefoundry_tui_chrome::terminal::{
-    install_panic_hook, register_panic_cleanup, EventReader, FramePacer, TermEventBacklog,
-    TerminalGuard, TerminalOptions,
+    install_panic_hook, open_resilient_terminal, register_panic_cleanup, EventReader, FramePacer,
+    SafeCursorBackend, TermEventBacklog, TerminalGuard, TerminalOptions,
 };
 #[cfg(test)]
 use bitefoundry_tui_chrome::WHICH_KEY_TIMEOUT;
@@ -47,7 +47,7 @@ use input::EventLoopState;
 use pixels::draw_frame;
 use sync_bridge::spawn_sync_supervisor;
 
-type TuiTerminal = Terminal<CrosstermBackend<BufWriter<Stdout>>>;
+type TuiTerminal = Terminal<SafeCursorBackend<CrosstermBackend<BufWriter<Stdout>>>>;
 
 const SPINNER_TICK_INTERVAL: Duration = Duration::from_millis(120);
 
@@ -71,8 +71,7 @@ fn enter_terminal(
     let graphics_caps = img_preview::probe_terminal_graphics_caps(image_protocol);
     guard.set_mouse_capture(true)?;
 
-    let backend = CrosstermBackend::new(BufWriter::with_capacity(64 * 1024, io::stdout()));
-    let mut terminal = Terminal::new(backend)?;
+    let mut terminal = open_resilient_terminal(BufWriter::with_capacity(64 * 1024, io::stdout()))?;
     terminal.hide_cursor()?;
     terminal.clear()?;
     Ok((guard, terminal, graphics_caps))

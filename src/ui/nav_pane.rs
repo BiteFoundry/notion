@@ -102,6 +102,9 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
                 .style(Style::default().bg(theme.bg_sidebar)),
                 row_rect,
             );
+            if item.id == "__sec_workspace" {
+                hitmap.add_line(area.x, y, content_w, HitTarget::SidebarWorkspaceRoot);
+            }
             continue;
         }
 

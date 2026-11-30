@@ -54,6 +54,7 @@ pub(super) enum ActiveOutcome {
         http_requests: usize,
     },
     Database(Box<ActiveDatabaseOutcome>),
+    Unauthenticated,
     Err,
 }
 
@@ -65,6 +66,7 @@ pub(super) struct ActiveDone {
 pub(super) struct TreeDone {
     pub(super) loud: bool,
     pub(super) profile_loaded: bool,
+    pub(super) unauthenticated: bool,
     pub(super) result: Option<(TreeDigest, Option<WorkspaceTree>)>,
 }
 
@@ -113,8 +115,21 @@ pub(super) async fn run_tree_refresh(
         Ok(result) => TreeDone {
             loud,
             profile_loaded,
+            unauthenticated: false,
             result: Some(result),
         },
+        Err(err) if crate::auth::is_unauthenticated_error(&err) => {
+            let _ = event_tx.send(CoreEvent::SyncStateChanged {
+                busy: false,
+                summary: "Not signed in".to_string(),
+            });
+            TreeDone {
+                loud,
+                profile_loaded,
+                unauthenticated: true,
+                result: None,
+            }
+        }
         Err(err) => {
             let _ = event_tx.send(CoreEvent::SyncError(err.to_string()));
             let _ = event_tx.send(CoreEvent::SyncStateChanged {
@@ -124,6 +139,7 @@ pub(super) async fn run_tree_refresh(
             TreeDone {
                 loud,
                 profile_loaded,
+                unauthenticated: false,
                 result: None,
             }
         }
@@ -173,6 +189,13 @@ pub(super) async fn run_page_refresh(
                 fetched_body,
                 http_requests,
             }
+        }
+        Err(err) if crate::auth::is_unauthenticated_error(&err) => {
+            let _ = event_tx.send(CoreEvent::SyncStateChanged {
+                busy: false,
+                summary: "Not signed in".to_string(),
+            });
+            ActiveOutcome::Unauthenticated
         }
         Err(err) => {
             let _ = event_tx.send(CoreEvent::SyncError(err.to_string()));
@@ -236,6 +259,13 @@ pub(super) async fn run_db_refresh(
                 rows_truncated,
                 changed,
             }))
+        }
+        Err(err) if crate::auth::is_unauthenticated_error(&err) => {
+            let _ = event_tx.send(CoreEvent::SyncStateChanged {
+                busy: false,
+                summary: "Not signed in".to_string(),
+            });
+            ActiveOutcome::Unauthenticated
         }
         Err(err) => {
             let _ = event_tx.send(CoreEvent::SyncError(err.to_string()));

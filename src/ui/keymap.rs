@@ -51,7 +51,9 @@ impl KeyMap {
             return None;
         }
         match key.code {
-            KeyCode::Char('q') | KeyCode::Char('Q') => Some(KeyCommand::Quit),
+            KeyCode::Char('q') | KeyCode::Char('Q') | KeyCode::Char('c') | KeyCode::Char('C') => {
+                Some(KeyCommand::Quit)
+            }
             KeyCode::Char('d') | KeyCode::Char('D') if !text_input => {
                 Some(KeyCommand::SmoothScrollDown)
             }
@@ -68,7 +70,10 @@ impl KeyMap {
 
         if ctrl && !alt {
             return match key.code {
-                KeyCode::Char('q') | KeyCode::Char('Q') => Some(KeyCommand::Quit),
+                KeyCode::Char('q')
+                | KeyCode::Char('Q')
+                | KeyCode::Char('c')
+                | KeyCode::Char('C') => Some(KeyCommand::Quit),
                 KeyCode::Char('k')
                 | KeyCode::Char('K')
                 | KeyCode::Char('p')

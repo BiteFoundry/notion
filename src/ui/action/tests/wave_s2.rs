@@ -322,14 +322,28 @@ async fn s2_3_destructive_archive_confirm_requires_shift_y_and_standard_quit_acc
     dispatch(shift_y, &mut app, &mut ui);
     assert!(ui.overlays.is_empty());
 
-    // 3. Safe local QuitConfirm stays ConfirmFriction::Standard and accepts Enter.
-    dispatch(Action::QuitConfirm, &mut app, &mut ui);
+    // 3. Safe local QuitConfirm exits immediately on a clean idle screen, and stays
+    //    ConfirmFriction::Standard (accepting Enter) when unsaved inline edits exist.
+    assert!(
+        dispatch(Action::QuitConfirm, &mut app, &mut ui),
+        "clean idle QuitConfirm must exit immediately without modal"
+    );
+    assert!(ui.overlays.is_empty());
+
+    app.open_page("page-root", &mut ui, false);
+    assert!(app.open_inline_editor(&mut ui));
+    dispatch(Action::Input('!'), &mut app, &mut ui);
+    assert!(ui.has_unsaved_edits());
+    assert!(
+        !dispatch(Action::QuitConfirm, &mut app, &mut ui),
+        "QuitConfirm with unsaved edits must prompt before exiting"
+    );
     assert!(matches!(
         ui.overlays.last(),
         Some(Overlay::Confirm(d)) if d.spec.friction == ConfirmFriction::Standard
     ));
     let enter =
-        resolve_key_with_leader(press(KeyCode::Enter, KeyModifiers::NONE), &mut ui, true).unwrap();
+        resolve_key_with_leader(press(KeyCode::Enter, KeyModifiers::NONE), &mut ui, false).unwrap();
     let should_quit = dispatch(enter, &mut app, &mut ui);
     assert!(should_quit);
 }

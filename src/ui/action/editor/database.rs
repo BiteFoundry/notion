@@ -71,12 +71,6 @@ fn board_move_card_next_column(app: &mut AppState, ui: &mut UiState) {
     }
     app.clamp_db_selection(ui);
     let cur_col_idx = ui.db_board_col;
-    let Some(cur_col) = cols.get(cur_col_idx) else {
-        return;
-    };
-    let Some(card) = cur_col.cards.get(ui.db_board_row).cloned() else {
-        return;
-    };
     let Some(next_col_idx) = (1..cols.len())
         .map(|step| (cur_col_idx + step) % cols.len())
         .find(|&idx| !cols[idx].is_synthetic)
@@ -84,7 +78,33 @@ fn board_move_card_next_column(app: &mut AppState, ui: &mut UiState) {
         ui.info("No other valid status columns to move card into");
         return;
     };
-    let target_col = &cols[next_col_idx];
+    board_move_card_to_column(cur_col_idx, ui.db_board_row, next_col_idx, app, ui);
+}
+
+pub(in crate::ui::action) fn board_move_card_to_column(
+    src_col_idx: usize,
+    src_row_idx: usize,
+    dst_col_idx: usize,
+    app: &mut AppState,
+    ui: &mut UiState,
+) -> bool {
+    let cols = app.build_board_columns(ui);
+    if src_col_idx == dst_col_idx {
+        return false;
+    }
+    let Some(cur_col) = cols.get(src_col_idx) else {
+        return false;
+    };
+    let Some(card) = cur_col.cards.get(src_row_idx).cloned() else {
+        return false;
+    };
+    let Some(target_col) = cols.get(dst_col_idx) else {
+        return false;
+    };
+    if target_col.is_synthetic {
+        ui.info("Cannot move card into an unsynced status column");
+        return false;
+    }
     let prop_name = target_col.property_name.clone();
     let prop_type = target_col.property_type.clone();
     let target_status = target_col.label.clone();
@@ -95,8 +115,8 @@ fn board_move_card_next_column(app: &mut AppState, ui: &mut UiState) {
         json!({ prop_name: { "select": { "name": target_status } } })
     };
 
-    let prev_col = ui.db_board_col;
-    let prev_row = ui.db_board_row;
+    let prev_col = src_col_idx;
+    let prev_row = src_row_idx;
     let client = app.client.clone();
     let storage = app.storage.clone();
     let ui_tx = app.ui_tx.clone();
@@ -132,6 +152,7 @@ fn board_move_card_next_column(app: &mut AppState, ui: &mut UiState) {
             }
         }
     });
-    ui.db_board_col = next_col_idx;
+    ui.db_board_col = dst_col_idx;
     ui.db_board_row = 0;
+    true
 }

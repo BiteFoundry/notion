@@ -201,6 +201,49 @@ impl AppState {
         ui.error(format!("move card: {error}"));
     }
 
+    pub(super) fn handle_page_moved_msg(
+        &mut self,
+        ui: &mut UiState,
+        _page_id: &str,
+        page_title: &str,
+        target_label: &str,
+    ) {
+        ui.tasks.finish("move page", None);
+        self.sync_ctrl.request(SyncCommand::RefreshTree);
+        ui.success(format!("Moved '{page_title}' -> {target_label}"));
+    }
+
+    pub(super) fn handle_page_move_failed_msg(
+        &mut self,
+        ui: &mut UiState,
+        page_id: &str,
+        prev_parent_type: String,
+        prev_parent_id: Option<String>,
+        error: String,
+    ) {
+        ui.tasks.finish("move page", Some(error.clone()));
+        if let Some(p) = self.pages.iter_mut().find(|p| p.id == page_id) {
+            p.parent_type = prev_parent_type.clone();
+            p.parent_id = prev_parent_id.clone();
+        }
+        if let Some(ref mut detail) = self.active_page_detail {
+            if detail.page.id == page_id {
+                detail.page.parent_type = prev_parent_type.clone();
+                detail.page.parent_id = prev_parent_id.clone();
+                self.bump_blocks_gen();
+            }
+        }
+        let _ = self.storage.update_page_parent(
+            &self.workspace_id,
+            page_id,
+            &prev_parent_type,
+            prev_parent_id.as_deref(),
+        );
+        self.bump_pages_gen();
+        self.snap_sidebar_selection(ui);
+        ui.error(format!("Move page failed: {error}"));
+    }
+
     pub(super) fn handle_workspace_switched_msg(
         &mut self,
         ui: &mut UiState,

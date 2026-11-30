@@ -256,6 +256,21 @@ impl NotionClient {
             .await
     }
 
+    /// Moves a page to a new parent via `POST /v1/pages/{page_id}/move` (API version `2026-03-11`).
+    ///
+    /// Pass `parent` as `{ "type": "page_id", "page_id": target_id }` or
+    /// `{ "type": "workspace", "workspace": true }`.
+    pub async fn move_page(&self, page_id: &str, parent: Value) -> Result<Value> {
+        let id = normalize_notion_id(page_id);
+        self.request_json_version(
+            Method::POST,
+            &format!("/pages/{id}/move"),
+            Some(json!({ "parent": parent })),
+            "2026-03-11",
+        )
+        .await
+    }
+
     /// Fetches a complete `NotionPageDetail` (page metadata + recursive blocks + comments) in parallel.
     pub async fn fetch_page_detail(&self, page_id: &str) -> Result<NotionPageDetail> {
         let id = normalize_notion_id(page_id);

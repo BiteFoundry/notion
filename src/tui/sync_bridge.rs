@@ -60,7 +60,7 @@ pub(super) fn spawn_sync_supervisor(
         if core_tx.is_closed() {
             return;
         }
-        if config.auto_daemon {
+        if config.auto_daemon && auth.current_credential().await.is_some() {
             let _ = crate::daemon::ensure_daemon_started(&config).await;
         }
         if core_tx.is_closed() {
@@ -70,8 +70,9 @@ pub(super) fn spawn_sync_supervisor(
         loop {
             match run_sync_binding(
                 &config,
+                &auth,
                 &client,
-                launch_storage.take(),
+                &mut launch_storage,
                 &ws_id,
                 &core_tx,
                 &ui_tx,
@@ -91,8 +92,9 @@ pub(super) fn spawn_sync_supervisor(
 #[allow(clippy::too_many_arguments)]
 async fn run_sync_binding(
     config: &AppConfig,
+    auth: &AuthManager,
     client: &NotionClient,
-    launch_storage: Option<Storage>,
+    launch_storage: &mut Option<Storage>,
     ws_id: &str,
     core_tx: &mpsc::UnboundedSender<CoreEvent>,
     ui_tx: &mpsc::UnboundedSender<UiMsg>,
@@ -100,6 +102,37 @@ async fn run_sync_binding(
     proxy_nudge_rx: &mut mpsc::UnboundedReceiver<SyncCommand>,
     switch_rx: &mut mpsc::UnboundedReceiver<String>,
 ) -> BindingEnd {
+    if auth.current_credential().await.is_none() {
+        let _ = core_tx.send(CoreEvent::SyncStateChanged {
+            busy: false,
+            summary: "Not signed in".to_string(),
+        });
+        loop {
+            tokio::select! {
+                cmd = proxy_nudge_rx.recv() => match cmd {
+                    None | Some(SyncCommand::Shutdown) => return BindingEnd::Shutdown,
+                    Some(SyncCommand::RefreshAll | SyncCommand::RefreshTree) => {
+                        if auth.current_credential().await.is_some() {
+                            if config.auto_daemon {
+                                let _ = crate::daemon::ensure_daemon_started(config).await;
+                            }
+                            return BindingEnd::Switch(auth.active_workspace_id().await);
+                        }
+                    }
+                    Some(_) => {}
+                },
+                changed = proxy_focus_rx.changed() => {
+                    if changed.is_err() {
+                        return BindingEnd::Shutdown;
+                    }
+                    let _ = proxy_focus_rx.borrow_and_update();
+                }
+                next = next_switch(switch_rx) => return BindingEnd::Switch(next),
+            }
+        }
+    }
+
+    let launch_storage = launch_storage.take();
     let after_switch = launch_storage.is_none();
     let mut fell_back = false;
     if let Some(mut conn) = crate::daemon::try_connect_tui(config, Some(ws_id)).await {

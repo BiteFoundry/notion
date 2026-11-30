@@ -49,7 +49,7 @@ impl SyncEngine {
             .as_ref()
             .is_some_and(|p| p.target == cur.target);
 
-        let (ok, http_requests) = match done.outcome {
+        let (ok, unauthenticated, http_requests) = match done.outcome {
             ActiveOutcome::Page {
                 detail,
                 changed,
@@ -59,7 +59,7 @@ impl SyncEngine {
                 if !will_run_pending_same_target && (upgraded_emit || changed) {
                     let _ = self.event_tx.send(CoreEvent::PageDetailUpdated(detail));
                 }
-                (true, http_requests)
+                (true, false, http_requests)
             }
             ActiveOutcome::Database(db_outcome) => {
                 let ActiveDatabaseOutcome {
@@ -77,9 +77,10 @@ impl SyncEngine {
                         rows_truncated,
                     });
                 }
-                (true, 2)
+                (true, false, 2)
             }
-            ActiveOutcome::Err => (false, 1),
+            ActiveOutcome::Unauthenticated => (false, true, 0),
+            ActiveOutcome::Err => (false, false, 1),
         };
 
         if ok {
@@ -94,7 +95,7 @@ impl SyncEngine {
                 });
             }
         } else {
-            self.retry_active = true;
+            self.retry_active = !unauthenticated;
         }
 
         if let Some(next) = next_pending {
@@ -107,7 +108,7 @@ impl SyncEngine {
                 emit_unchanged: next.emit_unchanged,
                 interactive: next.interactive,
             });
-        } else {
+        } else if !unauthenticated {
             let focus = self.focus_rx.borrow().clone();
             if ActiveTarget::from_focus(&focus).is_some() {
                 let delay = compute_next_active_delay(
@@ -156,7 +157,7 @@ impl SyncEngine {
                 });
             }
         } else {
-            self.retry_active = true;
+            self.retry_active = !done.unauthenticated;
         }
         if let Some(next_loud) = self.pending_tree.take() {
             self.start_tree(

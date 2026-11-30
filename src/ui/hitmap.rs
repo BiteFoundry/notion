@@ -71,6 +71,7 @@ pub enum HitTarget {
     Scrollbar { id: ScrollId, geom: ScrollbarGeom },
     SidebarRow(usize),
     SidebarToggle(usize),
+    SidebarWorkspaceRoot,
     BreadcrumbSegment(usize),
     CanvasBlock(usize),
     InlineEditorBody,

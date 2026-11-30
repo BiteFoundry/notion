@@ -86,6 +86,50 @@ impl AppState {
         self.sidebar_items_cached(ui).to_vec()
     }
 
+    /// Resolves the effective active parent page ID for `page_id` in the workspace tree,
+    /// returning `None` when the page sits at the workspace root or its parent is not an
+    /// active non-database page.
+    pub fn effective_parent_page_id(&self, page_id: &str) -> Option<String> {
+        let page = self
+            .pages
+            .iter()
+            .find(|p| !p.archived && p.id == page_id && p.parent_type != "database_id")?;
+        let raw_parent = if page.parent_type == "page_id" {
+            page.parent_id.as_deref()
+        } else if page.parent_type == "block_id" {
+            page.parent_id
+                .as_deref()
+                .and_then(|bid| self.block_owner_pages.get(bid).map(String::as_str))
+                .or_else(|| self.block_owner_pages.get(&page.id).map(String::as_str))
+        } else {
+            None
+        }?;
+        if raw_parent == page.id.as_str() {
+            return None;
+        }
+        let parent_exists = self
+            .pages
+            .iter()
+            .any(|p| !p.archived && p.parent_type != "database_id" && p.id == raw_parent);
+        parent_exists.then(|| raw_parent.to_string())
+    }
+
+    /// Returns `true` when `candidate_id` is nested (directly or transitively) under `ancestor_id`.
+    pub fn is_descendant_page(&self, ancestor_id: &str, candidate_id: &str) -> bool {
+        let mut cur = candidate_id.to_string();
+        let mut visited = HashSet::new();
+        while visited.insert(cur.clone()) {
+            let Some(parent) = self.effective_parent_page_id(&cur) else {
+                return false;
+            };
+            if parent == ancestor_id {
+                return true;
+            }
+            cur = parent;
+        }
+        false
+    }
+
     fn build_sidebar_items_uncached(&self, ui: &UiState) -> Vec<SidebarItem> {
         let mut items = Vec::new();
         let active_pages: Vec<_> = self.pages.iter().filter(|p| !p.archived).collect();

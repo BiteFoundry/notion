@@ -286,10 +286,15 @@ async fn run_initial_bootstrap(
                 summary: "Idle".to_string(),
             });
         }
-        Err(_) => {
+        Err(err) => {
+            let summary = if crate::auth::is_unauthenticated_error(&err) {
+                "Not signed in".to_string()
+            } else {
+                POLL_RETRY_SUMMARY.to_string()
+            };
             let _ = event_tx.send(CoreEvent::SyncStateChanged {
                 busy: false,
-                summary: POLL_RETRY_SUMMARY.to_string(),
+                summary,
             });
         }
     }

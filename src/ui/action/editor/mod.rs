@@ -11,6 +11,7 @@ use crate::ui::app::{AppState, UiState};
 use super::Action;
 
 pub(super) use block_live::handle_block_editor_action;
+pub(super) use database::board_move_card_to_column;
 pub(super) use inline::handle_inline_editor_action;
 
 pub(super) fn try_dispatch(

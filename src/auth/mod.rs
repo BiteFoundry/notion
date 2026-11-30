@@ -118,6 +118,18 @@ impl AuthManager {
         }
     }
 
+    #[cfg(test)]
+    pub fn unauthenticated(config: AppConfig) -> Self {
+        let http = build_auth_http_client().unwrap_or_else(|_| reqwest::Client::new());
+        Self {
+            config: Arc::new(RwLock::new(config)),
+            active_workspace_override: Arc::default(),
+            http,
+            cached_cred: Arc::new(RwLock::new(None)),
+            ephemeral: true,
+        }
+    }
+
     fn workspace_override(&self) -> Option<String> {
         self.active_workspace_override
             .read()
@@ -202,7 +214,7 @@ impl AuthManager {
             }
         }
         Err(crate::models::coded(
-            "not_logged_in",
+            "not_authenticated",
             "Not logged in to Notion. Run `notion login` (with an internal integration token or `--oauth`) or set `NOTION_TOKEN`.",
         ))
     }
@@ -396,6 +408,13 @@ impl AuthManager {
         *self.cached_cred.write().await = None;
         Ok(target)
     }
+}
+
+/// Returns `true` when `err` (or any source in its chain) is an unauthenticated `CodedError`.
+pub fn is_unauthenticated_error(err: &anyhow::Error) -> bool {
+    err.chain()
+        .find_map(|cause| cause.downcast_ref::<crate::models::CodedError>())
+        .is_some_and(|ce| ce.code == "not_authenticated")
 }
 
 /// Cache partition for an environment token: `env-` and the first 48 bits of its SHA-256.

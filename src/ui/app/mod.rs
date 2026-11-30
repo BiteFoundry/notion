@@ -20,8 +20,9 @@ pub use self::{
         CanvasBlockLayout, CanvasLinkHit, InlineBlockEditor, InlinePageEditor, InlineSyncStatus,
     },
     state::{
-        AppState, BoardColumn, CanvasView, Focus, NarrowPane, NavTarget, PendingPixelGraphic,
-        SidebarItem, UiMsg, UiState, VisibleBlock, SIDEBAR_MAX_TREE_DEPTH,
+        AppState, BoardColumn, CanvasView, Focus, NarrowPane, NavTarget, NotionDragPayload,
+        NotionDropTarget, PendingPixelGraphic, SidebarItem, UiMsg, UiState, VisibleBlock,
+        SIDEBAR_MAX_TREE_DEPTH,
     },
     views::{build_created_page_preview, build_optimistic_append_blocks},
 };
