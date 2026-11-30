@@ -591,7 +591,7 @@ impl AppState {
         if let Ok(new_storage) = Storage::open(&crate::config::db_path(Some(&workspace_id))) {
             self.storage = new_storage;
         }
-        self.active_page_id = None;
+        self.set_active_page_id(None);
         self.active_page_detail = None;
         ui.inline_editor = None;
         ui.block_editor = None;
@@ -601,7 +601,7 @@ impl AppState {
         ui.cursor_pos = None;
         ui.page_refresh_seq.clear();
         ui.bump_preview_request_seq();
-        self.active_database_id = None;
+        self.set_active_database_id(None);
         self.active_database_rows.clear();
         self.active_database_rows_truncated = false;
         self.active_database_rows_fetched = 0;

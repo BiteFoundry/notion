@@ -455,6 +455,9 @@ pub struct AppState {
     pub active_page_id: Option<String>,
     pub active_page_detail: Option<NotionPageDetail>,
     pub active_database_id: Option<String>,
+    /// Monotonic epoch bumped whenever `active_page_id` or `active_database_id` changes,
+    /// allowing `LayoutSnapshot` in `src/tui.rs` to remain `Copy` without cloning IDs.
+    pub active_item_epoch: u64,
     pub active_database_rows: Vec<NotionPage>,
     /// The last sync read only the first rows of the active database.
     pub active_database_rows_truncated: bool,
@@ -509,6 +512,7 @@ impl AppState {
             active_page_id: None,
             active_page_detail: None,
             active_database_id: None,
+            active_item_epoch: 0,
             active_database_rows: Vec::new(),
             active_database_rows_truncated: false,
             active_database_rows_fetched: 0,
@@ -538,6 +542,20 @@ impl AppState {
         self.blocks_gen = self.blocks_gen.wrapping_add(1);
     }
 
+    pub fn set_active_page_id(&mut self, page_id: Option<String>) {
+        if self.active_page_id != page_id {
+            self.active_page_id = page_id;
+            self.active_item_epoch = self.active_item_epoch.wrapping_add(1);
+        }
+    }
+
+    pub fn set_active_database_id(&mut self, database_id: Option<String>) {
+        if self.active_database_id != database_id {
+            self.active_database_id = database_id;
+            self.active_item_epoch = self.active_item_epoch.wrapping_add(1);
+        }
+    }
+
     pub fn reload_page_parent_hints(&mut self) {
         if let Ok((owners, positions)) = self.storage.load_page_parent_hints(&self.workspace_id) {
             self.block_owner_pages = owners;
@@ -559,7 +577,7 @@ impl AppState {
         if self.active_page_id.is_none() && self.active_database_id.is_none() {
             if let Some(first_page) = self.pages.iter().find(|p| !p.archived).cloned() {
                 self.active_view = CanvasView::Page;
-                self.active_page_id = Some(first_page.id.clone());
+                self.set_active_page_id(Some(first_page.id.clone()));
                 self.active_page_detail = self
                     .storage
                     .load_page_detail(&self.workspace_id, &first_page.id)
@@ -572,7 +590,7 @@ impl AppState {
                 });
             } else if let Some(first_db) = self.databases.first().cloned() {
                 self.active_view = CanvasView::Database;
-                self.active_database_id = Some(first_db.id.clone());
+                self.set_active_database_id(Some(first_db.id.clone()));
                 self.active_database_rows = self
                     .storage
                     .list_database_rows(&self.workspace_id, &first_db.id)
@@ -639,7 +657,7 @@ impl AppState {
             self.push_current_to_nav_stack();
         }
         self.active_view = CanvasView::Page;
-        self.active_page_id = Some(page_id.to_string());
+        self.set_active_page_id(Some(page_id.to_string()));
         ui.selected_block = 0;
         ui.canvas_scroll = 0;
         ui.canvas_follow_selected = false;
@@ -700,13 +718,13 @@ impl AppState {
             ui.db_filter.clear();
         }
         self.active_view = CanvasView::Database;
-        self.active_page_id = None;
+        self.set_active_page_id(None);
         self.active_page_detail = None;
         ui.comments_drawer_open = false;
         if ui.focus == Focus::Comments {
             ui.focus = Focus::Canvas;
         }
-        self.active_database_id = Some(database_id.to_string());
+        self.set_active_database_id(Some(database_id.to_string()));
         ui.db_selected_row = 0;
         ui.db_board_col = 0;
         ui.db_board_row = 0;

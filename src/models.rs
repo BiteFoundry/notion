@@ -64,7 +64,7 @@ impl NotionColor {
 }
 
 /// Rich-text formatting annotations from the Notion API.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RichTextAnnotations {
     pub bold: bool,
@@ -76,7 +76,7 @@ pub struct RichTextAnnotations {
     pub is_background: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum RichTextKind {
     #[default]
@@ -91,7 +91,7 @@ pub enum RichTextKind {
 }
 
 /// A single styled Notion rich-text span.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Hash, Serialize, Deserialize)]
 #[serde(default)]
 pub struct RichTextSpan {
     pub plain_text: String,
@@ -469,7 +469,7 @@ impl NotionDatabase {
 }
 
 /// Core Notion block variants faithfully covering Notion's block grammar.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum NotionBlockKind {
     Paragraph {

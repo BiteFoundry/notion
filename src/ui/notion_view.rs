@@ -6,6 +6,8 @@
 //!     Inline Images, Child Page/Database Cards, + Comments Peek Drawer `C`)
 //!   - Database View (`1 Table`, `2 Board` Kanban, `3 List`, Filter `f`, Sort `s`, New Item `n`).
 
+use std::cell::RefCell;
+use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 use bitefoundry_html::layout::{
@@ -23,6 +25,8 @@ use ratatui::{
     },
     Frame,
 };
+use rustc_hash::{FxHashMap, FxHasher};
+use smallvec::SmallVec;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
@@ -358,9 +362,17 @@ fn draw_page_canvas(
             built
         }
     };
-    let rendered_lines = &scene.lines;
-    let inline_hits = &scene.inline_hits;
-    let selected_line_range = scene.selected_line_range;
+    let total_lines = scene.total_lines();
+    let selected_idx = ui
+        .selected_block
+        .min(scene.visible_blocks.len().saturating_sub(1));
+    let selected_line_range = if let Some(ref active) = scene.active_block_edit {
+        scene.block_range_for(active.visible_idx)
+    } else if !scene.visible_blocks.is_empty() {
+        scene.block_range_for(selected_idx)
+    } else {
+        None
+    };
 
     // Keep the selected block (or active block-editor cursor line) visible when navigating
     // with keyboard, while allowing MouseScroll to roam freely.
@@ -387,81 +399,87 @@ fn draw_page_canvas(
     }
 
     // Compute and clamp viewport scroll in-place so ScrollBottom / wheel down never outruns content
-    let max_scroll = rendered_lines
-        .len()
-        .saturating_sub(content_area.height as usize);
+    let max_scroll = total_lines.saturating_sub(content_area.height as usize);
     let scroll = (ui.canvas_scroll as usize).min(max_scroll);
     ui.canvas_scroll = scroll as u16;
 
-    // Record screen geometry of visible blocks & inline links for direct click-to-edit and link clicks.
-    ui.canvas_block_layouts.clear();
-    ui.canvas_link_hits.clear();
+    // Viewport-only selection overlay: fetch/render ONLY the single selected block when visible,
+    // without ever invalidating `PageCanvasScene` or sibling block caches on scroll/hover/focus.
     let view_h = content_area.height as usize;
     let view_end = scroll.saturating_add(view_h);
-    for meta in &scene.block_meta {
-        if meta.end_line >= scroll && meta.start_line < view_end {
-            let first_screen_row = content_area
-                .y
-                .saturating_add(meta.start_line.saturating_sub(scroll) as u16);
-            let last_screen_row = content_area.y.saturating_add(
-                meta.end_line
-                    .saturating_sub(scroll)
-                    .min(view_h.saturating_sub(1)) as u16,
-            );
-            let text_first_screen_row = content_area
-                .y
-                .saturating_add(meta.text_start_line.saturating_sub(scroll) as u16);
-            ui.canvas_block_layouts.push(CanvasBlockLayout {
-                visible_idx: meta.visible_idx,
-                block_id: meta.block_id.clone(),
-                first_screen_row,
-                last_screen_row,
-                text_first_screen_row,
-                first_text_x: content_area.x.saturating_add(meta.first_prefix_w),
-                cont_text_x: content_area.x.saturating_add(meta.cont_prefix_w),
-                text_width: meta.text_width,
-                has_leading_toggle: meta.has_leading_toggle,
-            });
-        }
-    }
+    let selected_overlay: Option<(usize, Arc<[RenderedCanvasLine]>)> =
+        if ui.focus == Focus::Canvas && !has_active_block_editor {
+            selected_line_range
+                .filter(|&(start, end)| end >= scroll && start < view_end)
+                .and_then(|_| {
+                    let vblk = scene.visible_blocks.get(selected_idx)?;
+                    let rendered = render_block_cached(
+                        vblk,
+                        true,
+                        content_area.width as usize,
+                        ui,
+                        &theme,
+                        scene.theme_sig,
+                    );
+                    Some((selected_idx, rendered.lines))
+                })
+        } else {
+            None
+        };
 
-    let mut hit_idx = inline_hits.partition_point(|&(hl_idx, _, _, _)| hl_idx < scroll);
-    let mut link_idx = scene
-        .inline_links
-        .partition_point(|&(ll_idx, _, _, _)| ll_idx < scroll);
-    for (row_offset, (line, target)) in rendered_lines.iter().skip(scroll).take(view_h).enumerate()
-    {
-        let line_idx = scroll + row_offset;
-        let y = content_area.y + row_offset as u16;
-        let row_rect = Rect::new(content_area.x, y, content_area.width, 1);
-        frame.render_widget(Paragraph::new(line.clone()), row_rect);
-        if let Some(hit) = *target {
-            hitmap.add_line(content_area.x, y, content_area.width, hit);
-        }
-        while hit_idx < inline_hits.len() && inline_hits[hit_idx].0 == line_idx {
-            let (_, rel_x, w, hit) = inline_hits[hit_idx];
-            if rel_x < content_area.width {
-                let clamped_w = w.min(content_area.width.saturating_sub(rel_x));
-                if clamped_w > 0 {
-                    hitmap.add_line(content_area.x.saturating_add(rel_x), y, clamped_w, hit);
+    // Record screen geometry of visible blocks & inline links for direct click-to-edit and link clicks,
+    // slicing only the viewport in O(log S + view_h) via `prefix_sums` binary search.
+    ui.canvas_block_layouts.clear();
+    ui.canvas_link_hits.clear();
+    scene.collect_visible_block_layouts(scroll, view_h, content_area, &mut ui.canvas_block_layouts);
+
+    scene.for_each_visible_line(
+        scroll,
+        view_h,
+        |line_idx, seg_block_idx, local_idx, base| {
+            let row_offset = line_idx - scroll;
+            let y = content_area.y + row_offset as u16;
+            let row_rect = Rect::new(content_area.x, y, content_area.width, 1);
+            let rendered = match (seg_block_idx, &selected_overlay) {
+                (Some(b_idx), Some((sel_idx, overlay_lines))) if b_idx == *sel_idx => {
+                    overlay_lines.get(local_idx).unwrap_or(base)
+                }
+                _ => base,
+            };
+            let remap = |hit: HitTarget| match seg_block_idx {
+                Some(b_idx) => remap_hit_target_block_idx(hit, b_idx),
+                None => hit,
+            };
+            frame.render_widget(Paragraph::new(rendered.line.clone()), row_rect);
+            if let Some(hit) = rendered.target {
+                hitmap.add_line(content_area.x, y, content_area.width, remap(hit));
+            }
+            for &(rel_x, w, hit) in &rendered.inline_hits {
+                if rel_x < content_area.width {
+                    let clamped_w = w.min(content_area.width.saturating_sub(rel_x));
+                    if clamped_w > 0 {
+                        hitmap.add_line(
+                            content_area.x.saturating_add(rel_x),
+                            y,
+                            clamped_w,
+                            remap(hit),
+                        );
+                    }
                 }
             }
-            hit_idx += 1;
-        }
-        while link_idx < scene.inline_links.len() && scene.inline_links[link_idx].0 == line_idx {
-            let (_, rel_x, w, ref url) = scene.inline_links[link_idx];
-            if rel_x < content_area.width {
-                let clamped_w = w.min(content_area.width.saturating_sub(rel_x));
-                if clamped_w > 0 {
-                    ui.canvas_link_hits.push(CanvasLinkHit {
-                        rect: Rect::new(content_area.x.saturating_add(rel_x), y, clamped_w, 1),
-                        url: url.clone(),
-                    });
+            for &(rel_x, w, ref url) in &rendered.inline_links {
+                if rel_x < content_area.width {
+                    let clamped_w = w.min(content_area.width.saturating_sub(rel_x));
+                    if clamped_w > 0 {
+                        ui.canvas_link_hits.push(CanvasLinkHit {
+                            rect: Rect::new(content_area.x.saturating_add(rel_x), y, clamped_w, 1),
+                            url: url.clone(),
+                        });
+                    }
                 }
             }
-            link_idx += 1;
-        }
-    }
+        },
+    );
 
     // Update active in-place block editor screen geometry and expose exact hardware terminal cursor.
     if let (Some(ref active), Some(bed)) = (&scene.active_block_edit, ui.block_editor.as_mut()) {
@@ -489,7 +507,7 @@ fn draw_page_canvas(
         }
     }
 
-    if rendered_lines.len() > content_area.height as usize && area.width >= 4 {
+    if total_lines > content_area.height as usize && area.width >= 4 {
         let mut sb_state = ScrollbarState::new(max_scroll.saturating_add(1))
             .position(scroll)
             .viewport_content_length(content_area.height as usize);
@@ -502,12 +520,7 @@ fn draw_page_canvas(
             .thumb_style(Style::default().fg(theme.fg_muted).bg(theme.bg_canvas));
         frame.render_stateful_widget(scrollbar, area, &mut sb_state);
         let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
-        let geom = ScrollbarGeom::new(
-            track,
-            rendered_lines.len(),
-            content_area.height as usize,
-            scroll,
-        );
+        let geom = ScrollbarGeom::new(track, total_lines, content_area.height as usize, scroll);
         hitmap.add(
             track,
             HitTarget::Scrollbar {
@@ -1016,19 +1029,286 @@ fn classify_markdown_line(
     (logical_start, base_default, base_default, true)
 }
 
-struct BlockRenderMeta {
-    visible_idx: usize,
-    block_id: String,
-    start_line: usize,
-    end_line: usize,
-    text_start_line: usize,
+/// One rendered canvas visual line plus optional full-line hit target and compact
+/// stack-allocated inline hits/links (`SmallVec` avoids heap allocs for 0..=2 items).
+#[derive(Debug, Clone)]
+struct RenderedCanvasLine {
+    line: Line<'static>,
+    target: Option<HitTarget>,
+    inline_hits: SmallVec<[(u16, u16, HitTarget); 2]>,
+    inline_links: SmallVec<[(u16, u16, String); 2]>,
+}
+
+impl RenderedCanvasLine {
+    #[inline]
+    fn new(line: Line<'static>, target: Option<HitTarget>) -> Self {
+        Self {
+            line,
+            target,
+            inline_hits: SmallVec::new(),
+            inline_links: SmallVec::new(),
+        }
+    }
+}
+
+#[inline]
+fn remap_hit_target_block_idx(target: HitTarget, block_idx: usize) -> HitTarget {
+    match target {
+        HitTarget::CanvasBlock(_) => HitTarget::CanvasBlock(block_idx),
+        HitTarget::TodoToggle(_) => HitTarget::TodoToggle(block_idx),
+        HitTarget::ToggleBlock(_) => HitTarget::ToggleBlock(block_idx),
+        HitTarget::ChildCard(_) => HitTarget::ChildCard(block_idx),
+        HitTarget::MediaChip(_) => HitTarget::MediaChip(block_idx),
+        HitTarget::NotionButton(_) => HitTarget::NotionButton(block_idx),
+        HitTarget::CodeHtmlPreview(_) => HitTarget::CodeHtmlPreview(block_idx),
+        other => other,
+    }
+}
+
+const BLOCK_RENDER_CACHE_MAX: usize = 2048;
+
+const BLOCK_FLAG_SHOW_HREFS: u8 = 1 << 0;
+const BLOCK_FLAG_SELECTED: u8 = 1 << 1;
+const BLOCK_FLAG_TOGGLE_OPEN: u8 = 1 << 2;
+const BLOCK_FLAG_HAS_CHILDREN: u8 = 1 << 3;
+const BLOCK_FLAG_HYDRATING: u8 = 1 << 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct BlockRenderKey {
+    block_id_hash: u64,
+    rev_hash: u64,
+    theme_sig: u64,
+    width: u16,
+    depth: u16,
+    flags: u8,
+}
+
+#[derive(Clone)]
+struct RenderedBlock {
+    lines: Arc<[RenderedCanvasLine]>,
     first_prefix_w: u16,
     cont_prefix_w: u16,
     text_width: u16,
     has_leading_toggle: bool,
+    text_line_offset: usize,
+}
+
+struct BlockRenderCache {
+    entries: FxHashMap<BlockRenderKey, (u64, u64, RenderedBlock)>,
+    frame_clock: u64,
+    access_seq: u64,
+}
+
+impl BlockRenderCache {
+    fn new() -> Self {
+        Self {
+            entries: FxHashMap::default(),
+            frame_clock: 0,
+            access_seq: 0,
+        }
+    }
+
+    fn bump_frame(&mut self) -> u64 {
+        self.frame_clock = self.frame_clock.wrapping_add(1);
+        self.frame_clock
+    }
+
+    fn next_seq(&mut self) -> u64 {
+        self.access_seq = self.access_seq.wrapping_add(1);
+        self.access_seq
+    }
+
+    fn get(&mut self, key: &BlockRenderKey, frame: u64) -> Option<RenderedBlock> {
+        let seq = self.next_seq();
+        let entry = self.entries.get_mut(key)?;
+        entry.0 = frame;
+        entry.1 = seq;
+        Some(entry.2.clone())
+    }
+
+    fn insert(&mut self, key: BlockRenderKey, frame: u64, val: RenderedBlock) {
+        let seq = self.next_seq();
+        self.entries.insert(key, (frame, seq, val));
+        if self.entries.len() > BLOCK_RENDER_CACHE_MAX {
+            self.evict_half(frame);
+        }
+    }
+
+    fn evict_half(&mut self, current_frame: u64) {
+        let target_keep = BLOCK_RENDER_CACHE_MAX / 2;
+        if self.entries.len() <= target_keep {
+            return;
+        }
+        let current_frame_count = self
+            .entries
+            .values()
+            .filter(|(f, _, _)| *f == current_frame)
+            .count();
+        let old_count = self.entries.len() - current_frame_count;
+        if old_count > 0
+            && current_frame_count > target_keep
+            && current_frame_count <= BLOCK_RENDER_CACHE_MAX
+        {
+            self.entries.retain(|_, (f, _, _)| *f == current_frame);
+            return;
+        }
+
+        let mut seqs: Vec<u64> = self.entries.values().map(|(_, seq, _)| *seq).collect();
+        let pivot_idx = seqs.len().saturating_sub(target_keep);
+        let (_, pivot, _) = seqs.select_nth_unstable(pivot_idx);
+        let cutoff = *pivot;
+        self.entries.retain(|_, (_, seq, _)| *seq >= cutoff);
+    }
+
+    #[cfg(test)]
+    fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.entries.len()
+    }
+}
+
+thread_local! {
+    static BLOCK_RENDER_CACHE: RefCell<BlockRenderCache> = RefCell::new(BlockRenderCache::new());
+    #[cfg(test)]
+    static RENDERED_BLOCKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+fn compute_theme_sig(theme: &Theme) -> u64 {
+    let mut h = FxHasher::default();
+    theme.no_color.hash(&mut h);
+    theme.ansi16_only.hash(&mut h);
+    theme.is_light.hash(&mut h);
+    theme.bg_canvas.hash(&mut h);
+    theme.bg_header.hash(&mut h);
+    theme.bg_card.hash(&mut h);
+    theme.bg_code.hash(&mut h);
+    theme.bg_elevated.hash(&mut h);
+    theme.bg_selected.hash(&mut h);
+    theme.fg_primary.hash(&mut h);
+    theme.fg_secondary.hash(&mut h);
+    theme.fg_muted.hash(&mut h);
+    theme.fg_subtle.hash(&mut h);
+    theme.accent.hash(&mut h);
+    theme.accent_soft.hash(&mut h);
+    theme.success.hash(&mut h);
+    theme.warning.hash(&mut h);
+    theme.error.hash(&mut h);
+    theme.code_fg.hash(&mut h);
+    theme.border.hash(&mut h);
+    theme.divider.hash(&mut h);
+    theme.selection_bg.hash(&mut h);
+    theme.selection_fg.hash(&mut h);
+    theme.fg.hash(&mut h);
+    theme.muted.hash(&mut h);
+    h.finish()
+}
+
+fn compute_block_render_key(
+    vblk: &VisibleBlock,
+    selected: bool,
+    width: usize,
+    ui: &UiState,
+    theme_sig: u64,
+) -> BlockRenderKey {
+    let mut id_h = FxHasher::default();
+    vblk.block.id.hash(&mut id_h);
+    let block_id_hash = id_h.finish();
+
+    let mut rev_h = FxHasher::default();
+    vblk.block.kind.hash(&mut rev_h);
+    vblk.numbered_index.hash(&mut rev_h);
+    vblk.block.children.len().hash(&mut rev_h);
+    if matches!(vblk.block.kind, NotionBlockKind::Table { .. }) {
+        for child in &vblk.block.children {
+            if let NotionBlockKind::TableRow { cells } = &child.kind {
+                cells.hash(&mut rev_h);
+            }
+        }
+    }
+
+    let mut flags = 0u8;
+    if ui.show_inline_hrefs {
+        flags |= BLOCK_FLAG_SHOW_HREFS;
+    }
+    if selected {
+        flags |= BLOCK_FLAG_SELECTED;
+    }
+    if vblk.is_toggle_open {
+        flags |= BLOCK_FLAG_TOGGLE_OPEN;
+    }
+    if vblk.block.has_children {
+        flags |= BLOCK_FLAG_HAS_CHILDREN;
+    }
+    if ui.hydrating_blocks.contains(&vblk.block.id) {
+        flags |= BLOCK_FLAG_HYDRATING;
+    }
+
+    BlockRenderKey {
+        block_id_hash,
+        rev_hash: rev_h.finish(),
+        theme_sig,
+        width: width.min(u16::MAX as usize) as u16,
+        depth: vblk.depth.min(u16::MAX as usize) as u16,
+        flags,
+    }
+}
+
+fn render_block_uncached(
+    vblk: &VisibleBlock,
+    selected: bool,
+    content_w: usize,
+    ui: &UiState,
+    theme: &Theme,
+) -> RenderedBlock {
+    #[cfg(test)]
+    RENDERED_BLOCKS.with(|c| c.set(c.get().saturating_add(1)));
+
+    let mut lines: Vec<RenderedCanvasLine> = Vec::new();
+    // Render with canonical block index 0; `draw_page_canvas` remaps visible rows on the fly
+    // so insertions/expansions above this block never invalidate its cached lines.
+    render_block_lines(vblk, 0, selected, content_w, ui, theme, &mut lines);
+    if !lines.is_empty() {
+        attach_block_inline_link_hits(vblk, theme, &mut lines);
+    }
+    let (first_prefix_w, cont_prefix_w, has_leading_toggle, text_line_offset) =
+        rendered_block_prefix_metrics(vblk, content_w);
+    let text_width = (content_w.saturating_sub(first_prefix_w as usize)).max(1) as u16;
+    RenderedBlock {
+        lines: Arc::from(lines),
+        first_prefix_w,
+        cont_prefix_w,
+        text_width,
+        has_leading_toggle,
+        text_line_offset,
+    }
+}
+
+fn render_block_cached(
+    vblk: &VisibleBlock,
+    selected: bool,
+    content_w: usize,
+    ui: &UiState,
+    theme: &Theme,
+    theme_sig: u64,
+) -> RenderedBlock {
+    let key = compute_block_render_key(vblk, selected, content_w, ui, theme_sig);
+    BLOCK_RENDER_CACHE.with_borrow_mut(|cache| {
+        let frame = cache.frame_clock;
+        if let Some(hit) = cache.get(&key, frame) {
+            return hit;
+        }
+        let built = render_block_uncached(vblk, selected, content_w, ui, theme);
+        cache.insert(key, frame, built.clone());
+        built
+    })
 }
 
 struct ActiveBlockRenderInfo {
+    visible_idx: usize,
     text_start_line: usize,
     prefix_w: u16,
     wrap_w: u16,
@@ -1049,8 +1329,6 @@ struct PageCanvasCacheKey {
     is_favorite: bool,
     last_edited_time: Option<String>,
     width: u16,
-    canvas_focused: bool,
-    selected_block: usize,
     show_inline_hrefs: bool,
     expanded_toggles_len: usize,
     expanded_toggles_hash: u64,
@@ -1077,8 +1355,6 @@ impl PageCanvasCacheKey {
             is_favorite: detail.page.is_favorite,
             last_edited_time: detail.page.last_edited_time.clone(),
             width,
-            canvas_focused: ui.focus == Focus::Canvas,
-            selected_block: ui.selected_block,
             show_inline_hrefs: ui.show_inline_hrefs,
             expanded_toggles_len: ui.expanded_toggles.len(),
             expanded_toggles_hash: crate::ui::app::hash_string_set(&ui.expanded_toggles),
@@ -1094,13 +1370,207 @@ pub(crate) struct PageCanvasSceneCache {
     scene: Arc<PageCanvasScene>,
 }
 
+#[derive(Clone)]
+enum CanvasSegment {
+    Static(Arc<[RenderedCanvasLine]>),
+    Block {
+        visible_idx: usize,
+        block_id: String,
+        lines: Arc<[RenderedCanvasLine]>,
+        first_prefix_w: u16,
+        cont_prefix_w: u16,
+        text_width: u16,
+        has_leading_toggle: bool,
+        text_line_offset: usize,
+    },
+}
+
 struct PageCanvasScene {
-    lines: Vec<(Line<'static>, Option<HitTarget>)>,
-    inline_hits: Vec<(usize, u16, u16, HitTarget)>,
-    selected_line_range: Option<(usize, usize)>,
-    block_meta: Vec<BlockRenderMeta>,
-    inline_links: Vec<(usize, u16, u16, String)>,
+    theme_sig: u64,
+    segments: Arc<[CanvasSegment]>,
+    /// Cumulative line counts per segment: `prefix_sums[i]` = total lines in `segments[0..=i]`.
+    prefix_sums: Arc<[usize]>,
+    /// Inclusive `(start_line, end_line)` for each visible block index (`None` if zero lines).
+    block_ranges: Arc<[Option<(usize, usize)>]>,
+    visible_blocks: Arc<[VisibleBlock]>,
     active_block_edit: Option<ActiveBlockRenderInfo>,
+}
+
+impl PageCanvasScene {
+    #[inline]
+    fn total_lines(&self) -> usize {
+        self.prefix_sums.last().copied().unwrap_or(0)
+    }
+
+    #[inline]
+    fn block_range_for(&self, visible_idx: usize) -> Option<(usize, usize)> {
+        self.block_ranges.get(visible_idx).copied().flatten()
+    }
+
+    /// Visits only visible lines in `scroll..(scroll + view_h)` in O(log S + view_h)
+    /// using binary search (`partition_point`) over `prefix_sums`.
+    fn for_each_visible_line(
+        &self,
+        scroll: usize,
+        view_h: usize,
+        mut f: impl FnMut(usize, Option<usize>, usize, &RenderedCanvasLine),
+    ) {
+        let total = self.total_lines();
+        let end = scroll.saturating_add(view_h).min(total);
+        if scroll >= end {
+            return;
+        }
+        let mut seg_idx = self.prefix_sums.partition_point(|&cum| cum <= scroll);
+        let mut global_idx = scroll;
+        while global_idx < end && seg_idx < self.segments.len() {
+            let seg_start = if seg_idx == 0 {
+                0
+            } else {
+                self.prefix_sums[seg_idx - 1]
+            };
+            let local_start = global_idx.saturating_sub(seg_start);
+            let (seg_block_idx, lines): (Option<usize>, &[RenderedCanvasLine]) =
+                match &self.segments[seg_idx] {
+                    CanvasSegment::Static(lines) => (None, lines),
+                    CanvasSegment::Block {
+                        visible_idx, lines, ..
+                    } => (Some(*visible_idx), lines),
+                };
+            let take = (end - global_idx).min(lines.len().saturating_sub(local_start));
+            for (i, line) in lines[local_start..local_start + take].iter().enumerate() {
+                f(global_idx, seg_block_idx, local_start + i, line);
+                global_idx += 1;
+            }
+            seg_idx += 1;
+        }
+    }
+
+    /// Collects `CanvasBlockLayout` entries ONLY for block segments intersecting `scroll..view_end`
+    /// in O(log S + visible_blocks) via `prefix_sums` binary search.
+    fn collect_visible_block_layouts(
+        &self,
+        scroll: usize,
+        view_h: usize,
+        content_area: Rect,
+        out: &mut Vec<CanvasBlockLayout>,
+    ) {
+        let total = self.total_lines();
+        let view_end = scroll.saturating_add(view_h).min(total);
+        if scroll >= view_end {
+            return;
+        }
+        let mut seg_idx = self.prefix_sums.partition_point(|&cum| cum <= scroll);
+        while seg_idx < self.segments.len() {
+            let seg_start = if seg_idx == 0 {
+                0
+            } else {
+                self.prefix_sums[seg_idx - 1]
+            };
+            if seg_start >= view_end {
+                break;
+            }
+            let seg_end_excl = self.prefix_sums[seg_idx];
+            if seg_end_excl > seg_start {
+                if let CanvasSegment::Block {
+                    visible_idx,
+                    ref block_id,
+                    first_prefix_w,
+                    cont_prefix_w,
+                    text_width,
+                    has_leading_toggle,
+                    text_line_offset,
+                    ..
+                } = self.segments[seg_idx]
+                {
+                    let end_line = seg_end_excl - 1;
+                    let text_start_line = seg_start.saturating_add(text_line_offset).min(end_line);
+                    let first_screen_row = content_area
+                        .y
+                        .saturating_add(seg_start.saturating_sub(scroll) as u16);
+                    let last_screen_row = content_area.y.saturating_add(
+                        end_line
+                            .saturating_sub(scroll)
+                            .min(view_h.saturating_sub(1)) as u16,
+                    );
+                    let text_first_screen_row = content_area
+                        .y
+                        .saturating_add(text_start_line.saturating_sub(scroll) as u16);
+                    out.push(CanvasBlockLayout {
+                        visible_idx,
+                        block_id: block_id.clone(),
+                        first_screen_row,
+                        last_screen_row,
+                        text_first_screen_row,
+                        first_text_x: content_area.x.saturating_add(first_prefix_w),
+                        cont_text_x: content_area.x.saturating_add(cont_prefix_w),
+                        text_width,
+                        has_leading_toggle,
+                    });
+                }
+            }
+            seg_idx += 1;
+        }
+    }
+
+    #[cfg(test)]
+    fn flatten_lines(&self) -> Vec<(Line<'static>, Option<HitTarget>)> {
+        let mut out = Vec::with_capacity(self.total_lines());
+        for seg in self.segments.iter() {
+            match seg {
+                CanvasSegment::Static(lines) => {
+                    for l in lines.iter() {
+                        out.push((l.line.clone(), l.target));
+                    }
+                }
+                CanvasSegment::Block {
+                    visible_idx, lines, ..
+                } => {
+                    for l in lines.iter() {
+                        out.push((
+                            l.line.clone(),
+                            l.target
+                                .map(|t| remap_hit_target_block_idx(t, *visible_idx)),
+                        ));
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    #[cfg(test)]
+    fn flatten_inline_hits(&self) -> Vec<(usize, u16, u16, HitTarget)> {
+        let mut out = Vec::new();
+        let mut line_idx = 0usize;
+        for seg in self.segments.iter() {
+            match seg {
+                CanvasSegment::Static(lines) => {
+                    for l in lines.iter() {
+                        for &(rx, w, hit) in &l.inline_hits {
+                            out.push((line_idx, rx, w, hit));
+                        }
+                        line_idx += 1;
+                    }
+                }
+                CanvasSegment::Block {
+                    visible_idx, lines, ..
+                } => {
+                    for l in lines.iter() {
+                        for &(rx, w, hit) in &l.inline_hits {
+                            out.push((
+                                line_idx,
+                                rx,
+                                w,
+                                remap_hit_target_block_idx(hit, *visible_idx),
+                            ));
+                        }
+                        line_idx += 1;
+                    }
+                }
+            }
+        }
+        out
+    }
 }
 
 fn build_page_canvas_scene(
@@ -1111,22 +1581,18 @@ fn build_page_canvas_scene(
     content_width: u16,
 ) -> PageCanvasScene {
     let content_w = content_width as usize;
+    let theme_sig = compute_theme_sig(theme);
     let visible = app.visible_blocks(ui);
-    let selected_idx = ui.selected_block.min(visible.len().saturating_sub(1));
-    let canvas_focused = ui.focus == Focus::Canvas;
     let active_bed = ui
         .block_editor
         .as_ref()
         .filter(|b| b.page_id == detail.page.id);
 
-    let mut rendered_lines: Vec<(Line<'static>, Option<HitTarget>)> = Vec::new();
-    let mut inline_hits: Vec<(usize, u16, u16, HitTarget)> = Vec::new();
-    let mut block_meta: Vec<BlockRenderMeta> = Vec::new();
-    let mut inline_links: Vec<(usize, u16, u16, String)> = Vec::new();
+    let mut header_lines: Vec<RenderedCanvasLine> = Vec::new();
     let mut active_block_edit: Option<ActiveBlockRenderInfo> = None;
 
     // Generous breathing room at top
-    rendered_lines.push((Line::from(""), None));
+    header_lines.push(RenderedCanvasLine::new(Line::from(""), None));
 
     // Page Header: Large Icon + Bold Title + Favorite Star (wrapped losslessly)
     let fav_mark = if detail.page.is_favorite { " ★" } else { "" };
@@ -1151,7 +1617,7 @@ fn build_page_canvas_scene(
             cont: &title_cont,
         },
     ) {
-        rendered_lines.push((line, None));
+        header_lines.push(RenderedCanvasLine::new(line, None));
     }
 
     // Subtle metadata line (Last Edited + Comments count + Media count), flow-wrapped on narrow viewports
@@ -1185,12 +1651,15 @@ fn build_page_canvas_scene(
     let meta_sep = "  ·  ";
     let meta_sep_w = meta_sep.width() as u16;
     let mut meta_spans: Vec<Span<'static>> = Vec::new();
+    let mut meta_hits: SmallVec<[(u16, u16, HitTarget); 2]> = SmallVec::new();
     let mut mx = 0u16;
     for (label, style, hit) in meta_items {
         let w = label.width() as u16;
         let sep_w = if meta_spans.is_empty() { 0 } else { meta_sep_w };
         if !meta_spans.is_empty() && mx.saturating_add(sep_w).saturating_add(w) > content_width {
-            rendered_lines.push((Line::from(std::mem::take(&mut meta_spans)), None));
+            let mut rl = RenderedCanvasLine::new(Line::from(std::mem::take(&mut meta_spans)), None);
+            rl.inline_hits = std::mem::take(&mut meta_hits);
+            header_lines.push(rl);
             mx = 0;
         }
         if !meta_spans.is_empty() {
@@ -1203,29 +1672,30 @@ fn build_page_canvas_scene(
                 content_w,
                 WrapPrefix::empty(),
             ) {
-                let l_idx = rendered_lines.len();
                 let lw = (wrapped.width() as u16).min(content_width);
+                let mut rl = RenderedCanvasLine::new(wrapped, None);
                 if let Some(target) = hit {
                     if lw > 0 {
-                        inline_hits.push((l_idx, 0, lw, target));
+                        rl.inline_hits.push((0, lw, target));
                     }
                 }
-                rendered_lines.push((wrapped, None));
+                header_lines.push(rl);
             }
             mx = 0;
         } else {
-            let l_idx = rendered_lines.len();
             meta_spans.push(Span::styled(label, style));
             if let Some(target) = hit {
                 if w > 0 {
-                    inline_hits.push((l_idx, mx, w, target));
+                    meta_hits.push((mx, w, target));
                 }
             }
             mx = mx.saturating_add(w);
         }
     }
     if !meta_spans.is_empty() {
-        rendered_lines.push((Line::from(meta_spans), None));
+        let mut rl = RenderedCanvasLine::new(Line::from(meta_spans), None);
+        rl.inline_hits = meta_hits;
+        header_lines.push(rl);
     }
 
     // Clickable Page Quick Action Pill Bar (flow-wrapped across lines, preserving exact inline_hits)
@@ -1256,12 +1726,16 @@ fn build_page_canvas_scene(
         (&files_pill, ButtonId::Attachments, false),
     ];
     let mut action_spans: Vec<Span<'static>> = Vec::new();
+    let mut action_hits: SmallVec<[(u16, u16, HitTarget); 2]> = SmallVec::new();
     let mut ax = 0u16;
     for (label, btn, active) in action_pills {
         let w = label.width() as u16;
         let sep_w = if action_spans.is_empty() { 0 } else { 1 };
         if !action_spans.is_empty() && ax.saturating_add(sep_w).saturating_add(w) > content_width {
-            rendered_lines.push((Line::from(std::mem::take(&mut action_spans)), None));
+            let mut rl =
+                RenderedCanvasLine::new(Line::from(std::mem::take(&mut action_spans)), None);
+            rl.inline_hits = std::mem::take(&mut action_hits);
+            header_lines.push(rl);
             ax = 0;
         }
         let style = if active {
@@ -1279,62 +1753,78 @@ fn build_page_canvas_scene(
                 content_w,
                 WrapPrefix::empty(),
             ) {
-                let l_idx = rendered_lines.len();
                 let lw = (wrapped.width() as u16).min(content_width);
+                let mut rl = RenderedCanvasLine::new(wrapped, None);
                 if lw > 0 {
-                    inline_hits.push((l_idx, 0, lw, HitTarget::Button(btn)));
+                    rl.inline_hits.push((0, lw, HitTarget::Button(btn)));
                 }
-                rendered_lines.push((wrapped, None));
+                header_lines.push(rl);
             }
             ax = 0;
         } else {
-            let action_line_idx = rendered_lines.len();
             action_spans.push(Span::styled(label.to_string(), style));
-            inline_hits.push((action_line_idx, ax, w, HitTarget::Button(btn)));
+            action_hits.push((ax, w, HitTarget::Button(btn)));
             ax = ax.saturating_add(w);
         }
     }
     if !action_spans.is_empty() {
-        rendered_lines.push((Line::from(action_spans), None));
+        let mut rl = RenderedCanvasLine::new(Line::from(action_spans), None);
+        rl.inline_hits = action_hits;
+        header_lines.push(rl);
     }
 
     // Properties Strip (for database rows or pages with properties)
-    push_properties_strip(detail, content_w, theme, &mut rendered_lines);
+    push_properties_strip(detail, content_w, theme, &mut header_lines);
 
     // Subtle hairline divider
     let rule = "─".repeat(content_width.min(96) as usize);
-    rendered_lines.push((
+    header_lines.push(RenderedCanvasLine::new(
         Line::from(Span::styled(rule, Style::default().fg(theme.divider))),
         None,
     ));
-    rendered_lines.push((Line::from(""), None));
+    header_lines.push(RenderedCanvasLine::new(Line::from(""), None));
+
+    let mut segments: Vec<CanvasSegment> = Vec::with_capacity(visible.len() + 2);
+    let mut prefix_sums: Vec<usize> = Vec::with_capacity(visible.len() + 2);
+    let mut block_ranges: Vec<Option<(usize, usize)>> = Vec::with_capacity(visible.len());
+    let mut cum_lines = header_lines.len();
+    segments.push(CanvasSegment::Static(Arc::from(header_lines)));
+    prefix_sums.push(cum_lines);
 
     // Interactive Blocks
-    let mut selected_line_range: Option<(usize, usize)> = None;
     if visible.is_empty() {
         let notice = [Span::styled(
             "Empty page. Press `a` to append blocks (/h1, /todo, /callout, /code) or `e` to edit.",
             theme.muted_style().add_modifier(Modifier::ITALIC),
         )];
-        for line in wrap_styled_spans(&notice, content_w, WrapPrefix::empty()) {
-            rendered_lines.push((line, None));
+        let notice_lines: Vec<RenderedCanvasLine> =
+            wrap_styled_spans(&notice, content_w, WrapPrefix::empty())
+                .into_iter()
+                .map(|line| RenderedCanvasLine::new(line, None))
+                .collect();
+        if !notice_lines.is_empty() {
+            cum_lines += notice_lines.len();
+            segments.push(CanvasSegment::Static(Arc::from(notice_lines)));
+            prefix_sums.push(cum_lines);
         }
     } else {
+        BLOCK_RENDER_CACHE.with_borrow_mut(|cache| {
+            cache.bump_frame();
+        });
         for (idx, vblk) in visible.iter().enumerate() {
             let is_active_edit = active_bed.is_some_and(|b| b.block_id == vblk.block.id);
-            let is_sel =
-                canvas_focused && (is_active_edit || (active_bed.is_none() && idx == selected_idx));
-            let start_line = rendered_lines.len();
+            let start_line = cum_lines;
             if let Some(bed) = active_bed.filter(|_| is_active_edit) {
+                let mut edit_lines: Vec<RenderedCanvasLine> = Vec::new();
                 let info = render_active_block_editor_lines(
                     bed,
                     vblk,
                     idx,
+                    start_line,
                     content_w,
                     theme,
-                    &mut rendered_lines,
+                    &mut edit_lines,
                 );
-                let end_line = rendered_lines.len().saturating_sub(1);
                 let has_leading_toggle = matches!(
                     bed.kind,
                     NotionBlockKind::ToDo { .. }
@@ -1352,75 +1842,58 @@ fn build_page_canvas_scene(
                             ..
                         }
                 );
-                if rendered_lines.len() > start_line {
-                    block_meta.push(BlockRenderMeta {
+                let text_line_offset = info.text_start_line.saturating_sub(start_line);
+                let count = edit_lines.len();
+                if count > 0 {
+                    cum_lines += count;
+                    let end_line = cum_lines - 1;
+                    block_ranges.push(Some((start_line, end_line)));
+                    segments.push(CanvasSegment::Block {
                         visible_idx: idx,
                         block_id: vblk.block.id.clone(),
-                        start_line,
-                        end_line,
-                        text_start_line: info.text_start_line,
+                        lines: Arc::from(edit_lines),
                         first_prefix_w: info.prefix_w,
                         cont_prefix_w: info.prefix_w,
                         text_width: info.wrap_w,
                         has_leading_toggle,
+                        text_line_offset,
                     });
-                    selected_line_range = Some((start_line, end_line));
+                    prefix_sums.push(cum_lines);
+                } else {
+                    block_ranges.push(None);
                 }
                 active_block_edit = Some(info);
             } else {
-                render_block_lines(
-                    vblk,
-                    idx,
-                    is_sel,
-                    content_w,
-                    ui,
-                    theme,
-                    &mut rendered_lines,
-                    &mut inline_hits,
-                );
-                let end_line = rendered_lines.len().saturating_sub(1);
-                if rendered_lines.len() > start_line {
-                    let (first_prefix_w, cont_prefix_w, has_leading_toggle, text_line_offset) =
-                        rendered_block_prefix_metrics(vblk, content_w);
-                    let text_start_line = start_line.saturating_add(text_line_offset).min(end_line);
-                    let text_width =
-                        (content_w.saturating_sub(first_prefix_w as usize)).max(1) as u16;
-                    block_meta.push(BlockRenderMeta {
+                let rendered = render_block_cached(vblk, false, content_w, ui, theme, theme_sig);
+                let count = rendered.lines.len();
+                if count > 0 {
+                    cum_lines += count;
+                    let end_line = cum_lines - 1;
+                    block_ranges.push(Some((start_line, end_line)));
+                    segments.push(CanvasSegment::Block {
                         visible_idx: idx,
                         block_id: vblk.block.id.clone(),
-                        start_line,
-                        end_line,
-                        text_start_line,
-                        first_prefix_w,
-                        cont_prefix_w,
-                        text_width,
-                        has_leading_toggle,
+                        lines: rendered.lines,
+                        first_prefix_w: rendered.first_prefix_w,
+                        cont_prefix_w: rendered.cont_prefix_w,
+                        text_width: rendered.text_width,
+                        has_leading_toggle: rendered.has_leading_toggle,
+                        text_line_offset: rendered.text_line_offset,
                     });
-                    collect_block_inline_link_hits(
-                        vblk,
-                        start_line,
-                        end_line,
-                        theme,
-                        &rendered_lines,
-                        &mut inline_links,
-                    );
-                }
-                if active_bed.is_none() && idx == selected_idx && rendered_lines.len() > start_line
-                {
-                    selected_line_range = Some((start_line, end_line));
+                    prefix_sums.push(cum_lines);
+                } else {
+                    block_ranges.push(None);
                 }
             }
         }
     }
 
-    inline_hits.sort_by_key(|&(l_idx, _, _, _)| l_idx);
-    inline_links.sort_by_key(|&(l_idx, _, _, _)| l_idx);
     PageCanvasScene {
-        lines: rendered_lines,
-        inline_hits,
-        selected_line_range,
-        block_meta,
-        inline_links,
+        theme_sig,
+        segments: Arc::from(segments),
+        prefix_sums: Arc::from(prefix_sums),
+        block_ranges: Arc::from(block_ranges),
+        visible_blocks: Arc::from(visible),
         active_block_edit,
     }
 }
@@ -1431,9 +1904,10 @@ fn render_active_block_editor_lines(
     bed: &InlineBlockEditor,
     vblk: &VisibleBlock,
     idx: usize,
+    base_line_offset: usize,
     max_width: usize,
     theme: &Theme,
-    out: &mut Vec<(Line<'static>, Option<HitTarget>)>,
+    out: &mut Vec<RenderedCanvasLine>,
 ) -> ActiveBlockRenderInfo {
     let indent = "  ".repeat(vblk.depth);
     let edit_bg = theme.bg_selected;
@@ -1740,7 +2214,7 @@ fn render_active_block_editor_lines(
 
     if let Some(ref lang) = code_lang {
         let badge = format!("  {indent}╭─ {lang} (editing · Shift+Enter/Enter newline) ");
-        out.push((
+        out.push(RenderedCanvasLine::new(
             Line::from(Span::styled(
                 truncate_width(&badge, max_width),
                 Style::default()
@@ -1759,7 +2233,8 @@ fn render_active_block_editor_lines(
     let cursor = bed.composer.cursor();
     let selection = bed.composer.selection_range();
     let (visual, cursor_row, cursor_col) = text_layout(text, wrap_w, cursor);
-    let text_start_line = out.len();
+    let local_text_start = out.len();
+    let text_start_line = base_line_offset.saturating_add(local_text_start);
 
     if text.is_empty() {
         let placeholder = if code_lang.is_some() {
@@ -1775,7 +2250,7 @@ fn render_active_block_editor_lines(
                 .bg(edit_bg)
                 .add_modifier(Modifier::ITALIC),
         ));
-        out.push((
+        out.push(RenderedCanvasLine::new(
             Line::from(spans).style(Style::default().bg(edit_bg)),
             Some(hit),
         ));
@@ -1817,14 +2292,14 @@ fn render_active_block_editor_lines(
                 };
                 spans.push(Span::styled(run, st));
             }
-            out.push((
+            out.push(RenderedCanvasLine::new(
                 Line::from(spans).style(Style::default().bg(edit_bg)),
                 Some(hit),
             ));
         }
     }
 
-    let total_text_rows = out.len().saturating_sub(text_start_line).max(1) as u16;
+    let total_text_rows = out.len().saturating_sub(local_text_start).max(1) as u16;
 
     if code_lang.is_some() {
         let footer_prefix_w = 2 + indent.width();
@@ -1835,15 +2310,16 @@ fn render_active_block_editor_lines(
             let dashes = max_width.saturating_sub(footer_prefix_w + 1).min(20);
             format!("  {indent}╰{}", "─".repeat(dashes))
         };
-        out.push((
+        out.push(RenderedCanvasLine::new(
             Line::from(Span::styled(footer, Style::default().fg(theme.accent))),
             Some(hit),
         ));
     } else if is_heading1 {
-        out.push((Line::from(""), None));
+        out.push(RenderedCanvasLine::new(Line::from(""), None));
     }
 
     ActiveBlockRenderInfo {
+        visible_idx: idx,
         text_start_line,
         prefix_w: prefix_w.min(u16::MAX as usize) as u16,
         wrap_w: wrap_w.min(u16::MAX as usize) as u16,
@@ -1916,14 +2392,12 @@ fn rendered_block_prefix_metrics(vblk: &VisibleBlock, max_width: usize) -> (u16,
     }
 }
 
-/// Records clickable screen coordinates for inline rich-text hyperlinks inside rendered blocks.
-fn collect_block_inline_link_hits(
+/// Records clickable screen coordinates for inline rich-text hyperlinks directly on a block's
+/// cached `RenderedCanvasLine`s so links are cached alongside the block without re-scanning.
+fn attach_block_inline_link_hits(
     vblk: &VisibleBlock,
-    start_line: usize,
-    end_line: usize,
     theme: &Theme,
-    rendered_lines: &[(Line<'static>, Option<HitTarget>)],
-    out_links: &mut Vec<(usize, u16, u16, String)>,
+    block_lines: &mut [RenderedCanvasLine],
 ) {
     let rich_text: &[RichTextSpan] = match &vblk.block.kind {
         NotionBlockKind::Paragraph { rich_text, .. }
@@ -1954,14 +2428,9 @@ fn collect_block_inline_link_hits(
         return;
     }
 
-    for (l_idx, (line, _)) in rendered_lines
-        .iter()
-        .enumerate()
-        .take(end_line.saturating_add(1))
-        .skip(start_line)
-    {
+    for rendered in block_lines {
         let mut x = 0usize;
-        for sp in &line.spans {
+        for sp in &rendered.line.spans {
             let w = sp.width();
             if w > 0
                 && sp.style.fg == Some(theme.accent_soft)
@@ -1972,7 +2441,9 @@ fn collect_block_inline_link_hits(
                     .iter()
                     .find(|(lt, _)| lt.contains(content) || content.contains(lt))
                 {
-                    out_links.push((l_idx, x as u16, w as u16, (*url).to_string()));
+                    rendered
+                        .inline_links
+                        .push((x as u16, w as u16, (*url).to_string()));
                 }
             }
             x = x.saturating_add(w);
@@ -1987,7 +2458,7 @@ fn push_wrapped_block(
     cont_prefix: &[Span<'static>],
     line_style: Style,
     hit: Option<HitTarget>,
-    out: &mut Vec<(Line<'static>, Option<HitTarget>)>,
+    out: &mut Vec<RenderedCanvasLine>,
 ) {
     for line in wrap_styled_spans(
         spans,
@@ -1997,7 +2468,7 @@ fn push_wrapped_block(
             cont: cont_prefix,
         },
     ) {
-        out.push((line.style(line_style), hit));
+        out.push(RenderedCanvasLine::new(line.style(line_style), hit));
     }
 }
 
@@ -2005,7 +2476,7 @@ fn push_properties_strip(
     detail: &NotionPageDetail,
     max_width: usize,
     theme: &Theme,
-    out: &mut Vec<(Line<'static>, Option<HitTarget>)>,
+    out: &mut Vec<RenderedCanvasLine>,
 ) {
     let mut prop_spans: Vec<Span<'static>> = Vec::new();
     let mut first_prop = true;
@@ -2054,9 +2525,9 @@ fn push_properties_strip(
     }
 
     if !prop_spans.is_empty() {
-        out.push((Line::from(""), None));
+        out.push(RenderedCanvasLine::new(Line::from(""), None));
         for line in wrap_styled_spans(&prop_spans, max_width, WrapPrefix::empty()) {
-            out.push((line, None));
+            out.push(RenderedCanvasLine::new(line, None));
         }
     }
 }
@@ -2099,8 +2570,7 @@ fn render_block_lines(
     max_width: usize,
     ui: &UiState,
     theme: &Theme,
-    out: &mut Vec<(Line<'static>, Option<HitTarget>)>,
-    inline_hits: &mut Vec<(usize, u16, u16, HitTarget)>,
+    out: &mut Vec<RenderedCanvasLine>,
 ) {
     let indent = "  ".repeat(vblk.depth);
     let sel_bg = if selected {
@@ -2157,7 +2627,7 @@ fn render_block_lines(
                 HitTarget::CanvasBlock(idx)
             };
             push_wrapped_block(&body, max_width, &first, &cont, sel_bg, Some(hit), out);
-            out.push((Line::from(""), None));
+            out.push(RenderedCanvasLine::new(Line::from(""), None));
         }
         NotionBlockKind::Heading2 {
             rich_text,
@@ -2445,7 +2915,7 @@ fn render_block_lines(
             };
             let avail = max_width.saturating_sub(2 + clamped_indent.width());
             let w = avail.saturating_sub(2).max(1).min(avail);
-            out.push((
+            out.push(RenderedCanvasLine::new(
                 Line::from(vec![
                     cursor_gutter,
                     Span::raw(clamped_indent),
@@ -2478,30 +2948,27 @@ fn render_block_lines(
                 .add_modifier(Modifier::BOLD);
             let combined_w = badge.width() + if is_html { preview_pill.width() } else { 0 };
             if combined_w <= max_width {
-                let header_line_idx = out.len();
                 let mut header_spans = vec![Span::styled(badge.clone(), badge_style)];
+                let mut rl_hits: SmallVec<[(u16, u16, HitTarget); 2]> = SmallVec::new();
                 if is_html {
                     let pill_x = badge.width() as u16;
                     let pill_w = preview_pill.width() as u16;
                     header_spans.push(Span::styled(preview_pill, preview_style));
-                    inline_hits.push((
-                        header_line_idx,
-                        pill_x,
-                        pill_w,
-                        HitTarget::CodeHtmlPreview(idx),
-                    ));
+                    rl_hits.push((pill_x, pill_w, HitTarget::CodeHtmlPreview(idx)));
                 }
-                out.push((
+                let mut rl = RenderedCanvasLine::new(
                     Line::from(header_spans).style(Style::default().bg(code_bg)),
                     Some(HitTarget::CanvasBlock(idx)),
-                ));
+                );
+                rl.inline_hits = rl_hits;
+                out.push(rl);
             } else {
                 for line in wrap_styled_spans(
                     &[Span::styled(badge, badge_style)],
                     max_width,
                     WrapPrefix::empty(),
                 ) {
-                    out.push((
+                    out.push(RenderedCanvasLine::new(
                         line.style(Style::default().bg(code_bg)),
                         Some(HitTarget::CanvasBlock(idx)),
                     ));
@@ -2519,21 +2986,17 @@ fn render_block_lines(
                             cont: &pill_prefix,
                         },
                     ) {
-                        let line_idx = out.len();
                         let lead_w = (2 + indent.width()).min(max_width) as u16;
                         let pill_w = (line.width() as u16).saturating_sub(lead_w);
-                        if pill_w > 0 {
-                            inline_hits.push((
-                                line_idx,
-                                lead_w,
-                                pill_w,
-                                HitTarget::CodeHtmlPreview(idx),
-                            ));
-                        }
-                        out.push((
+                        let mut rl = RenderedCanvasLine::new(
                             line.style(Style::default().bg(code_bg)),
                             Some(HitTarget::CanvasBlock(idx)),
-                        ));
+                        );
+                        if pill_w > 0 {
+                            rl.inline_hits
+                                .push((lead_w, pill_w, HitTarget::CodeHtmlPreview(idx)));
+                        }
+                        out.push(rl);
                     }
                 }
             }
@@ -2570,7 +3033,7 @@ fn render_block_lines(
                 let dashes = max_width.saturating_sub(footer_prefix_w + 1).min(20);
                 format!("  {indent}╰{}", "─".repeat(dashes))
             };
-            out.push((
+            out.push(RenderedCanvasLine::new(
                 Line::from(Span::styled(footer, Style::default().fg(theme.border))),
                 Some(HitTarget::CanvasBlock(idx)),
             ));
@@ -2916,7 +3379,7 @@ fn render_unicode_table(
     max_width: usize,
     show_hrefs: bool,
     theme: &Theme,
-    out: &mut Vec<(Line<'static>, Option<HitTarget>)>,
+    out: &mut Vec<RenderedCanvasLine>,
 ) {
     let header_style = Style::default()
         .fg(theme.fg_primary)
@@ -2986,7 +3449,10 @@ fn render_unicode_table(
     };
 
     for line in render_wrapped_table(&spec, max_width) {
-        out.push((line, Some(HitTarget::CanvasBlock(idx))));
+        out.push(RenderedCanvasLine::new(
+            line,
+            Some(HitTarget::CanvasBlock(idx)),
+        ));
     }
 }
 
@@ -3991,9 +4457,8 @@ mod tests {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         let view_h = height.saturating_sub(2) as usize; // top breadcrumb + bottom status
         let detail = app.active_page_detail.as_ref().unwrap();
-        let all_lines =
-            build_page_canvas_scene(app, detail, ui, &ui.theme.clone(), expected_content_w).lines;
-        let total = all_lines.len();
+        let total = build_page_canvas_scene(app, detail, ui, &ui.theme.clone(), expected_content_w)
+            .total_lines();
 
         let mut collected: Vec<String> = Vec::with_capacity(total);
         ui.canvas_follow_selected = false;
@@ -4259,8 +4724,8 @@ mod tests {
 
         // 1. Direct line-level width invariants at Centered (88) and Full (156)
         let centered_lines =
-            build_page_canvas_scene(&app, detail, &ui, &theme, EDITORIAL_MAX_COLS).lines;
-        let full_lines = build_page_canvas_scene(&app, detail, &ui, &theme, 156).lines;
+            build_page_canvas_scene(&app, detail, &ui, &theme, EDITORIAL_MAX_COLS).flatten_lines();
+        let full_lines = build_page_canvas_scene(&app, detail, &ui, &theme, 156).flatten_lines();
 
         for (i, (line, _)) in centered_lines.iter().enumerate() {
             assert!(
@@ -4588,8 +5053,9 @@ mod tests {
         let theme = ui.theme.clone();
         let narrow_w = 36u16;
         let scene = build_page_canvas_scene(&app, detail, &ui, &theme, narrow_w);
-        let (lines, inline_hits, selected_range) =
-            (scene.lines, scene.inline_hits, scene.selected_line_range);
+        let lines = scene.flatten_lines();
+        let inline_hits = scene.flatten_inline_hits();
+        let selected_range = scene.block_range_for(ui.selected_block);
 
         // Width invariant across every single line
         for (i, (line, _)) in lines.iter().enumerate() {
@@ -4704,5 +5170,163 @@ mod tests {
             database_truncation_banner(crate::sync::EXPLICIT_DATABASE_ROW_LIMIT),
             "   5000+ rows · showing first 5000 · 5000-row limit"
         );
+    }
+
+    #[test]
+    fn incremental_block_cache_reuses_siblings_and_survives_hover_scroll_search_and_selection() {
+        use crate::models::{NotionBlock, NotionBlockKind, NotionColor, NotionPage, RichTextSpan};
+        use crate::ui::overlays::Overlay;
+
+        BLOCK_RENDER_CACHE.with_borrow_mut(BlockRenderCache::clear);
+        RENDERED_BLOCKS.with(|c| c.set(0));
+
+        let (mut app, mut ui, _dir) = crate::ui::app::tests::test_app_and_ui();
+        ui.focus = Focus::Canvas;
+        ui.show_sidebar = false;
+        let page = NotionPage {
+            id: "page-cache-test".into(),
+            workspace_id: app.workspace_id.clone(),
+            title: "Incremental Cache Test".into(),
+            ..Default::default()
+        };
+        let blocks: Vec<NotionBlock> = (0..12)
+            .map(|i| NotionBlock {
+                id: format!("blk-cache-{i}"),
+                page_id: page.id.clone(),
+                block_type: "paragraph".into(),
+                kind: NotionBlockKind::Paragraph {
+                    rich_text: vec![RichTextSpan::plain(format!("Block paragraph {i} content"))],
+                    color: NotionColor::Default,
+                },
+                ..Default::default()
+            })
+            .collect();
+        app.set_active_page_id(Some(page.id.clone()));
+        app.active_page_detail = Some(NotionPageDetail {
+            page,
+            blocks,
+            comments: Vec::new(),
+            comments_error: None,
+            markdown: String::new(),
+            media: Vec::new(),
+        });
+        app.bump_blocks_gen();
+
+        let mut terminal = Terminal::new(TestBackend::new(100, 14)).unwrap();
+
+        // 1. Initial render: 12 unselected blocks + 1 selected overlay for block 0 = 13 renders.
+        terminal
+            .draw(|f| {
+                ui::draw(f, &mut app, &mut ui);
+            })
+            .unwrap();
+        let after_initial = RENDERED_BLOCKS.with(std::cell::Cell::get);
+        assert_eq!(after_initial, 13);
+
+        // 2. Hover, scroll, and open/type in Search overlay: ZERO block re-renders and
+        //    `canvas_scene_cache` stays intact (pointer-identical `Arc`).
+        let scene_ptr_before = Arc::as_ptr(&ui.canvas_scene_cache.as_ref().unwrap().scene);
+        ui.hover.pos = Some((20, 5).into());
+        ui.canvas_scroll = 2;
+        terminal
+            .draw(|f| {
+                ui::draw(f, &mut app, &mut ui);
+            })
+            .unwrap();
+        assert_eq!(RENDERED_BLOCKS.with(std::cell::Cell::get), after_initial);
+        assert_eq!(
+            Arc::as_ptr(&ui.canvas_scene_cache.as_ref().unwrap().scene),
+            scene_ptr_before
+        );
+
+        ui.overlays.push(Overlay::search());
+        terminal
+            .draw(|f| {
+                ui::draw(f, &mut app, &mut ui);
+            })
+            .unwrap();
+        assert_eq!(RENDERED_BLOCKS.with(std::cell::Cell::get), after_initial);
+        assert_eq!(
+            Arc::as_ptr(&ui.canvas_scene_cache.as_ref().unwrap().scene),
+            scene_ptr_before
+        );
+        ui.overlays.pop();
+
+        // 3. Moving selection from block 0 -> block 1 does NOT invalidate `PageCanvasScene`,
+        //    and renders ONLY the 1 newly selected visible block.
+        ui.canvas_scroll = 0;
+        ui.selected_block = 1;
+        terminal
+            .draw(|f| {
+                ui::draw(f, &mut app, &mut ui);
+            })
+            .unwrap();
+        assert_eq!(
+            Arc::as_ptr(&ui.canvas_scene_cache.as_ref().unwrap().scene),
+            scene_ptr_before
+        );
+        assert_eq!(
+            RENDERED_BLOCKS.with(std::cell::Cell::get),
+            after_initial + 1
+        );
+
+        // Returning selection to block 0 hits the cached selected block -> 0 renders!
+        ui.selected_block = 0;
+        terminal
+            .draw(|f| {
+                ui::draw(f, &mut app, &mut ui);
+            })
+            .unwrap();
+        assert_eq!(
+            RENDERED_BLOCKS.with(std::cell::Cell::get),
+            after_initial + 1
+        );
+
+        // 4. Mutating ONE block (block 5) and bumping `blocks_gen`: all 11 sibling blocks hit
+        //    `BLOCK_RENDER_CACHE`, so only block 5 is re-rendered (1 render total).
+        let before_edit = RENDERED_BLOCKS.with(std::cell::Cell::get);
+        if let Some(detail) = app.active_page_detail.as_mut() {
+            detail.blocks[5].kind = NotionBlockKind::Paragraph {
+                rich_text: vec![RichTextSpan::plain("Updated block 5 content")],
+                color: NotionColor::Default,
+            };
+        }
+        app.bump_blocks_gen();
+        terminal
+            .draw(|f| {
+                ui::draw(f, &mut app, &mut ui);
+            })
+            .unwrap();
+        assert_eq!(RENDERED_BLOCKS.with(std::cell::Cell::get), before_edit + 1);
+    }
+
+    #[test]
+    fn block_render_cache_evicts_half_when_exceeding_bound() {
+        let mut cache = BlockRenderCache::new();
+        let dummy = RenderedBlock {
+            lines: Arc::from([]),
+            first_prefix_w: 2,
+            cont_prefix_w: 2,
+            text_width: 80,
+            has_leading_toggle: false,
+            text_line_offset: 0,
+        };
+        for i in 0..=(BLOCK_RENDER_CACHE_MAX + 5) {
+            let frame = cache.bump_frame();
+            cache.insert(
+                BlockRenderKey {
+                    block_id_hash: i as u64,
+                    rev_hash: i as u64,
+                    theme_sig: 1,
+                    width: 80,
+                    depth: 0,
+                    flags: 0,
+                },
+                frame,
+                dummy.clone(),
+            );
+        }
+        assert!(cache.len() <= BLOCK_RENDER_CACHE_MAX);
+        assert!(cache.len() >= BLOCK_RENDER_CACHE_MAX / 2);
     }
 }
