@@ -516,11 +516,13 @@ pub enum Command {
 
 pub fn try_fast_help_or_version() -> Option<Result<()>> {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() == 2 && matches!(args[1].as_str(), "-V" | "--version") {
-        println!("notion {}", env!("CARGO_PKG_VERSION"));
-        return Some(Ok(()));
-    }
-    None
+    let version = bitefoundry_runtime::cli::try_fast_help_or_version(
+        &args,
+        "notion",
+        env!("CARGO_PKG_VERSION"),
+    )?;
+    println!("{version}");
+    Some(Ok(()))
 }
 
 pub fn parse_cli_from<I, T>(args: I) -> std::result::Result<Cli, clap::Error>
