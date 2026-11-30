@@ -1,6 +1,9 @@
 //! Full-screen HD inline terminal image preview modal (`v` / `Alt+V` or clicking `[IMG ...]`).
 
 use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
+use bitefoundry_tui_preview::{
+    clamp_zoom_pct, crop_cache_key, ImagePreviewState, DEFAULT_ZOOM_PCT, ZOOM_STEP_PCT,
+};
 use ratatui::{
     layout::Rect,
     style::Style,
@@ -17,7 +20,7 @@ use crate::{
         action::Action,
         app::{AppState, PendingPixelGraphic, UiState},
         hitmap::{ButtonId, HitMap, HitTarget, ScrollId},
-        overlays::{centered_rect, OverlayOutcome},
+        overlays::OverlayOutcome,
     },
 };
 
@@ -70,7 +73,7 @@ impl ImagePreviewOverlay {
         Some(Self {
             items,
             index: start,
-            zoom_pct: 100,
+            zoom_pct: DEFAULT_ZOOM_PCT,
             scroll_y: 0,
             scroll_x: 0,
             error: None,
@@ -82,11 +85,7 @@ impl ImagePreviewOverlay {
     }
 
     pub fn modal_rect(area: Rect) -> Rect {
-        centered_rect(
-            area,
-            area.width.saturating_sub(4).max(20).min(area.width),
-            area.height.saturating_sub(2).max(10).min(area.height),
-        )
+        ImagePreviewState::modal_rect(area)
     }
 
     pub fn viewport_dimensions(term_width: u16, term_height: u16) -> (u16, u16) {
@@ -181,17 +180,17 @@ impl ImagePreviewOverlay {
                 OverlayOutcome::Handled
             }
             Action::Input('+') | Action::Input('=') => {
-                self.zoom_pct = (self.zoom_pct + 25).min(300);
+                self.zoom_pct = clamp_zoom_pct(self.zoom_pct.saturating_add(ZOOM_STEP_PCT));
                 OverlayOutcome::Dispatch(Action::LoadPreviewImage)
             }
             Action::Input('-') => {
-                self.zoom_pct = self.zoom_pct.saturating_sub(25).max(25);
+                self.zoom_pct = clamp_zoom_pct(self.zoom_pct.saturating_sub(ZOOM_STEP_PCT));
                 self.scroll_y = 0;
                 self.scroll_x = 0;
                 OverlayOutcome::Dispatch(Action::LoadPreviewImage)
             }
             Action::Input('0') => {
-                self.zoom_pct = 100;
+                self.zoom_pct = DEFAULT_ZOOM_PCT;
                 self.scroll_y = 0;
                 self.scroll_x = 0;
                 OverlayOutcome::Dispatch(Action::LoadPreviewImage)
@@ -370,23 +369,25 @@ impl ImagePreviewOverlay {
             let sy = self.scroll_y;
             let sx = self.scroll_x;
 
+            let view_w = total_cols.saturating_sub(sx).min(avail_w);
+            let view_h = total_rows.saturating_sub(sy).min(avail_h);
+            let draw_rect = Rect::new(
+                inner.x + avail_w.saturating_sub(view_w) / 2,
+                inner.y + avail_h.saturating_sub(view_h) / 2,
+                view_w,
+                view_h,
+            );
+
             if is_pixel {
-                let draw_w = total_cols.saturating_sub(sx).min(avail_w);
-                let draw_h = total_rows.saturating_sub(sy).min(avail_h);
-                let px_x = inner.x + avail_w.saturating_sub(draw_w) / 2;
-                let px_y = inner.y + avail_h.saturating_sub(draw_h) / 2;
                 ui.pending_pixel_graphics.push(PendingPixelGraphic {
-                    cache_key: format!("{cache_key}#crop:{sx},{sy},{avail_w},{avail_h}"),
-                    rect: Rect::new(px_x, px_y, draw_w, draw_h),
+                    cache_key: crop_cache_key(
+                        &cache_key, sx, sy, avail_w, avail_h, total_cols, total_rows,
+                    ),
+                    rect: draw_rect,
                     protocol: proto,
                     payload: None,
                 });
             } else {
-                let view_w = total_cols.saturating_sub(sx).min(avail_w);
-                let view_h = total_rows.saturating_sub(sy).min(avail_h);
-                let pad_x = avail_w.saturating_sub(view_w) / 2;
-                let pad_y = avail_h.saturating_sub(view_h) / 2;
-                let draw_rect = Rect::new(inner.x + pad_x, inner.y + pad_y, view_w, view_h);
                 let start_row = (sy as usize).min(rendered.lines.len());
                 let end_row = start_row
                     .saturating_add(view_h as usize)

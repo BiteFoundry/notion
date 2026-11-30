@@ -279,12 +279,10 @@ impl ContextMenu {
         let height = (self.items.len() as u16 + 2)
             .min(area.height.saturating_sub(2))
             .max(4);
-        let x = self.anchor.0.min(area.x + area.width.saturating_sub(width));
-        let y = self
-            .anchor
-            .1
-            .min(area.y + area.height.saturating_sub(height));
-        let rect = Rect::new(x, y, width, height);
+        let rect = bitefoundry_tui_chrome::anchored_popup_rect(area, self.anchor, width, height);
+        if rect.is_empty() {
+            return;
+        }
 
         bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);

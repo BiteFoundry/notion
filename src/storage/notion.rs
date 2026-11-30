@@ -811,8 +811,8 @@ impl Storage {
         workspace_id: &str,
         parent_id: &str,
     ) -> Result<Option<Vec<NotionBlock>>> {
-        let mut conn = self.reader();
-        let tx = conn.transaction()?;
+        let conn = self.reader();
+        let tx = conn.unchecked_transaction()?;
         let (blocks, known_empty) = match cached_child_parent(&tx, workspace_id, parent_id)? {
             Some((page_id, has_children)) => {
                 let mut blocks = load_blocks_under(&tx, workspace_id, &page_id, Some(parent_id))?;
@@ -929,50 +929,48 @@ impl Storage {
         let lim = limit.clamp(1, 200) as i64;
         let conn = self.reader();
 
-        let char_len = trimmed.chars().count();
-        let has_short_token = trimmed
-            .split_whitespace()
-            .any(|tok| tok.chars().count() < 3);
-        let use_like_only = char_len < 3 || (self.uses_trigram && has_short_token);
+        let use_like_only = trimmed.chars().count() < 3
+            || bitefoundry_sqlite::should_use_like_fallback(trimmed, self.fts_tokenizer());
 
         let mut hits = Vec::new();
         if !use_like_only {
-            let fts_query = build_fts_query(trimmed);
-            if let Ok(mut stmt) = conn.prepare_cached(
-                "SELECT pages_fts.page_id, pages_fts.workspace_id, pages_fts.item_type, pages_fts.title,
-                        snippet(pages_fts, 4, '[', ']', '...', 18) AS snip,
-                        CASE WHEN pages_fts.item_type = 'database' THEN d.icon ELSE p.icon END,
-                        CASE WHEN pages_fts.item_type = 'database' THEN d.url ELSE p.url END,
-                        CASE WHEN pages_fts.item_type = 'database' THEN d.last_edited_time ELSE p.last_edited_time END
-                 FROM pages_fts
-                 LEFT JOIN pages p
-                   ON pages_fts.item_type != 'database'
-                  AND p.workspace_id = pages_fts.workspace_id
-                  AND p.id = pages_fts.page_id
-                 LEFT JOIN databases d
-                   ON pages_fts.item_type = 'database'
-                  AND d.workspace_id = pages_fts.workspace_id
-                  AND d.id = pages_fts.page_id
-                 WHERE pages_fts.workspace_id = ?1 AND pages_fts MATCH ?2
-                   AND ((pages_fts.item_type = 'database' AND d.id IS NOT NULL)
-                        OR (pages_fts.item_type != 'database' AND p.id IS NOT NULL))
-                 ORDER BY bm25(pages_fts)
-                 LIMIT ?3",
-            ) {
-                if let Ok(rows) = stmt.query_map(params![workspace_id, fts_query, lim], |r| {
-                    Ok(NotionSearchHit {
-                        id: r.get(0)?,
-                        workspace_id: r.get(1)?,
-                        item_type: r.get(2)?,
-                        title: r.get(3)?,
-                        snippet: r.get::<_, String>(4)?.replace('\n', " "),
-                        icon: r.get(5)?,
-                        url: r.get(6)?,
-                        last_edited_time: r.get(7)?,
-                    })
-                }) {
-                    for hit in rows.flatten() {
-                        hits.push(hit);
+            if let Some(fts_query) = bitefoundry_sqlite::build_fts5_query(trimmed) {
+                if let Ok(mut stmt) = conn.prepare_cached(
+                    "SELECT pages_fts.page_id, pages_fts.workspace_id, pages_fts.item_type, pages_fts.title,
+                            snippet(pages_fts, 4, '[', ']', '...', 18) AS snip,
+                            CASE WHEN pages_fts.item_type = 'database' THEN d.icon ELSE p.icon END,
+                            CASE WHEN pages_fts.item_type = 'database' THEN d.url ELSE p.url END,
+                            CASE WHEN pages_fts.item_type = 'database' THEN d.last_edited_time ELSE p.last_edited_time END
+                     FROM pages_fts
+                     LEFT JOIN pages p
+                       ON pages_fts.item_type != 'database'
+                      AND p.workspace_id = pages_fts.workspace_id
+                      AND p.id = pages_fts.page_id
+                     LEFT JOIN databases d
+                       ON pages_fts.item_type = 'database'
+                      AND d.workspace_id = pages_fts.workspace_id
+                      AND d.id = pages_fts.page_id
+                     WHERE pages_fts.workspace_id = ?1 AND pages_fts MATCH ?2
+                       AND ((pages_fts.item_type = 'database' AND d.id IS NOT NULL)
+                            OR (pages_fts.item_type != 'database' AND p.id IS NOT NULL))
+                     ORDER BY bm25(pages_fts)
+                     LIMIT ?3",
+                ) {
+                    if let Ok(rows) = stmt.query_map(params![workspace_id, fts_query, lim], |r| {
+                        Ok(NotionSearchHit {
+                            id: r.get(0)?,
+                            workspace_id: r.get(1)?,
+                            item_type: r.get(2)?,
+                            title: r.get(3)?,
+                            snippet: r.get::<_, String>(4)?.replace('\n', " "),
+                            icon: r.get(5)?,
+                            url: r.get(6)?,
+                            last_edited_time: r.get(7)?,
+                        })
+                    }) {
+                        for hit in rows.flatten() {
+                            hits.push(hit);
+                        }
                     }
                 }
             }
@@ -980,12 +978,12 @@ impl Storage {
 
         if hits.is_empty() {
             // Korean <3 char & substring LIKE fallback across both pages and databases
-            let like_pat = format!("%{}%", escape_like(trimmed));
+            let like_pat = format!("%{}%", bitefoundry_sqlite::escape_like(trimmed));
             let mut stmt = conn.prepare_cached(
                 "SELECT id, workspace_id, 'page' AS item_type, title, icon, url, last_edited_time,
                         CASE
-                            WHEN plain_text != '' THEN substr(plain_text, 1, 140)
-                            ELSE substr(properties_summary, 1, 140)
+                            WHEN plain_text != '' THEN plain_text
+                            ELSE properties_summary
                         END AS snip
                  FROM pages
                  WHERE workspace_id = ?1 AND archived = 0
@@ -996,7 +994,7 @@ impl Storage {
                    )
                  UNION ALL
                  SELECT id, workspace_id, 'database' AS item_type, title, icon, url, last_edited_time,
-                        substr(description, 1, 140) AS snip
+                        description AS snip
                  FROM databases
                  WHERE workspace_id = ?1 AND archived = 0
                    AND (
@@ -1007,6 +1005,7 @@ impl Storage {
                  LIMIT ?3",
             )?;
             let rows = stmt.query_map(params![workspace_id, like_pat, lim], |r| {
+                let raw_snip: String = r.get(7)?;
                 Ok(NotionSearchHit {
                     id: r.get(0)?,
                     workspace_id: r.get(1)?,
@@ -1015,7 +1014,7 @@ impl Storage {
                     icon: r.get(4)?,
                     url: r.get(5)?,
                     last_edited_time: r.get(6)?,
-                    snippet: r.get::<_, String>(7)?.replace('\n', " "),
+                    snippet: bitefoundry_sqlite::build_contextual_snippet(&raw_snip, trimmed, 140),
                 })
             })?;
             for row in rows {
@@ -1787,19 +1786,6 @@ fn map_database_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<NotionDatabase> {
         last_edited_time: r.get(11)?,
         synced_at: r.get(12)?,
     })
-}
-
-fn build_fts_query(raw: &str) -> String {
-    raw.split_whitespace()
-        .map(|tok| format!("\"{}\"", tok.replace('"', "\"\"")))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn escape_like(raw: &str) -> String {
-    raw.replace('\\', "\\\\")
-        .replace('%', "\\%")
-        .replace('_', "\\_")
 }
 
 #[cfg(test)]

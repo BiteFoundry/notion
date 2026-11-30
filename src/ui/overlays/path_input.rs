@@ -1,30 +1,35 @@
-//! Generic path input overlay.
+//! Generic path input overlay backed by `bitefoundry_tui_chrome::modals::path_input`.
 
-use std::path::PathBuf;
-
-use ratatui::{
-    layout::Rect,
-    style::Style,
-    text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Paragraph},
-    Frame,
+use bitefoundry_tui_chrome::modals::path_input::{
+    expand_path_with_home, render_path_input_modal, PathInputState as ChromePathInputState,
 };
+use ratatui::{layout::Rect, Frame};
 
 use crate::ui::{
     action::Action,
     app::UiState,
     hitmap::{HitMap, HitTarget},
-    overlays::{centered_rect, OverlayOutcome},
+    overlays::OverlayOutcome,
 };
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct PathInputState {
-    pub value: String,
+    pub inner: ChromePathInputState,
+}
+
+impl Default for PathInputState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl PathInputState {
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            inner: ChromePathInputState::new("File Path · Enter Open · Esc Cancel")
+                .with_caption_field(false)
+                .with_require_existing_file(false),
+        }
     }
 
     pub fn handle(&mut self, action: &Action) -> OverlayOutcome {
@@ -32,23 +37,27 @@ impl PathInputState {
             Action::CloseOverlay => OverlayOutcome::Close,
             Action::Quit | Action::QuitConfirm => OverlayOutcome::NotHandled,
             Action::Backspace => {
-                self.value.pop();
+                self.inner.path.pop();
+                self.inner.error = None;
                 OverlayOutcome::Handled
             }
             Action::Input(ch) => {
-                self.value.push(*ch);
+                self.inner.path.push(*ch);
+                self.inner.error = None;
                 OverlayOutcome::Handled
             }
             Action::Paste(text) => {
-                self.value.push_str(&text.replace(['\r', '\n'], ""));
+                self.inner.handle_paste(text);
                 OverlayOutcome::Handled
             }
             Action::Activate | Action::OverlaySubmit => {
-                let p = self.value.trim();
+                let p = self.inner.path.trim();
                 if p.is_empty() {
                     OverlayOutcome::Close
                 } else {
-                    OverlayOutcome::CloseAndDispatch(Action::AttachFormFile(PathBuf::from(p)))
+                    OverlayOutcome::CloseAndDispatch(Action::AttachFormFile(expand_path_with_home(
+                        p,
+                    )))
                 }
             }
             _ => OverlayOutcome::Handled,
@@ -56,28 +65,9 @@ impl PathInputState {
     }
 
     pub fn draw(&self, frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut HitMap) {
-        let theme = &ui.theme;
-        let rect = centered_rect(area, 64, 5);
-        bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
-        hitmap.add(rect, HitTarget::OverlayBody);
-
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .style(Style::default().bg(theme.bg_elevated).fg(theme.fg))
-            .title(Line::from(Span::styled(
-                " File Path · Enter Open · Esc Cancel ",
-                theme.title(true),
-            )))
-            .border_style(theme.border_style(true));
-        let inner = block.inner(rect);
-        frame.render_widget(block, rect);
-        if inner.width > 0 && inner.height > 0 {
-            let line = Line::from(vec![
-                Span::raw(format!(" {}", self.value)),
-                Span::styled("▏", theme.accent_style()),
-            ]);
-            frame.render_widget(Paragraph::new(line), inner);
+        let rect = render_path_input_modal(frame.buffer_mut(), area, &self.inner, &ui.theme.styles);
+        if !rect.is_empty() {
+            hitmap.add(rect, HitTarget::OverlayBody);
         }
     }
 }

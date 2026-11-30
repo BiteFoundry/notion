@@ -1,20 +1,29 @@
-//! Interactive HTML Viewer Overlay (`Overlay::HtmlPreview`) backed by `bitefoundry-html`.
+//! Interactive HTML Viewer Overlay (`Overlay::HtmlPreview`) backed by `bitefoundry-html`
+//! and `bitefoundry-tui-preview`.
 //!
 //! - `0 MB` idle on static HTML; on-demand QuickJS-NG sandbox when `<script>` / `on*` handlers exist,
 //!   dropped immediately when the overlay closes.
 //! - Keyboard focus cycling (`Tab` / `Shift+Tab`), activation (`Enter` / `Space`), inline `<input>`
 //!   editing, mouse `click_at`, Rendered ↔ Raw toggle (`m`), and lazy localhost Axum serving (`o`).
 
+#[cfg(test)]
+#[path = "html_preview_tests.rs"]
+mod tests;
+
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
 use bitefoundry_html::{HtmlEffect, HtmlTheme, HtmlViewSession, SourceKind};
+use bitefoundry_media::rewrite_kitty_image_id;
 use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
+use bitefoundry_tui_preview::{
+    html_theme_from_tokens, mask_pixel_cells, CachedHtmlGraphic, HtmlPreviewState,
+};
 use ratatui::{
-    buffer::CellDiffOption,
     layout::Rect,
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
@@ -22,22 +31,15 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
-    img_preview::{self, FitBox, RenderedTerminalImage, TerminalImageProtocol},
+    img_preview::{self, FitBox, TerminalImageProtocol},
     ui::{
         action::Action,
         app::{AppState, PendingPixelGraphic, UiState},
         hitmap::{ButtonId, HitMap, HitTarget},
-        overlays::{centered_rect, OverlayOutcome},
+        overlays::OverlayOutcome,
         theme::Theme,
     },
 };
-
-struct CachedHtmlGraphic {
-    source: Arc<[u8]>,
-    rendered: RenderedTerminalImage,
-}
-
-type GraphicEnv = ((u16, u16), (u8, u8, u8));
 
 pub struct HtmlPreviewOverlay {
     pub title: String,
@@ -45,7 +47,6 @@ pub struct HtmlPreviewOverlay {
     pub body_rect: Rect,
     pub last_max_scroll: u16,
     graphic_cache: HashMap<(usize, u16, TerminalImageProtocol), CachedHtmlGraphic>,
-    last_graphic_env: Option<GraphicEnv>,
 }
 
 impl Drop for HtmlPreviewOverlay {
@@ -86,9 +87,7 @@ impl HtmlPreviewOverlay {
                     title_str
                 }
             });
-        // Surface any initial status/toast from startup scripts without losing it.
-        let init_effects = session.take_pending_effects();
-        for eff in init_effects {
+        for eff in session.take_pending_effects() {
             if let HtmlEffect::Toast(msg) = eff {
                 session.last_status = Some(msg);
             }
@@ -99,7 +98,6 @@ impl HtmlPreviewOverlay {
             body_rect: Rect::default(),
             last_max_scroll: 0,
             graphic_cache: HashMap::new(),
-            last_graphic_env: None,
         }
     }
 
@@ -126,7 +124,6 @@ impl HtmlPreviewOverlay {
             body_rect: Rect::default(),
             last_max_scroll: 0,
             graphic_cache: HashMap::new(),
-            last_graphic_env: None,
         }
     }
 
@@ -149,53 +146,11 @@ impl HtmlPreviewOverlay {
     }
 
     pub fn modal_rect(area: Rect) -> Rect {
-        centered_rect(
-            area,
-            area.width.saturating_sub(4).max(24).min(area.width),
-            area.height.saturating_sub(2).max(12).min(area.height),
-        )
+        HtmlPreviewState::modal_rect(area)
     }
 
     pub fn html_theme_from(theme: &Theme) -> HtmlTheme {
-        if theme.no_color {
-            return HtmlTheme::no_color();
-        }
-        if theme.ansi16_only {
-            return HtmlTheme {
-                text: Color::White,
-                muted: Color::DarkGray,
-                heading: Color::LightCyan,
-                accent: Color::Cyan,
-                link: Color::LightCyan,
-                code_fg: Color::Yellow,
-                code_bg: Color::Black,
-                quote_border: Color::DarkGray,
-                border: Color::DarkGray,
-                control_fg: Color::White,
-                control_bg: Color::DarkGray,
-                focus_fg: Color::Black,
-                focus_bg: Color::Cyan,
-                raw_tag: Color::LightCyan,
-                raw_attr: Color::Yellow,
-            };
-        }
-        HtmlTheme {
-            text: theme.fg_primary,
-            muted: theme.fg_muted,
-            heading: theme.accent_soft,
-            accent: theme.accent,
-            link: theme.accent_soft,
-            code_fg: theme.code_fg,
-            code_bg: theme.bg_code,
-            quote_border: theme.fg_muted,
-            border: theme.border,
-            control_fg: theme.fg_primary,
-            control_bg: theme.bg_card,
-            focus_fg: theme.bg_canvas,
-            focus_bg: theme.accent,
-            raw_tag: theme.accent_soft,
-            raw_attr: theme.warning,
-        }
+        html_theme_from_tokens(&theme.to_tokens())
     }
 
     pub fn handle(&mut self, action: &Action) -> OverlayOutcome {
@@ -460,7 +415,7 @@ impl HtmlPreviewOverlay {
             inner.width
         };
 
-        let (total_rows, controls_len, graphics, sy, visible_lines) = {
+        let (total_rows, controls_len, graphics, sy, mut visible_lines) = {
             let cur_scroll = self.session.scroll_y;
             let rendered = self
                 .session
@@ -488,7 +443,6 @@ impl HtmlPreviewOverlay {
         self.session.scroll_y = sy;
         let view_start = sy as usize;
         let view_end = view_start.saturating_add(body_h as usize).min(total_rows);
-        let mut visible_lines = visible_lines;
 
         self.body_rect = Rect::new(inner.x, inner.y, content_w, body_h);
 
@@ -496,11 +450,7 @@ impl HtmlPreviewOverlay {
         if !graphics.is_empty() && content_w > 0 && body_h > 0 {
             let proto = ui.graphics_caps.protocol;
             let bg_rgb = img_preview::color_to_rgb(theme.bg_elevated, (24, 24, 30));
-            let env_sig = (ui.graphics_caps.cell_px, bg_rgb);
-            if self.last_graphic_env != Some(env_sig) {
-                self.graphic_cache.clear();
-                self.last_graphic_env = Some(env_sig);
-            }
+            let cell_px = ui.graphics_caps.cell_px;
 
             for g in &graphics {
                 if g.line_count == 0 {
@@ -513,10 +463,11 @@ impl HtmlPreviewOverlay {
                 }
 
                 let cache_key = (g.node_id.0, content_w, proto);
-                let cache_hit = self
-                    .graphic_cache
-                    .get(&cache_key)
-                    .is_some_and(|c| Arc::ptr_eq(&c.source, &g.image_bytes));
+                let cache_hit = self.graphic_cache.get(&cache_key).is_some_and(|c| {
+                    Arc::ptr_eq(&c.source_bytes, &g.image_bytes)
+                        && c.cell_px == cell_px
+                        && c.bg_rgb == bg_rgb
+                });
                 if !cache_hit {
                     let slot_rows = g.line_count.min(u16::MAX as usize) as u16;
                     let fit = FitBox::fixed(content_w, slot_rows);
@@ -525,7 +476,7 @@ impl HtmlPreviewOverlay {
                             &g.image_bytes,
                             fit,
                             bg_rgb,
-                            ui.graphics_caps.cell_px,
+                            cell_px,
                         )
                     } else {
                         img_preview::decode_and_render_for_protocol(
@@ -539,7 +490,9 @@ impl HtmlPreviewOverlay {
                         self.graphic_cache.insert(
                             cache_key,
                             CachedHtmlGraphic {
-                                source: Arc::clone(&g.image_bytes),
+                                source_bytes: Arc::clone(&g.image_bytes),
+                                cell_px,
+                                bg_rgb,
                                 rendered: rendered_img,
                             },
                         );
@@ -557,11 +510,12 @@ impl HtmlPreviewOverlay {
                         let row_off = doc_row - g_start;
                         let vis_idx = doc_row - view_start;
                         if let Some(slot) = visible_lines.get_mut(vis_idx) {
-                            if let Some(hb_line) = cached.rendered.lines.get(row_off) {
-                                *slot = hb_line.clone();
-                            } else {
-                                *slot = Line::default();
-                            }
+                            *slot = cached
+                                .rendered
+                                .lines
+                                .get(row_off)
+                                .cloned()
+                                .unwrap_or_default();
                         }
                     }
                 } else {
@@ -582,12 +536,10 @@ impl HtmlPreviewOverlay {
                         let actual_rows = draw_rows.min(vis_rows);
                         if actual_cols > 0 && actual_rows > 0 {
                             let payload = if proto == TerminalImageProtocol::Kitty {
-                                let unique_id = img_preview::KITTY_PREVIEW_IMAGE_ID
-                                    .saturating_add(1)
-                                    .saturating_add((g.node_id.0 % 60_000) as u32);
-                                let old_id = format!(",i={},", img_preview::KITTY_PREVIEW_IMAGE_ID);
-                                let new_id = format!(",i={unique_id},");
-                                raw_payload.replacen(&old_id, &new_id, 1)
+                                let kitty_index =
+                                    1u32.saturating_add((g.node_id.0 % 60_000) as u32);
+                                rewrite_kitty_image_id(Cow::Owned(raw_payload), kitty_index)
+                                    .into_owned()
                             } else {
                                 raw_payload
                             };
@@ -620,18 +572,8 @@ impl HtmlPreviewOverlay {
             self.body_rect,
         );
 
-        if !pixel_skip_rects.is_empty() {
-            let buf = frame.buffer_mut();
-            for g_rect in pixel_skip_rects {
-                for row in g_rect.y..g_rect.bottom() {
-                    for col in g_rect.x..g_rect.right() {
-                        if let Some(cell) = buf.cell_mut((col, row)) {
-                            cell.set_symbol(" ");
-                            cell.set_diff_option(CellDiffOption::Skip);
-                        }
-                    }
-                }
-            }
+        for g_rect in pixel_skip_rects {
+            mask_pixel_cells(frame.buffer_mut(), g_rect);
         }
 
         if show_scrollbar {
@@ -666,319 +608,5 @@ impl HtmlPreviewOverlay {
                 Rect::new(inner.x, footer_y, inner.width, 1),
             );
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[cfg(feature = "html-js")]
-    use ratatui::{backend::TestBackend, Terminal};
-    use tokio::sync::{mpsc, watch};
-
-    use super::*;
-    use crate::{
-        auth::AuthManager,
-        config::AppConfig,
-        notion::NotionClient,
-        storage::Storage,
-        sync::{FocusTarget, SyncCommand, SyncController},
-    };
-
-    fn make_test_state() -> (AppState, UiState) {
-        let cfg = AppConfig::default();
-        let auth = AuthManager::from_token(cfg.clone(), "ntn_html_test_token");
-        let client = NotionClient::new(&cfg, auth.clone()).unwrap();
-        let storage = Storage::open_in_memory().unwrap();
-        let (focus_tx, _focus_rx) = watch::channel(FocusTarget::default());
-        let (nudge_tx, _nudge_rx) = mpsc::unbounded_channel::<SyncCommand>();
-        let sync_ctrl = SyncController::from_channels(focus_tx, nudge_tx);
-        let (ui_tx, _ui_rx) = mpsc::unbounded_channel();
-        let app = AppState::new(cfg.clone(), auth, client, storage, sync_ctrl, ui_tx);
-        let ui = UiState::from_config(&cfg);
-        (app, ui)
-    }
-
-    #[cfg(feature = "html-js")]
-    fn buffer_text(terminal: &Terminal<TestBackend>) -> String {
-        terminal
-            .backend()
-            .buffer()
-            .content
-            .iter()
-            .map(|c| c.symbol())
-            .collect()
-    }
-
-    #[cfg(feature = "html-js")]
-    #[test]
-    fn test_html_preview_onclick_js_dom_mutation_mouse_click_at_and_raw_toggle() {
-        let html = r#"<!DOCTYPE html>
-<html>
-<head><title>Interactive Counter</title></head>
-<body>
-  <h1>Demo</h1>
-  <p id="status">Count: 0</p>
-  <button id="inc" onclick="document.getElementById('status').textContent = 'Count: 1'; alert('Incremented!')">Increment</button>
-</body>
-</html>"#;
-
-        let (app, mut ui) = make_test_state();
-        let mut ov = HtmlPreviewOverlay::new("counter.html", html.to_string());
-        assert!(
-            ov.session.js_active,
-            "onclick handler must activate QuickJS"
-        );
-
-        let area = Rect::new(0, 0, 100, 28);
-        let mut terminal = Terminal::new(TestBackend::new(100, 28)).unwrap();
-        let mut hitmap = HitMap::new();
-
-        terminal
-            .draw(|frame| {
-                hitmap.clear();
-                ov.draw(frame, area, &app, &mut ui, &mut hitmap);
-            })
-            .unwrap();
-
-        let screen0 = buffer_text(&terminal);
-        assert!(screen0.contains("Count: 0"));
-        assert!(screen0.contains("[m: Rendered]"));
-        assert!(screen0.contains("[o: Serve]"));
-        assert!(hitmap
-            .region_of(HitTarget::Button(ButtonId::HtmlToggleMode))
-            .is_some());
-        assert!(hitmap
-            .region_of(HitTarget::Button(ButtonId::HtmlServeBrowser))
-            .is_some());
-        assert!(hitmap
-            .region_of(HitTarget::Button(ButtonId::ConfirmCancel))
-            .is_some());
-
-        // Locate the rendered button coordinates and click it via handle_click -> click_at!
-        let html_theme = HtmlPreviewOverlay::html_theme_from(&ui.theme);
-        let ctrl = ov
-            .session
-            .render(ov.body_rect.width, &html_theme, false)
-            .controls[0]
-            .clone();
-        let click_col = ov.body_rect.x + ctrl.col_start + 1;
-        let click_row = ov.body_rect.y + ctrl.line as u16;
-
-        let click_outcome = ov.handle_click(click_col, click_row);
-        assert_eq!(
-            click_outcome,
-            OverlayOutcome::Dispatch(Action::ShowToast("Incremented!".to_string()))
-        );
-
-        // Re-render and verify JS DOM mutation is reflected live!
-        terminal
-            .draw(|frame| {
-                hitmap.clear();
-                ov.draw(frame, area, &app, &mut ui, &mut hitmap);
-            })
-            .unwrap();
-        let screen1 = buffer_text(&terminal);
-        assert!(
-            screen1.contains("Count: 1"),
-            "DOM mutation should show Count: 1"
-        );
-
-        // Toggle Raw mode with 'm'
-        assert_eq!(ov.handle(&Action::Input('m')), OverlayOutcome::Handled);
-        assert!(ov.session.raw_mode);
-        terminal
-            .draw(|frame| {
-                hitmap.clear();
-                ov.draw(frame, area, &app, &mut ui, &mut hitmap);
-            })
-            .unwrap();
-        let screen_raw = buffer_text(&terminal);
-        assert!(screen_raw.contains("[m: Raw]"));
-        assert!(screen_raw.contains("<!DOCTYPE html>"));
-
-        // Press 'o' to dispatch ServeActiveHtml
-        assert_eq!(
-            ov.handle(&Action::Input('o')),
-            OverlayOutcome::Dispatch(Action::ServeActiveHtml)
-        );
-    }
-
-    #[tokio::test]
-    async fn test_html_preview_native_server_serves_over_localhost() {
-        let (app, _ui) = make_test_state();
-        let url = app
-            .html_server
-            .serve_html("Notion Preview", "<h1>Hello Notion HTML</h1>")
-            .await
-            .unwrap();
-        assert!(url.starts_with("http://127.0.0.1:"));
-        assert!(url.contains("/view/"));
-
-        let resp = reqwest::get(&url).await.unwrap();
-        assert_eq!(resp.status(), reqwest::StatusCode::OK);
-        let ct = resp
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("");
-        assert!(ct.contains("text/html"));
-        let body = resp.text().await.unwrap();
-        assert!(body.contains("<h1>Hello Notion HTML</h1>"));
-        app.html_server.shutdown();
-    }
-
-    #[test]
-    fn test_html_preview_keyboard_focus_input_editing_and_form_submission() {
-        let html = r#"
-            <form action="/apply">
-              <input type="text" name="query" value="notion" />
-              <button type="submit">Go</button>
-            </form>
-            <details><summary>More Info</summary><p>Hidden detail text</p></details>
-        "#;
-        let mut ov = HtmlPreviewOverlay::new("Form Test", html.to_string());
-        assert!(
-            !ov.session.js_active,
-            "static HTML should not spawn QuickJS"
-        );
-
-        // Tab to text input, Enter to edit, type & backspace, Enter to finish
-        assert_eq!(ov.handle(&Action::Tab), OverlayOutcome::Handled);
-        assert_eq!(ov.session.focused_control, Some(0));
-        assert_eq!(ov.handle(&Action::Activate), OverlayOutcome::Handled);
-        assert!(ov.accepts_text());
-        assert_eq!(ov.handle(&Action::Input('!')), OverlayOutcome::Handled);
-        assert_eq!(ov.handle(&Action::Backspace), OverlayOutcome::Handled);
-        assert_eq!(ov.handle(&Action::Input('2')), OverlayOutcome::Handled);
-        assert_eq!(ov.handle(&Action::Activate), OverlayOutcome::Handled);
-        assert!(!ov.accepts_text());
-
-        // Tab to submit button, Space/Enter submits form with updated value
-        assert_eq!(ov.handle(&Action::Tab), OverlayOutcome::Handled);
-        assert_eq!(ov.session.focused_control, Some(1));
-        match ov.handle(&Action::Input(' ')) {
-            OverlayOutcome::Dispatch(Action::ShowToast(msg)) => {
-                assert!(msg.contains("/apply"));
-                assert!(msg.contains("query=notion2"));
-            }
-            other => panic!("expected form submission toast, got {other:?}"),
-        }
-
-        // Tab to details summary, Shift+Tab back, Tab forward, activate toggles details open
-        assert_eq!(ov.handle(&Action::Tab), OverlayOutcome::Handled);
-        assert_eq!(ov.session.focused_control, Some(2));
-        assert_eq!(ov.handle(&Action::PrevFocus), OverlayOutcome::Handled);
-        assert_eq!(ov.session.focused_control, Some(1));
-        assert_eq!(ov.handle(&Action::Tab), OverlayOutcome::Handled);
-        assert_eq!(ov.handle(&Action::Activate), OverlayOutcome::Handled);
-        let theme = HtmlTheme::dark();
-        let rendered = ov.session.render(80, &theme, false);
-        let joined: String = rendered
-            .lines
-            .iter()
-            .flat_map(|l| l.spans.iter().map(|s| s.content.as_ref()))
-            .collect();
-        assert!(joined.contains("Hidden detail text"));
-    }
-
-    #[cfg(all(feature = "svg-graphics", feature = "html-js"))]
-    #[test]
-    fn test_html_preview_inline_svg_renders_halfblock_and_preserves_button_click_coordinates() {
-        let html = r##"<!DOCTYPE html>
-<html>
-<body>
-  <h1>Graphic Report</h1>
-  <svg width="120" height="60"><rect width="120" height="60" fill="#e11d48"/></svg>
-  <button onclick="alert('Clicked Below SVG!')">Confirm Action</button>
-</body>
-</html>"##;
-
-        let (app, mut ui) = make_test_state();
-        ui.graphics_caps = img_preview::TerminalGraphicsCaps {
-            protocol: TerminalImageProtocol::Halfblock,
-            cell_px: (8, 16),
-            cell_px_exact: true,
-        };
-
-        let mut ov = HtmlPreviewOverlay::new("graphic.html", html.to_string());
-        let area = Rect::new(0, 0, 100, 32);
-        let mut terminal = Terminal::new(TestBackend::new(100, 32)).unwrap();
-        let mut hitmap = HitMap::new();
-
-        terminal
-            .draw(|frame| {
-                ui.pending_pixel_graphics.clear();
-                hitmap.clear();
-                ov.draw(frame, area, &app, &mut ui, &mut hitmap);
-            })
-            .unwrap();
-
-        let html_theme = HtmlPreviewOverlay::html_theme_from(&ui.theme);
-        let rendered = ov.session.render(ov.body_rect.width, &html_theme, false);
-        assert_eq!(rendered.graphics.len(), 1, "expected 1 inline SVG graphic");
-        let graphic = &rendered.graphics[0];
-        assert!(graphic.line_count >= 3);
-
-        // Verify reserved slot contains Halfblock `▀` glyphs in the rendered TestBackend buffer
-        let buf = terminal.backend().buffer();
-        let mut halfblock_cells = 0usize;
-        for line_idx in graphic.line_start..graphic.line_start + graphic.line_count {
-            let row = ov.body_rect.y + line_idx as u16;
-            if row < ov.body_rect.bottom() {
-                for col in ov.body_rect.x..ov.body_rect.right() {
-                    if buf[(col, row)].symbol() == "▀" {
-                        halfblock_cells += 1;
-                    }
-                }
-            }
-        }
-        assert!(
-            halfblock_cells > 0,
-            "expected Halfblock '▀' glyphs inside reserved SVG slot"
-        );
-
-        // Verify <button> below the SVG retains exact click coordinates via click_at(line, col)
-        assert_eq!(rendered.controls.len(), 1);
-        let btn = rendered.controls[0].clone();
-        assert!(
-            btn.line >= graphic.line_start + graphic.line_count,
-            "button line {} must sit below graphic slot {}..{}",
-            btn.line,
-            graphic.line_start,
-            graphic.line_start + graphic.line_count
-        );
-        let click_col = ov.body_rect.x + btn.col_start + 1;
-        let click_row = ov.body_rect.y + btn.line as u16;
-        assert_eq!(
-            ov.handle_click(click_col, click_row),
-            OverlayOutcome::Dispatch(Action::ShowToast("Clicked Below SVG!".to_string()))
-        );
-
-        // Also verify pixel protocol (Kitty) pushes to pending_pixel_graphics and marks cells skip=true
-        ui.graphics_caps.protocol = TerminalImageProtocol::Kitty;
-        let mut frame_cell_skipped = false;
-        terminal
-            .draw(|frame| {
-                ui.pending_pixel_graphics.clear();
-                hitmap.clear();
-                ov.draw(frame, area, &app, &mut ui, &mut hitmap);
-                if let Some(pg) = ui.pending_pixel_graphics.first() {
-                    frame_cell_skipped = frame.buffer_mut()[(pg.rect.x, pg.rect.y)].diff_option
-                        == CellDiffOption::Skip;
-                }
-            })
-            .unwrap();
-        assert_eq!(ui.pending_pixel_graphics.len(), 1);
-        let pg = &ui.pending_pixel_graphics[0];
-        assert!(pg.cache_key.starts_with("html:"));
-        assert_eq!(pg.protocol, TerminalImageProtocol::Kitty);
-        assert!(pg
-            .payload
-            .as_deref()
-            .is_some_and(|p| p.starts_with("\x1b_G")));
-        assert!(
-            frame_cell_skipped,
-            "pixel graphic cells must be marked skip=true in frame buffer"
-        );
     }
 }
