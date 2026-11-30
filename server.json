@@ -3,7 +3,7 @@
   "name": "io.github.BiteFoundry/notion",
   "title": "Notion (TUI, CLI & MCP)",
   "description": "Notion MCP server, CLI, and TUI in Rust with local SQLite FTS5 sync & Markdown block edits.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "websiteUrl": "https://bitefoundry.dev/#app-notion",
   "repository": {
     "url": "https://github.com/BiteFoundry/notion",
