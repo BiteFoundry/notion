@@ -1,0 +1,255 @@
+//! TUI presentation and interaction state (`UiState`).
+
+use std::collections::{HashMap, HashSet};
+
+use bitefoundry_theme::ThemePickerLayout;
+use bitefoundry_tui_chrome::{IconSet, LeaderState};
+use bitefoundry_tui_mouse::{
+    ClickTracker, DragSelectionState, HoverState, PaneDividerDrag, ScrollbarDrag,
+};
+use ratatui::{buffer::Buffer, layout::Rect};
+
+use crate::{
+    config::{AppConfig, DensityMode, PageWidthMode},
+    img_preview::{TerminalGraphicsCaps, TerminalImageProtocol},
+    models::{DatabaseSortMode, DatabaseViewMode, NotionBlock},
+    ui::{
+        hitmap::{DividerId, HitMap, ScrollId},
+        keymap::KeyMap,
+        overlays::Overlay,
+        theme::Theme,
+        toast::{TaskBoard, ToastQueue},
+    },
+};
+
+use super::{
+    super::editor_state::{CanvasBlockLayout, CanvasLinkHit, InlineBlockEditor, InlinePageEditor},
+    types::{Focus, NarrowPane, PendingPixelGraphic},
+};
+
+pub struct UiState {
+    pub focus: Focus,
+    pub narrow_pane: NarrowPane,
+    pub show_sidebar: bool,
+    pub zoomed_pane: Option<Focus>,
+    pub leader: Option<LeaderState>,
+    pub icons: IconSet,
+    pub page_width: PageWidthMode,
+    pub density: DensityMode,
+    pub inline_images: bool,
+    pub show_inline_hrefs: bool,
+    pub theme: Theme,
+    pub theme_before_picker: Option<Theme>,
+    pub keymap: KeyMap,
+    pub hitmap: HitMap,
+    pub toasts: ToastQueue,
+    pub tasks: TaskBoard,
+    pub overlays: Vec<Overlay>,
+    pub inline_editor: Option<InlinePageEditor>,
+    pub block_editor: Option<InlineBlockEditor>,
+    pub canvas_block_layouts: Vec<CanvasBlockLayout>,
+    pub canvas_link_hits: Vec<CanvasLinkHit>,
+    pub page_confirmed_blocks: HashMap<String, Vec<NotionBlock>>,
+    pub optimistic_block_seq: u64,
+    pub cursor_pos: Option<(u16, u16)>,
+    pub page_edit_generations: HashMap<String, u64>,
+    pub page_synced_generations: HashMap<String, u64>,
+    pub page_sync_in_flight: HashSet<String>,
+    pub pending_page_sync: HashMap<String, (u64, String, Vec<NotionBlock>)>,
+    pub page_refresh_seq: HashMap<String, u64>,
+    pub preview_request_seq: u64,
+    pub sidebar_selected: usize,
+    pub collapsed_nodes: HashSet<String>,
+    pub collapsed_gen: u64,
+    pub expanded_toggles: HashSet<String>,
+    /// Blocks whose unloaded children are being fetched on demand (toggle expanded past the
+    /// recursive tree-fetch depth cap).
+    pub hydrating_blocks: HashSet<String>,
+    pub selected_block: usize,
+    pub canvas_scroll: u16,
+    pub canvas_follow_selected: bool,
+    pub(crate) canvas_scene_cache: Option<crate::ui::notion_view::PageCanvasSceneCache>,
+    pub comments_drawer_open: bool,
+    pub comments_scroll: u16,
+    pub comment_reply_input: String,
+    pub db_view_mode: DatabaseViewMode,
+    pub db_sort: DatabaseSortMode,
+    pub db_filter: String,
+    pub db_selected_row: usize,
+    pub db_board_col: usize,
+    pub db_board_row: usize,
+    pub spinner_tick: usize,
+    pub poll_retrying: bool,
+    pub editor_requested: bool,
+    pub external_editor_seed: Option<String>,
+    pub term_width: u16,
+    pub term_height: u16,
+    pub graphics_caps: TerminalGraphicsCaps,
+    pub kitty_keyboard_supported: bool,
+    pub pending_pixel_graphics: Vec<PendingPixelGraphic>,
+    pub active_pixel_graphic: Option<(String, Rect, TerminalImageProtocol)>,
+    pub sidebar_width_override: Option<u16>,
+    pub comments_width_override: Option<u16>,
+    pub theme_picker_layout: ThemePickerLayout,
+    pub theme_picker_hover: Option<usize>,
+    pub mouse_clicks: ClickTracker,
+    pub drag_selection: DragSelectionState,
+    pub divider_drag: PaneDividerDrag<DividerId>,
+    pub scrollbar_drag: ScrollbarDrag<ScrollId>,
+    pub hover: HoverState,
+    pub last_frame_buf: Option<Buffer>,
+    pub mouse_capture_sync_needed: bool,
+    pub pending_osc52: Option<String>,
+}
+
+impl Default for UiState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl UiState {
+    pub fn new() -> Self {
+        Self::from_config(&AppConfig::default())
+    }
+
+    pub fn from_config(cfg: &AppConfig) -> Self {
+        Self {
+            focus: Focus::Sidebar,
+            narrow_pane: NarrowPane::Canvas,
+            show_sidebar: cfg.show_sidebar,
+            zoomed_pane: None,
+            leader: None,
+            icons: IconSet::unicode(),
+            page_width: cfg.page_width,
+            density: cfg.density,
+            inline_images: cfg.inline_images,
+            show_inline_hrefs: cfg.show_inline_hrefs,
+            theme: Theme::resolve_theme(
+                cfg.theme,
+                cfg.theme_name.as_deref(),
+                None,
+                &crate::config::config_dir(),
+            ),
+            theme_before_picker: None,
+            keymap: KeyMap,
+            hitmap: HitMap::new(),
+            toasts: ToastQueue::new(),
+            tasks: TaskBoard::default(),
+            overlays: Vec::new(),
+            inline_editor: None,
+            block_editor: None,
+            canvas_block_layouts: Vec::new(),
+            canvas_link_hits: Vec::new(),
+            page_confirmed_blocks: HashMap::new(),
+            optimistic_block_seq: 0,
+            cursor_pos: None,
+            page_edit_generations: HashMap::new(),
+            page_synced_generations: HashMap::new(),
+            page_sync_in_flight: HashSet::new(),
+            pending_page_sync: HashMap::new(),
+            page_refresh_seq: HashMap::new(),
+            preview_request_seq: 0,
+            sidebar_selected: 0,
+            collapsed_nodes: HashSet::new(),
+            collapsed_gen: 0,
+            expanded_toggles: HashSet::new(),
+            hydrating_blocks: HashSet::new(),
+            selected_block: 0,
+            canvas_scroll: 0,
+            canvas_follow_selected: false,
+            canvas_scene_cache: None,
+            comments_drawer_open: false,
+            comments_scroll: 0,
+            comment_reply_input: String::new(),
+            db_view_mode: DatabaseViewMode::Table,
+            db_sort: DatabaseSortMode::LastEditedDesc,
+            db_filter: String::new(),
+            db_selected_row: 0,
+            db_board_col: 0,
+            db_board_row: 0,
+            spinner_tick: 0,
+            poll_retrying: false,
+            editor_requested: false,
+            external_editor_seed: None,
+            term_width: 120,
+            term_height: 36,
+            graphics_caps: TerminalGraphicsCaps::default(),
+            kitty_keyboard_supported: false,
+            pending_pixel_graphics: Vec::new(),
+            active_pixel_graphic: None,
+            sidebar_width_override: None,
+            comments_width_override: None,
+            theme_picker_layout: ThemePickerLayout::default(),
+            theme_picker_hover: None,
+            mouse_clicks: ClickTracker::new(),
+            drag_selection: DragSelectionState::default(),
+            divider_drag: PaneDividerDrag::new(),
+            scrollbar_drag: ScrollbarDrag::new(),
+            hover: HoverState::new(),
+            last_frame_buf: None,
+            mouse_capture_sync_needed: false,
+            pending_osc52: None,
+        }
+    }
+
+    pub fn from_config_with_options(cfg: &AppConfig, no_nerd_fonts: bool) -> Self {
+        let mut s = Self::from_config(cfg);
+        s.icons = IconSet::resolve(no_nerd_fonts);
+        s
+    }
+
+    pub fn is_zoomed(&self) -> bool {
+        self.zoomed_pane.is_some()
+    }
+
+    pub fn focus(&self) -> Focus {
+        if !self.overlays.is_empty() {
+            Focus::Overlay
+        } else {
+            self.focus
+        }
+    }
+
+    pub fn accepts_text_input(&self) -> bool {
+        if let Some(top) = self.overlays.last() {
+            return top.accepts_text();
+        }
+        if (self.inline_editor.is_some() || self.block_editor.is_some())
+            && self.focus == Focus::Canvas
+        {
+            return true;
+        }
+        self.focus == Focus::Comments
+    }
+
+    pub fn info(&mut self, msg: impl Into<String>) {
+        self.toasts.info(msg);
+    }
+
+    pub fn success(&mut self, msg: impl Into<String>) {
+        self.toasts.success(msg);
+    }
+
+    pub fn warning(&mut self, msg: impl Into<String>) {
+        self.toasts.warning(msg);
+    }
+
+    pub fn error(&mut self, msg: impl Into<String>) {
+        self.toasts.error(msg);
+    }
+
+    pub fn next_page_refresh_seq(&mut self, page_id: &str) -> u64 {
+        let entry = self
+            .page_refresh_seq
+            .entry(page_id.to_string())
+            .or_insert(0);
+        *entry = entry.wrapping_add(1);
+        *entry
+    }
+
+    pub fn bump_preview_request_seq(&mut self) -> u64 {
+        self.preview_request_seq = self.preview_request_seq.wrapping_add(1);
+        self.preview_request_seq
+    }
+}
