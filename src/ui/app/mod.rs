@@ -10,7 +10,7 @@ mod state;
 mod views;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 pub(crate) use self::views::hash_string_set;
 pub use self::{

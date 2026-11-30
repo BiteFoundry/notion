@@ -16,7 +16,7 @@ use crate::{
     ui::hitmap::HitMap,
 };
 
-fn test_app_and_ui() -> (AppState, UiState, tempfile::TempDir) {
+pub(crate) fn test_app_and_ui() -> (AppState, UiState, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let storage = Storage::open(&dir.path().join("ui_app.db")).unwrap();
     let cfg = AppConfig::default();
