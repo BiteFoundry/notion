@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-00875A?style=flat-square)](LICENSE)
 [![BiteFoundry/notion MCP server](https://glama.ai/mcp/servers/BiteFoundry/notion/badges/score.svg)](https://glama.ai/mcp/servers/BiteFoundry/notion)
 
-[BiteFoundry](https://bitefoundry.dev/#app-notion) · [Latest release notes](https://github.com/BiteFoundry/notion/releases/latest)
+[BiteFoundry](https://bitefoundry.dev/#app-notion) · [Engineering Design](docs/design.md) · [Latest release notes](https://github.com/BiteFoundry/notion/releases/latest)
 
 <br />
 
@@ -82,30 +82,41 @@ Read page Markdown and see which blocks or comments were loaded. A compact read 
 
 ## Keybindings Cheat Sheet
 
+All TUI shortcuts are driven by a single `NOTION_ACTIONS` registry (press `?` in-app for the live overlay, or press `g` / `y` to open interactive `which-key` leader popups):
+
 | Key | Action | Context |
 | :--- | :--- | :--- |
 | `[` / `Ctrl+B` | Toggle collapsible Workspace Sidebar | Global |
+| `z` | Toggle Pane Zoom (expand focused pane to full canvas) | Global |
 | `Tab` / `Shift+Tab` | Cycle focus across Sidebar, Canvas, and Comments Drawer | Global |
 | `j` `k` / `↑` `↓` | Move across sidebar tree, page blocks, or database rows | Global |
+| `J` / `K` | Scroll right-hand Page/Database preview down / up 3 lines | Sidebar |
+| `Ctrl+D` / `Ctrl+U` | Scroll right-hand Page/Database preview half-page down / up | Sidebar |
+| `g s` / `g c` / `g d` | `which-key` Go leader: jump to Sidebar / Page Canvas / Database view | Global |
+| `g g` / `G` / `Bksp` | Jump to top / Jump to bottom / Navigate back up breadcrumb stack | Global |
+| `y m` / `y y` / `y l` / `y i` | `which-key` Yank leader: copy Markdown (`y m`, `y y`) / Notion URL (`y l`) / Page or Block ID (`y i`) | Global |
 | `Space` / `x` | Check/uncheck live `to_do` block or expand/collapse `toggle` block | Page Canvas |
-| `w` / `f` / `y` | Toggle Centered vs Full Width / Favorite star / Copy code block | Page Canvas |
-| `a` / `n` / `e` | Slash Quick Append (`/h1`, `/todo`, `/callout`) / New Page / `$EDITOR` | Page / Database |
-| `C` | Toggle right-split Comments Peek Drawer & reply inline | Page Canvas |
+| `w` / `f` / `h` | Toggle Centered vs Full Width / Favorite star / Inline Link URLs (`href`) | Page Canvas |
+| `a` / `n` / `e` / `Ctrl+E` | Slash Quick Append (`/h1`, `/todo`, `/callout`) / New Page / In-Terminal Markdown Editor / External `$EDITOR` | Page / Database |
+| `C` / `u` / `v` / `A` / `o` | Comments Peek Drawer / Link Extractor / HD Image Preview / Media & Files Tray / Open in Browser | Page Canvas |
+| `D` | Archive active Page or Database item (guarded by `Shift+Y` destructive confirmation modal) | Page / Database |
 | `1` / `2` / `3` | Switch Database views: **Table** / **Board (Kanban)** / **List** | Database |
-| `f` / `s` / `m` | Filter rows / Cycle sort / Move Kanban card to another Status column | Database |
-| `Ctrl+K` / `Ctrl+P` | Quick Find & Command Palette (FTS5 search + workspace commands) | Global |
-| `u` / `Ctrl+F` / `v` | Link Extractor / File Picker (`z` zoxide) / HD Image Preview | Global |
+| `f` / `s` / `m` | Filter rows / Cycle sort / Move Kanban card to next Status column | Database |
+| `/` / `Ctrl+K` / `Ctrl+P` | Search Workspace / Quick Find & Command Palette (FTS5 search + workspace commands) | Global |
+| `Ctrl+F` / `Ctrl+R` | File Picker (`zoxide`) / Sync Workspace Now | Global |
 | `Ctrl+T` / `T` | **Live-Preview Theme Picker** (14 built-in + custom `.toml` themes, `/` filter, `Esc` revert) | Global |
-| `Ctrl+S` / `Ctrl+,` / `?` | Switch Workspace / Settings / Keyboard Shortcuts Help | Global |
+| `Ctrl+S` / `Ctrl+,` / `?` / `Ctrl+Q` | Switch Workspace / Settings / Keyboard Shortcuts Help / Quit Notion | Global |
 
-### Themes & Customization
+### Themes, ASCII Icons & Customization
 
 Press `Ctrl+T` or `T` inside the TUI to browse **14 built-in themes** with live preview (`default` Terminal Inherit, `midnight-dark`, `obsidian-dark`, `daylight-light`, `warm-paper`, `catppuccin-mocha`, `catppuccin-latte`, `tokyo-night`, `gruvbox-dark`, `gruvbox-light`, `nord`, `dracula`, `everforest-dark`, `rose-pine`), plus `ANSI 256/16` and `NO_COLOR`.
 
 ```bash
-# Override theme for a single session
+# Override theme, workspace profile, or pure 7-bit ASCII icons for a single session
 notion --theme warm-paper
-notion --theme default   # inherit terminal background & foreground
+notion --theme default              # inherit terminal background & foreground
+notion --workspace work tui         # launch TUI on a specific workspace profile
+notion --no-nerd-fonts              # pure 7-bit ASCII icons (also BITEFOUNDRY_ASCII=1 or TERM=dumb)
 ```
 
 Drop custom `.toml` theme files into `~/.config/notion-cli/themes/*.toml` (or `~/.config/bitefoundry/themes/*.toml` to share across all BiteFoundry apps) — they appear automatically in the Theme Picker with a `[User]` badge.
@@ -114,13 +125,23 @@ Drop custom `.toml` theme files into `~/.config/notion-cli/themes/*.toml` (or `~
 
 ## CLI, HTTP API & MCP
 
-### CLI (`--json` ready)
+### CLI (`--json`, `-p` / `--print`, `--pager`)
+
+Global flags available on every command: `--workspace <name>` (`-w`), `--theme <name>`, and `--no-nerd-fonts`.
 
 ```bash
-# Search, read, append & export Notion pages
+# Auth, diagnostics & self-update
+notion whoami --json
+notion doctor --online
+notion update --check
+notion logout
+
+# Search, read, styled terminal print (`-p` / `--print` / `--pager`), append & export Notion pages
 notion search "Q4 Roadmap" --json
 notion pages list --json
 notion pages get "Q4 Launch Plan"
+notion pages get "Q4 Launch Plan" -p               # styled ANSI print (also --print, respects NO_COLOR=1)
+notion pages get "Q4 Launch Plan" --pager          # pipe styled ANSI output through $PAGER
 notion pages get "Q4 Launch Plan" --json
 notion pages get "Q4 Launch Plan" --json --full
 notion pages edit "Q4 Launch Plan" --editor
@@ -132,17 +153,19 @@ notion blocks toggle <block-id>
 # Query & create Notion database items, list workspace users
 notion db list --json
 notion db query "Q4 Roadmap" --json
+notion db query "Q4 Roadmap" --print
 notion db create-item "Q4 Roadmap" --title "Ship v1.0" --status "In Progress"
 notion users list --json
 notion comments list "Q4 Launch Plan" --json --limit 50 --cursor <next_cursor>
 notion comments add "Q4 Launch Plan" "Green light for launch!"
 notion download <url-or-block-id> --json
 
-# Multi-workspace profiles & background sync daemon
+# Multi-workspace profiles, background sync daemon & TUI
 notion workspaces list
 notion workspaces add work --token ntn_...
 notion workspaces use work
 notion daemon start
+notion tui
 ```
 
 **Identifier resolution & `--json` exit contract:** UUIDs and Notion URLs pass through directly with zero extra lookups. Read commands accept exact or partial titles (preferring active pages), while write commands require a single exact title match among active pages (use `--unarchive` with a page ID or URL if an archived page is not in the local cache; pass a page ID or URL whenever duplicate or newly-created external titles may exist). Runtime failures under `--json` exit `1` and print `{"ok":false,"error":{"code":"...","message":"..."}}` to stdout (with `details.candidates` for ambiguous/missing titles); argument usage errors exit `2` with stderr usage text and empty stdout. On `--json`, treat exit `0` (and not `ok: false`) as success—some commands omit a top-level `ok` field, and `doctor --online --json` reports probe failures inside `online_probe.ok`.
@@ -171,6 +194,8 @@ Full endpoint catalog and OpenAPI schema: **[docs/API.md](docs/API.md)** · **[d
 
 ### MCP Server (`notion mcp` — 20 Tools)
 
+Exposes 20 Notion tools: `whoami`, `list_workspaces`, `list_users`, `search_pages`, `get_page`, `get_page_blocks`, `create_page`, `update_page`, `append_blocks`, `update_block`, `toggle_todo`, `archive_page`, `list_databases`, `query_database`, `create_database_item`, `update_database_item`, `list_comments`, `add_comment`, `download_media`, `sync_now`.
+
 ```json
 {
   "mcpServers": {
@@ -182,7 +207,7 @@ Full endpoint catalog and OpenAPI schema: **[docs/API.md](docs/API.md)** · **[d
 }
 ```
 
-Full tool catalog and argument schemas: **[docs/MCP.md](docs/MCP.md)** · npm packaging details: **[docs/NPM.md](docs/NPM.md)**.
+Full tool catalog and argument schemas: **[docs/MCP.md](docs/MCP.md)** · Engineering design: **[docs/design.md](docs/design.md)** · npm packaging details: **[docs/NPM.md](docs/NPM.md)**.
 
 ---
 

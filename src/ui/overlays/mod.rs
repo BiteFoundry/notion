@@ -551,6 +551,50 @@ impl Overlay {
     }
 }
 
+/// Formats [`crate::ui::action::NOTION_ACTIONS`] into two balanced `?` Help columns
+/// for [`HelpOverlay::draw`] and cross-verification tests.
+pub fn build_help_columns(ui: &UiState, col_widths: [u16; 2]) -> [Vec<Line<'static>>; 2] {
+    let theme = &ui.theme;
+    let groups = crate::ui::action::NOTION_ACTIONS.help_groups();
+    let mid = groups.len().div_ceil(2);
+    let slices = [
+        &groups[..mid.min(groups.len())],
+        &groups[mid.min(groups.len())..],
+    ];
+    std::array::from_fn(|col_idx| {
+        let width = col_widths[col_idx];
+        let mut lines: Vec<Line<'static>> = Vec::new();
+        for (g_idx, (title, entries)) in slices[col_idx].iter().enumerate() {
+            if g_idx > 0 {
+                lines.push(Line::default());
+            }
+            lines.push(Line::from(Span::styled(
+                format!(" {title}"),
+                theme.title(true),
+            )));
+            for action in entries {
+                if action.keys.is_empty() {
+                    continue;
+                }
+                let key_str = action.keys.join(" ");
+                let key_col = crate::ui::chrome::truncate_width(&key_str, 12);
+                let pad =
+                    13usize.saturating_sub(unicode_width::UnicodeWidthStr::width(key_col.as_str()));
+                let desc_budget = (width as usize).saturating_sub(16).max(8);
+                let desc = crate::ui::chrome::truncate_width(action.label, desc_budget);
+                lines.push(Line::from(vec![
+                    Span::styled(
+                        format!("  {key_col}{}", " ".repeat(pad)),
+                        theme.accent_style(),
+                    ),
+                    Span::raw(desc),
+                ]));
+            }
+        }
+        lines
+    })
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct HelpOverlay;
 
@@ -585,46 +629,11 @@ impl HelpOverlay {
             .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
             .split(inner);
 
-        let groups = crate::ui::action::NOTION_ACTIONS.help_groups();
-        let mid = groups.len().div_ceil(2);
-        for (col_idx, group_slice) in [
-            &groups[..mid.min(groups.len())],
-            &groups[mid.min(groups.len())..],
-        ]
-        .into_iter()
-        .enumerate()
-        {
+        let col_lines = build_help_columns(ui, [columns[0].width, columns[1].width]);
+        for (col_idx, lines) in col_lines.into_iter().enumerate() {
             let target = columns[col_idx];
             if target.width == 0 {
                 continue;
-            }
-            let mut lines: Vec<Line<'static>> = Vec::new();
-            for (g_idx, (title, entries)) in group_slice.iter().enumerate() {
-                if g_idx > 0 {
-                    lines.push(Line::default());
-                }
-                lines.push(Line::from(Span::styled(
-                    format!(" {title}"),
-                    theme.title(true),
-                )));
-                for action in entries {
-                    if action.keys.is_empty() {
-                        continue;
-                    }
-                    let key_str = action.keys.join(" ");
-                    let key_col = crate::ui::chrome::truncate_width(&key_str, 12);
-                    let pad = 13usize
-                        .saturating_sub(unicode_width::UnicodeWidthStr::width(key_col.as_str()));
-                    let desc_budget = (target.width as usize).saturating_sub(16).max(8);
-                    let desc = crate::ui::chrome::truncate_width(action.label, desc_budget);
-                    lines.push(Line::from(vec![
-                        Span::styled(
-                            format!("  {key_col}{}", " ".repeat(pad)),
-                            theme.accent_style(),
-                        ),
-                        Span::raw(desc),
-                    ]));
-                }
             }
             frame.render_widget(Paragraph::new(lines), target);
         }
