@@ -13,7 +13,7 @@ use unicode_width::UnicodeWidthStr;
 use crate::{
     models::{NotionBlockKind, NotionPageDetail, NotionPropertyValue},
     ui::{
-        app::{AppState, UiState},
+        app::{AppState, InlineBlockEditor, UiState, VisibleBlock},
         hitmap::{ButtonId, HitTarget},
         theme::Theme,
     },
@@ -27,6 +27,12 @@ use super::{
     },
     short_timestamp,
 };
+
+struct BuiltCanvasStream {
+    stream: SegmentedLineStream<RenderedCanvasLine, CanvasSegmentMeta>,
+    block_ranges: Vec<Option<(usize, usize)>>,
+    active_block_edit: Option<ActiveBlockRenderInfo>,
+}
 
 pub(super) fn build_page_canvas_scene(
     app: &AppState,
@@ -44,10 +50,46 @@ pub(super) fn build_page_canvas_scene(
         .filter(|b| b.page_id == detail.page.id);
 
     let mut header_lines: Vec<RenderedCanvasLine> = Vec::new();
-    let mut active_block_edit: Option<ActiveBlockRenderInfo> = None;
+    push_page_title_header(detail, content_w, theme, &mut header_lines);
+    push_page_metadata_line(detail, content_width, theme, &mut header_lines);
+    push_action_pill_bar(detail, ui, content_width, theme, &mut header_lines);
+    push_properties_strip(detail, content_w, theme, &mut header_lines);
 
-    // Generous breathing room at top
+    // Subtle hairline divider
+    let rule = "─".repeat(content_width.min(96) as usize);
+    header_lines.push(RenderedCanvasLine::new(
+        Line::from(Span::styled(rule, Style::default().fg(theme.divider))),
+        None,
+    ));
     header_lines.push(RenderedCanvasLine::new(Line::from(""), None));
+
+    let built = build_canvas_stream(
+        header_lines,
+        &visible,
+        active_bed,
+        content_w,
+        ui,
+        theme,
+        theme_sig,
+    );
+
+    PageCanvasScene {
+        theme_sig,
+        stream: built.stream,
+        block_ranges: Arc::from(built.block_ranges),
+        visible_blocks: Arc::from(visible),
+        active_block_edit: built.active_block_edit,
+    }
+}
+
+fn push_page_title_header(
+    detail: &NotionPageDetail,
+    content_w: usize,
+    theme: &Theme,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    // Generous breathing room at top
+    out.push(RenderedCanvasLine::new(Line::from(""), None));
 
     // Page Header: Large Icon + Bold Title + Favorite Star (wrapped losslessly)
     let fav_mark = if detail.page.is_favorite { " ★" } else { "" };
@@ -72,10 +114,17 @@ pub(super) fn build_page_canvas_scene(
             cont: &title_cont,
         },
     ) {
-        header_lines.push(RenderedCanvasLine::new(line, None));
+        out.push(RenderedCanvasLine::new(line, None));
     }
+}
 
-    // Subtle metadata line (Last Edited + Comments count + Media count), flow-wrapped on narrow viewports
+fn push_page_metadata_line(
+    detail: &NotionPageDetail,
+    content_width: u16,
+    theme: &Theme,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let content_w = content_width as usize;
     let edited = detail
         .page
         .last_edited_time
@@ -114,7 +163,7 @@ pub(super) fn build_page_canvas_scene(
         if !meta_spans.is_empty() && mx.saturating_add(sep_w).saturating_add(w) > content_width {
             let mut rl = RenderedCanvasLine::new(Line::from(std::mem::take(&mut meta_spans)), None);
             rl.inline_hits = std::mem::take(&mut meta_hits);
-            header_lines.push(rl);
+            out.push(rl);
             mx = 0;
         }
         if !meta_spans.is_empty() {
@@ -134,7 +183,7 @@ pub(super) fn build_page_canvas_scene(
                         rl.inline_hits.push((0, lw, target));
                     }
                 }
-                header_lines.push(rl);
+                out.push(rl);
             }
             mx = 0;
         } else {
@@ -150,10 +199,18 @@ pub(super) fn build_page_canvas_scene(
     if !meta_spans.is_empty() {
         let mut rl = RenderedCanvasLine::new(Line::from(meta_spans), None);
         rl.inline_hits = meta_hits;
-        header_lines.push(rl);
+        out.push(rl);
     }
+}
 
-    // Clickable Page Quick Action Pill Bar (flow-wrapped across lines, preserving exact inline_hits)
+fn push_action_pill_bar(
+    detail: &NotionPageDetail,
+    ui: &UiState,
+    content_width: u16,
+    theme: &Theme,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let content_w = content_width as usize;
     let fav_pill = if detail.page.is_favorite {
         "[★ Fav]"
     } else {
@@ -190,7 +247,7 @@ pub(super) fn build_page_canvas_scene(
             let mut rl =
                 RenderedCanvasLine::new(Line::from(std::mem::take(&mut action_spans)), None);
             rl.inline_hits = std::mem::take(&mut action_hits);
-            header_lines.push(rl);
+            out.push(rl);
             ax = 0;
         }
         let style = if active {
@@ -213,7 +270,7 @@ pub(super) fn build_page_canvas_scene(
                 if lw > 0 {
                     rl.inline_hits.push((0, lw, HitTarget::Button(btn)));
                 }
-                header_lines.push(rl);
+                out.push(rl);
             }
             ax = 0;
         } else {
@@ -225,25 +282,44 @@ pub(super) fn build_page_canvas_scene(
     if !action_spans.is_empty() {
         let mut rl = RenderedCanvasLine::new(Line::from(action_spans), None);
         rl.inline_hits = action_hits;
-        header_lines.push(rl);
+        out.push(rl);
     }
+}
 
-    // Properties Strip (for database rows or pages with properties)
-    push_properties_strip(detail, content_w, theme, &mut header_lines);
+fn block_has_leading_toggle(kind: &NotionBlockKind) -> bool {
+    matches!(
+        kind,
+        NotionBlockKind::ToDo { .. }
+            | NotionBlockKind::Toggle { .. }
+            | NotionBlockKind::Heading1 {
+                is_toggleable: true,
+                ..
+            }
+            | NotionBlockKind::Heading2 {
+                is_toggleable: true,
+                ..
+            }
+            | NotionBlockKind::Heading3 {
+                is_toggleable: true,
+                ..
+            }
+    )
+}
 
-    // Subtle hairline divider
-    let rule = "─".repeat(content_width.min(96) as usize);
-    header_lines.push(RenderedCanvasLine::new(
-        Line::from(Span::styled(rule, Style::default().fg(theme.divider))),
-        None,
-    ));
-    header_lines.push(RenderedCanvasLine::new(Line::from(""), None));
-
+fn build_canvas_stream(
+    header_lines: Vec<RenderedCanvasLine>,
+    visible: &[VisibleBlock],
+    active_bed: Option<&InlineBlockEditor>,
+    content_w: usize,
+    ui: &UiState,
+    theme: &Theme,
+    theme_sig: u64,
+) -> BuiltCanvasStream {
     let mut stream = SegmentedLineStream::<RenderedCanvasLine, CanvasSegmentMeta>::builder();
     let mut block_ranges: Vec<Option<(usize, usize)>> = Vec::with_capacity(visible.len());
+    let mut active_block_edit: Option<ActiveBlockRenderInfo> = None;
     stream.push_segment(CanvasSegmentMeta::Static, Arc::from(header_lines));
 
-    // Interactive Blocks
     if visible.is_empty() {
         let notice = [Span::styled(
             "Empty page. Press `a` to append blocks (/h1, /todo, /callout, /code) or `e` to edit.",
@@ -273,23 +349,6 @@ pub(super) fn build_page_canvas_scene(
                     theme,
                     &mut edit_lines,
                 );
-                let has_leading_toggle = matches!(
-                    bed.kind,
-                    NotionBlockKind::ToDo { .. }
-                        | NotionBlockKind::Toggle { .. }
-                        | NotionBlockKind::Heading1 {
-                            is_toggleable: true,
-                            ..
-                        }
-                        | NotionBlockKind::Heading2 {
-                            is_toggleable: true,
-                            ..
-                        }
-                        | NotionBlockKind::Heading3 {
-                            is_toggleable: true,
-                            ..
-                        }
-                );
                 let text_line_offset = info.text_start_line.saturating_sub(start_line);
                 let count = edit_lines.len();
                 if count > 0 {
@@ -300,7 +359,7 @@ pub(super) fn build_page_canvas_scene(
                             first_prefix_w: info.prefix_w,
                             cont_prefix_w: info.prefix_w,
                             text_width: info.wrap_w,
-                            has_leading_toggle,
+                            has_leading_toggle: block_has_leading_toggle(&bed.kind),
                             text_line_offset,
                         },
                         Arc::from(edit_lines),
@@ -334,11 +393,9 @@ pub(super) fn build_page_canvas_scene(
         }
     }
 
-    PageCanvasScene {
-        theme_sig,
+    BuiltCanvasStream {
         stream: stream.build(),
-        block_ranges: Arc::from(block_ranges),
-        visible_blocks: Arc::from(visible),
+        block_ranges,
         active_block_edit,
     }
 }

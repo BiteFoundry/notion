@@ -4,6 +4,16 @@ use bitefoundry_mcp::{McpToolDef, ToolAnnotations};
 use serde_json::json;
 
 pub(super) fn tool_defs() -> Vec<McpToolDef> {
+    let mut defs = Vec::with_capacity(20);
+    defs.extend(workspace_and_search_tools());
+    defs.extend(page_tools());
+    defs.extend(block_and_archive_tools());
+    defs.extend(database_tools());
+    defs.extend(comment_and_utility_tools());
+    defs
+}
+
+fn workspace_and_search_tools() -> Vec<McpToolDef> {
     vec![
         McpToolDef::read_only(
             "whoami",
@@ -62,6 +72,11 @@ pub(super) fn tool_defs() -> Vec<McpToolDef> {
                 .with_title("Search Pages")
                 .with_open_world(true),
         ),
+    ]
+}
+
+fn page_tools() -> Vec<McpToolDef> {
+    vec![
         McpToolDef::read_only(
             "get_page",
             "Fetch a Notion page. Compact by default (never requests comments) with id, title, Markdown, omitted counts/properties, and a hint. Pass fields:[...] for specific standard fields or dynamic page properties (case-insensitive); skips comments unless \"comments\" is requested. Pass compact:false for full detail (up to 2000 comments). Cost: 1 page request; blocks on change/cache miss/refresh; comments only for compact:false or fields containing \"comments\".",
@@ -150,6 +165,11 @@ pub(super) fn tool_defs() -> Vec<McpToolDef> {
                 .with_idempotent(true)
                 .with_open_world(true),
         ),
+    ]
+}
+
+fn block_and_archive_tools() -> Vec<McpToolDef> {
+    vec![
         McpToolDef::write(
             "append_blocks",
             "Append Markdown or slash-style blocks (/h1, /todo, /callout, /code, /quote, /toggle) to a Notion page or block. Returns compact {ok, appended, block_ids} by default; pass compact:false for full block objects. Cost: one write request per 100 blocks, then a read of the target's block tree to refresh the cache.",
@@ -230,6 +250,11 @@ pub(super) fn tool_defs() -> Vec<McpToolDef> {
                 .with_idempotent(true)
                 .with_open_world(true),
         ),
+    ]
+}
+
+fn database_tools() -> Vec<McpToolDef> {
+    vec![
         McpToolDef::read_only(
             "list_databases",
             "List accessible Notion databases with schemas. Cost: served from the cache once the workspace has synced; refresh:true or an unsynced cache runs a workspace sync.",
@@ -314,6 +339,11 @@ pub(super) fn tool_defs() -> Vec<McpToolDef> {
                 .with_idempotent(true)
                 .with_open_world(true),
         ),
+    ]
+}
+
+fn comment_and_utility_tools() -> Vec<McpToolDef> {
+    vec![
         McpToolDef::read_only(
             "list_comments",
             "List comments on a Notion page. With offline:true, comments that were never fetched are a tool error. Cost: one request per 100 comments unless offline:true.",

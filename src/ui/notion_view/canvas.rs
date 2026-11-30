@@ -11,6 +11,7 @@ use ratatui::{
 
 use crate::{
     config::PageWidthMode,
+    models::NotionPageDetail,
     ui::{
         app::{AppState, CanvasLinkHit, Focus, UiState},
         hitmap::{DividerId, HitMap, HitTarget, ScrollId},
@@ -106,19 +107,7 @@ fn draw_page_canvas(
         return;
     }
 
-    // Centered Editorial Measure (~88 cols) vs Full Width
-    let content_area = match ui.page_width {
-        PageWidthMode::Centered if area.width > EDITORIAL_MAX_COLS + 4 => {
-            let pad = (area.width - EDITORIAL_MAX_COLS) / 2;
-            Rect::new(area.x + pad, area.y, EDITORIAL_MAX_COLS, area.height)
-        }
-        _ => Rect::new(
-            area.x + 2,
-            area.y,
-            area.width.saturating_sub(4).max(1),
-            area.height,
-        ),
-    };
+    let content_area = resolve_content_area(area, ui.page_width);
 
     let Some(detail) = app.active_page_detail.as_ref() else {
         ui.canvas_scroll = 0;
@@ -143,39 +132,14 @@ fn draw_page_canvas(
         .block_editor
         .as_ref()
         .is_some_and(|b| b.page_id == detail.page.id);
-    let scene: Arc<PageCanvasScene> = if has_active_block_editor {
-        ui.canvas_scene_cache = None;
-        Arc::new(build_page_canvas_scene(
-            app,
-            detail,
-            ui,
-            &theme,
-            content_area.width,
-        ))
-    } else {
-        let cache_key = PageCanvasCacheKey::from_state(app, detail, ui, &theme, content_area.width);
-        let cached = ui
-            .canvas_scene_cache
-            .as_ref()
-            .filter(|c| c.key == cache_key)
-            .map(|c| Arc::clone(&c.scene));
-        if let Some(hit) = cached {
-            hit
-        } else {
-            let built = Arc::new(build_page_canvas_scene(
-                app,
-                detail,
-                ui,
-                &theme,
-                content_area.width,
-            ));
-            ui.canvas_scene_cache = Some(PageCanvasSceneCache {
-                key: cache_key,
-                scene: Arc::clone(&built),
-            });
-            built
-        }
-    };
+    let scene = resolve_page_canvas_scene(
+        app,
+        detail,
+        ui,
+        &theme,
+        content_area.width,
+        has_active_block_editor,
+    );
     let total_lines = scene.total_lines();
     let selected_idx = ui
         .selected_block
@@ -188,28 +152,13 @@ fn draw_page_canvas(
         None
     };
 
-    // Keep the selected block (or active block-editor cursor line) visible when navigating
-    // with keyboard, while allowing MouseScroll to roam freely.
     if ui.canvas_follow_selected {
-        let view_h = content_area.height as usize;
-        let mut desired_scroll = ui.canvas_scroll as usize;
-        if let Some(ref active) = scene.active_block_edit {
-            let cursor_line = active.text_start_line.saturating_add(active.cursor_row);
-            if cursor_line < desired_scroll {
-                desired_scroll = cursor_line;
-            } else if cursor_line >= desired_scroll.saturating_add(view_h) {
-                desired_scroll = cursor_line.saturating_add(1).saturating_sub(view_h);
-            }
-            ui.canvas_scroll = desired_scroll.min(u16::MAX as usize) as u16;
-        } else if let Some((sel_start, sel_end)) = selected_line_range {
-            if sel_start < desired_scroll {
-                desired_scroll = sel_start;
-            } else if sel_end >= desired_scroll.saturating_add(view_h) {
-                desired_scroll = sel_end.saturating_add(1).saturating_sub(view_h);
-            }
-            ui.canvas_scroll = desired_scroll.min(u16::MAX as usize) as u16;
-        }
-        ui.canvas_follow_selected = false;
+        apply_canvas_follow_selected(
+            ui,
+            &scene,
+            selected_line_range,
+            content_area.height as usize,
+        );
     }
 
     // Compute and clamp viewport scroll in-place so ScrollBottom / wheel down never outruns content
@@ -219,28 +168,167 @@ fn draw_page_canvas(
 
     // Viewport-only selection overlay: fetch/render ONLY the single selected block when visible,
     // without ever invalidating `PageCanvasScene` or sibling block caches on scroll/hover/focus.
-    let view_h = content_area.height as usize;
-    let view_end = scroll.saturating_add(view_h);
-    let selected_overlay: Option<(usize, Arc<[RenderedCanvasLine]>)> =
-        if ui.focus == Focus::Canvas && !has_active_block_editor {
-            selected_line_range
-                .filter(|&(start, end)| end >= scroll && start < view_end)
-                .and_then(|_| {
-                    let vblk = scene.visible_blocks.get(selected_idx)?;
-                    let rendered = render_block_cached(
-                        vblk,
-                        true,
-                        content_area.width as usize,
-                        ui,
-                        &theme,
-                        scene.theme_sig,
-                    );
-                    Some((selected_idx, rendered.lines))
-                })
-        } else {
-            None
-        };
+    let selected_overlay = if ui.focus == Focus::Canvas && !has_active_block_editor {
+        resolve_selected_overlay(
+            ui,
+            &scene,
+            selected_idx,
+            selected_line_range,
+            scroll,
+            content_area,
+            &theme,
+        )
+    } else {
+        None
+    };
 
+    render_canvas_viewport_lines(
+        frame,
+        &scene,
+        selected_overlay.as_ref(),
+        scroll,
+        content_area,
+        ui,
+        hitmap,
+    );
+    sync_active_block_editor_geometry(&scene, ui, content_area, scroll);
+
+    if total_lines > content_area.height as usize && area.width >= 4 {
+        draw_canvas_scrollbar(
+            frame,
+            area,
+            content_area.height as usize,
+            total_lines,
+            scroll,
+            &theme,
+            hitmap,
+        );
+    }
+}
+
+fn resolve_content_area(area: Rect, page_width: PageWidthMode) -> Rect {
+    // Centered Editorial Measure (~88 cols) vs Full Width
+    match page_width {
+        PageWidthMode::Centered if area.width > EDITORIAL_MAX_COLS + 4 => {
+            let pad = (area.width - EDITORIAL_MAX_COLS) / 2;
+            Rect::new(area.x + pad, area.y, EDITORIAL_MAX_COLS, area.height)
+        }
+        _ => Rect::new(
+            area.x + 2,
+            area.y,
+            area.width.saturating_sub(4).max(1),
+            area.height,
+        ),
+    }
+}
+
+fn resolve_page_canvas_scene(
+    app: &AppState,
+    detail: &NotionPageDetail,
+    ui: &mut UiState,
+    theme: &Theme,
+    content_width: u16,
+    has_active_block_editor: bool,
+) -> Arc<PageCanvasScene> {
+    if has_active_block_editor {
+        ui.canvas_scene_cache = None;
+        return Arc::new(build_page_canvas_scene(
+            app,
+            detail,
+            ui,
+            theme,
+            content_width,
+        ));
+    }
+
+    let cache_key = PageCanvasCacheKey::from_state(app, detail, ui, theme, content_width);
+    if let Some(hit) = ui
+        .canvas_scene_cache
+        .as_ref()
+        .filter(|c| c.key == cache_key)
+        .map(|c| Arc::clone(&c.scene))
+    {
+        return hit;
+    }
+
+    let built = Arc::new(build_page_canvas_scene(
+        app,
+        detail,
+        ui,
+        theme,
+        content_width,
+    ));
+    ui.canvas_scene_cache = Some(PageCanvasSceneCache {
+        key: cache_key,
+        scene: Arc::clone(&built),
+    });
+    built
+}
+
+fn apply_canvas_follow_selected(
+    ui: &mut UiState,
+    scene: &PageCanvasScene,
+    selected_line_range: Option<(usize, usize)>,
+    view_h: usize,
+) {
+    // Keep the selected block (or active block-editor cursor line) visible when navigating
+    // with keyboard, while allowing MouseScroll to roam freely.
+    let mut desired_scroll = ui.canvas_scroll as usize;
+    if let Some(ref active) = scene.active_block_edit {
+        let cursor_line = active.text_start_line.saturating_add(active.cursor_row);
+        if cursor_line < desired_scroll {
+            desired_scroll = cursor_line;
+        } else if cursor_line >= desired_scroll.saturating_add(view_h) {
+            desired_scroll = cursor_line.saturating_add(1).saturating_sub(view_h);
+        }
+        ui.canvas_scroll = desired_scroll.min(u16::MAX as usize) as u16;
+    } else if let Some((sel_start, sel_end)) = selected_line_range {
+        if sel_start < desired_scroll {
+            desired_scroll = sel_start;
+        } else if sel_end >= desired_scroll.saturating_add(view_h) {
+            desired_scroll = sel_end.saturating_add(1).saturating_sub(view_h);
+        }
+        ui.canvas_scroll = desired_scroll.min(u16::MAX as usize) as u16;
+    }
+    ui.canvas_follow_selected = false;
+}
+
+fn resolve_selected_overlay(
+    ui: &UiState,
+    scene: &PageCanvasScene,
+    selected_idx: usize,
+    selected_line_range: Option<(usize, usize)>,
+    scroll: usize,
+    content_area: Rect,
+    theme: &Theme,
+) -> Option<(usize, Arc<[RenderedCanvasLine]>)> {
+    let view_end = scroll.saturating_add(content_area.height as usize);
+    selected_line_range
+        .filter(|&(start, end)| end >= scroll && start < view_end)
+        .and_then(|_| {
+            let vblk = scene.visible_blocks.get(selected_idx)?;
+            let rendered = render_block_cached(
+                vblk,
+                true,
+                content_area.width as usize,
+                ui,
+                theme,
+                scene.theme_sig,
+            );
+            Some((selected_idx, rendered.lines))
+        })
+}
+
+fn render_canvas_viewport_lines(
+    frame: &mut Frame,
+    scene: &PageCanvasScene,
+    selected_overlay: Option<&(usize, Arc<[RenderedCanvasLine]>)>,
+    scroll: usize,
+    content_area: Rect,
+    ui: &mut UiState,
+    hitmap: &mut HitMap,
+) {
+    let view_h = content_area.height as usize;
     // Record screen geometry of visible blocks & inline links for direct click-to-edit and link clicks,
     // slicing only the viewport in O(log S + view_h) via `prefix_sums` binary search.
     ui.canvas_block_layouts.clear();
@@ -254,7 +342,7 @@ fn draw_page_canvas(
             let row_offset = line_idx - scroll;
             let y = content_area.y + row_offset as u16;
             let row_rect = Rect::new(content_area.x, y, content_area.width, 1);
-            let rendered = match (seg_block_idx, &selected_overlay) {
+            let rendered = match (seg_block_idx, selected_overlay) {
                 (Some(b_idx), Some((sel_idx, overlay_lines))) if b_idx == *sel_idx => {
                     overlay_lines.get(local_idx).unwrap_or(base)
                 }
@@ -294,7 +382,15 @@ fn draw_page_canvas(
             }
         },
     );
+}
 
+fn sync_active_block_editor_geometry(
+    scene: &PageCanvasScene,
+    ui: &mut UiState,
+    content_area: Rect,
+    scroll: usize,
+) {
+    let view_end = scroll.saturating_add(content_area.height as usize);
     // Update active in-place block editor screen geometry and expose exact hardware terminal cursor.
     if let (Some(ref active), Some(bed)) = (&scene.active_block_edit, ui.block_editor.as_mut()) {
         bed.last_text_x = content_area.x.saturating_add(active.prefix_w);
@@ -320,29 +416,38 @@ fn draw_page_canvas(
             ui.cursor_pos = Some((cx, cy));
         }
     }
+}
 
-    if total_lines > content_area.height as usize && area.width >= 4 {
-        let mut sb_state = ScrollbarState::new(max_scroll.saturating_add(1))
-            .position(scroll)
-            .viewport_content_length(content_area.height as usize);
-        let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
-            .begin_symbol(None)
-            .end_symbol(None)
-            .track_symbol(Some("│"))
-            .thumb_symbol("┃")
-            .track_style(Style::default().fg(theme.divider).bg(theme.bg_canvas))
-            .thumb_style(Style::default().fg(theme.fg_muted).bg(theme.bg_canvas));
-        frame.render_stateful_widget(scrollbar, area, &mut sb_state);
-        let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
-        let geom = ScrollbarGeom::new(track, total_lines, content_area.height as usize, scroll);
-        hitmap.add(
-            track,
-            HitTarget::Scrollbar {
-                id: ScrollId::Canvas,
-                geom,
-            },
-        );
-    }
+fn draw_canvas_scrollbar(
+    frame: &mut Frame,
+    area: Rect,
+    content_h: usize,
+    total_lines: usize,
+    scroll: usize,
+    theme: &Theme,
+    hitmap: &mut HitMap,
+) {
+    let max_scroll = total_lines.saturating_sub(content_h);
+    let mut sb_state = ScrollbarState::new(max_scroll.saturating_add(1))
+        .position(scroll)
+        .viewport_content_length(content_h);
+    let scrollbar = Scrollbar::new(ScrollbarOrientation::VerticalRight)
+        .begin_symbol(None)
+        .end_symbol(None)
+        .track_symbol(Some("│"))
+        .thumb_symbol("┃")
+        .track_style(Style::default().fg(theme.divider).bg(theme.bg_canvas))
+        .thumb_style(Style::default().fg(theme.fg_muted).bg(theme.bg_canvas));
+    frame.render_stateful_widget(scrollbar, area, &mut sb_state);
+    let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
+    let geom = ScrollbarGeom::new(track, total_lines, content_h, scroll);
+    hitmap.add(
+        track,
+        HitTarget::Scrollbar {
+            id: ScrollId::Canvas,
+            geom,
+        },
+    );
 }
 
 fn draw_empty_page_welcome(frame: &mut Frame, area: Rect, theme: &Theme) {

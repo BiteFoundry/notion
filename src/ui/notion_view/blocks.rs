@@ -1,16 +1,18 @@
+mod code;
+
+use std::borrow::Cow;
+
 use bitefoundry_html::layout::{wrap_styled_spans, WrapPrefix};
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
 };
-use smallvec::SmallVec;
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
-    models::{spans_plain_text, NotionBlockKind, NotionColor, RichTextSpan},
+    models::{NotionBlockKind, NotionColor, RichTextSpan},
     ui::{
         app::{UiState, VisibleBlock},
-        chrome::is_html_code_language,
         hitmap::HitTarget,
         theme::Theme,
     },
@@ -21,6 +23,7 @@ use super::{
     cache::RenderedCanvasLine,
     rich_text::style_rich_text,
 };
+use code::render_code_block;
 
 /// Records clickable screen coordinates for inline rich-text hyperlinks directly on a block's
 /// cached `RenderedCanvasLine`s so links are cached alongside the block without re-scanning.
@@ -121,6 +124,18 @@ pub(super) fn toggle_children_hint(vblk: &VisibleBlock, ui: &UiState) -> Option<
     })
 }
 
+struct BlockRenderCtx<'a> {
+    vblk: &'a VisibleBlock,
+    idx: usize,
+    selected: bool,
+    max_width: usize,
+    indent: String,
+    sel_bg: Style,
+    cursor_gutter: Span<'static>,
+    ui: &'a UiState,
+    theme: &'a Theme,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(super) fn render_block_lines(
     vblk: &VisibleBlock,
@@ -131,19 +146,27 @@ pub(super) fn render_block_lines(
     theme: &Theme,
     out: &mut Vec<RenderedCanvasLine>,
 ) {
-    let indent = "  ".repeat(vblk.depth);
-    let sel_bg = if selected {
-        theme.selection()
-    } else {
-        Style::default().bg(theme.bg_canvas)
-    };
-    let cursor_gutter = if selected {
-        Span::styled(
-            "▎ ",
-            Style::default().fg(theme.accent).bg(theme.bg_selected),
-        )
-    } else {
-        Span::styled("  ", Style::default().bg(theme.bg_canvas))
+    let ctx = BlockRenderCtx {
+        vblk,
+        idx,
+        selected,
+        max_width,
+        indent: "  ".repeat(vblk.depth),
+        sel_bg: if selected {
+            theme.selection()
+        } else {
+            Style::default().bg(theme.bg_canvas)
+        },
+        cursor_gutter: if selected {
+            Span::styled(
+                "▎ ",
+                Style::default().fg(theme.accent).bg(theme.bg_selected),
+            )
+        } else {
+            Span::styled("  ", Style::default().bg(theme.bg_canvas))
+        },
+        ui,
+        theme,
     };
 
     match &vblk.block.kind {
@@ -151,125 +174,46 @@ pub(super) fn render_block_lines(
             rich_text,
             is_toggleable,
             ..
-        } => {
-            let prefix = if *is_toggleable {
-                if vblk.is_toggle_open {
-                    "▾ "
-                } else {
-                    "▸ "
-                }
-            } else {
-                ""
-            };
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(format!("{indent}{prefix}")),
-            ];
-            let cont = [
-                cursor_gutter,
-                Span::raw(format!("{indent}{}", " ".repeat(prefix.width()))),
-            ];
-            let mut body = style_rich_text(
-                rich_text,
-                Style::default()
-                    .fg(theme.fg_primary)
-                    .add_modifier(Modifier::BOLD),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            let hit = if *is_toggleable {
-                if let Some(hint) = toggle_children_hint(vblk, ui) {
-                    body.push(Span::styled(hint, theme.muted_style()));
-                }
-                HitTarget::ToggleBlock(idx)
-            } else {
-                HitTarget::CanvasBlock(idx)
-            };
-            push_wrapped_block(&body, max_width, &first, &cont, sel_bg, Some(hit), out);
-            out.push(RenderedCanvasLine::new(Line::from(""), None));
-        }
+        } => render_heading_block(
+            &ctx,
+            rich_text,
+            *is_toggleable,
+            Style::default()
+                .fg(theme.fg_primary)
+                .add_modifier(Modifier::BOLD),
+            true,
+            out,
+        ),
         NotionBlockKind::Heading2 {
             rich_text,
             is_toggleable,
             ..
-        } => {
-            let prefix = if *is_toggleable {
-                if vblk.is_toggle_open {
-                    "▾ "
-                } else {
-                    "▸ "
-                }
-            } else {
-                ""
-            };
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(format!("{indent}{prefix}")),
-            ];
-            let cont = [
-                cursor_gutter,
-                Span::raw(format!("{indent}{}", " ".repeat(prefix.width()))),
-            ];
-            let mut body = style_rich_text(
-                rich_text,
-                Style::default()
-                    .fg(theme.accent_soft)
-                    .add_modifier(Modifier::BOLD),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            let hit = if *is_toggleable {
-                if let Some(hint) = toggle_children_hint(vblk, ui) {
-                    body.push(Span::styled(hint, theme.muted_style()));
-                }
-                HitTarget::ToggleBlock(idx)
-            } else {
-                HitTarget::CanvasBlock(idx)
-            };
-            push_wrapped_block(&body, max_width, &first, &cont, sel_bg, Some(hit), out);
-        }
+        } => render_heading_block(
+            &ctx,
+            rich_text,
+            *is_toggleable,
+            Style::default()
+                .fg(theme.accent_soft)
+                .add_modifier(Modifier::BOLD),
+            false,
+            out,
+        ),
         NotionBlockKind::Heading3 {
             rich_text,
             is_toggleable,
             ..
-        } => {
-            let prefix = if *is_toggleable {
-                if vblk.is_toggle_open {
-                    "▾ "
-                } else {
-                    "▸ "
-                }
-            } else {
-                ""
-            };
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(format!("{indent}{prefix}")),
-            ];
-            let cont = [
-                cursor_gutter,
-                Span::raw(format!("{indent}{}", " ".repeat(prefix.width()))),
-            ];
-            let mut body = style_rich_text(
-                rich_text,
-                Style::default()
-                    .fg(theme.fg_secondary)
-                    .add_modifier(Modifier::BOLD),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            let hit = if *is_toggleable {
-                if let Some(hint) = toggle_children_hint(vblk, ui) {
-                    body.push(Span::styled(hint, theme.muted_style()));
-                }
-                HitTarget::ToggleBlock(idx)
-            } else {
-                HitTarget::CanvasBlock(idx)
-            };
-            push_wrapped_block(&body, max_width, &first, &cont, sel_bg, Some(hit), out);
-        }
+        } => render_heading_block(
+            &ctx,
+            rich_text,
+            *is_toggleable,
+            Style::default()
+                .fg(theme.fg_secondary)
+                .add_modifier(Modifier::BOLD),
+            false,
+            out,
+        ),
         NotionBlockKind::Paragraph { rich_text, .. } => {
-            let prefix = [cursor_gutter, Span::raw(indent)];
+            let prefix = [ctx.cursor_gutter, Span::raw(ctx.indent)];
             let body = style_rich_text(
                 rich_text,
                 Style::default().fg(theme.fg_primary),
@@ -281,322 +225,47 @@ pub(super) fn render_block_lines(
                 max_width,
                 &prefix,
                 &prefix,
-                sel_bg,
+                ctx.sel_bg,
                 Some(HitTarget::CanvasBlock(idx)),
                 out,
             );
         }
         NotionBlockKind::BulletedListItem { rich_text, .. } => {
-            let marker = "• ";
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(indent.clone()),
-                Span::styled(marker, theme.accent_style()),
-            ];
-            let cont = [
-                cursor_gutter,
-                Span::raw(format!("{indent}{}", " ".repeat(marker.width()))),
-            ];
-            let body = style_rich_text(
-                rich_text,
-                Style::default().fg(theme.fg_primary),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            push_wrapped_block(
-                &body,
-                max_width,
-                &first,
-                &cont,
-                sel_bg,
-                Some(HitTarget::CanvasBlock(idx)),
-                out,
-            );
+            render_marked_list_item(&ctx, rich_text, Cow::Borrowed("• "), out);
         }
         NotionBlockKind::NumberedListItem { rich_text, .. } => {
             let num = vblk.numbered_index.max(1);
-            let marker = format!("{num}. ");
-            let marker_pad = " ".repeat(marker.width());
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(indent.clone()),
-                Span::styled(marker, theme.accent_style()),
-            ];
-            let cont = [cursor_gutter, Span::raw(format!("{indent}{marker_pad}"))];
-            let body = style_rich_text(
-                rich_text,
-                Style::default().fg(theme.fg_primary),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            push_wrapped_block(
-                &body,
-                max_width,
-                &first,
-                &cont,
-                sel_bg,
-                Some(HitTarget::CanvasBlock(idx)),
-                out,
-            );
+            render_marked_list_item(&ctx, rich_text, Cow::Owned(format!("{num}. ")), out);
         }
         NotionBlockKind::ToDo {
             rich_text, checked, ..
-        } => {
-            let (box_glyph, box_style, text_base) = if *checked {
-                (
-                    "[✓] ",
-                    Style::default()
-                        .fg(theme.success)
-                        .add_modifier(Modifier::BOLD),
-                    Style::default()
-                        .fg(theme.fg_muted)
-                        .add_modifier(Modifier::CROSSED_OUT),
-                )
-            } else {
-                (
-                    "[ ] ",
-                    Style::default().fg(theme.fg_muted),
-                    Style::default().fg(theme.fg_primary),
-                )
-            };
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(indent.clone()),
-                Span::styled(box_glyph, box_style),
-            ];
-            let cont = [
-                cursor_gutter,
-                Span::raw(format!("{indent}{}", " ".repeat(box_glyph.width()))),
-            ];
-            let body = style_rich_text(rich_text, text_base, theme, ui.show_inline_hrefs);
-            push_wrapped_block(
-                &body,
-                max_width,
-                &first,
-                &cont,
-                sel_bg,
-                Some(HitTarget::TodoToggle(idx)),
-                out,
-            );
-        }
-        NotionBlockKind::Toggle { rich_text, .. } => {
-            let arrow = if vblk.is_toggle_open { "▾ " } else { "▸ " };
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(indent.clone()),
-                Span::styled(arrow, theme.accent_style().add_modifier(Modifier::BOLD)),
-            ];
-            let cont = [
-                cursor_gutter,
-                Span::raw(format!("{indent}{}", " ".repeat(arrow.width()))),
-            ];
-            let mut body = style_rich_text(
-                rich_text,
-                Style::default()
-                    .fg(theme.fg_primary)
-                    .add_modifier(Modifier::BOLD),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            if let Some(hint) = toggle_children_hint(vblk, ui) {
-                body.push(Span::styled(hint, theme.muted_style()));
-            }
-            push_wrapped_block(
-                &body,
-                max_width,
-                &first,
-                &cont,
-                sel_bg,
-                Some(HitTarget::ToggleBlock(idx)),
-                out,
-            );
-        }
+        } => render_todo_block(&ctx, rich_text, *checked, out),
+        NotionBlockKind::Toggle { rich_text, .. } => render_toggle_block(&ctx, rich_text, out),
         NotionBlockKind::Callout {
             rich_text,
             icon,
             color,
-        } => {
-            let ic = icon.as_deref().unwrap_or("💡");
-            let accent_col = if *color == NotionColor::Default {
-                theme.accent
-            } else {
-                theme.notion_text_color(*color)
-            };
-            let card_bg = if selected {
-                theme.bg_selected
-            } else {
-                theme.bg_card
-            };
-            let bar = Span::styled("┃ ", Style::default().fg(accent_col).bg(card_bg));
-            let first = [
-                cursor_gutter.clone(),
-                Span::raw(indent.clone()),
-                bar.clone(),
-                Span::styled(format!("{ic}  "), Style::default().bg(card_bg)),
-            ];
-            let cont = [cursor_gutter, Span::raw(indent), bar];
-            let body = style_rich_text(
-                rich_text,
-                Style::default().fg(theme.fg_primary).bg(card_bg),
-                theme,
-                ui.show_inline_hrefs,
-            );
-            push_wrapped_block(
-                &body,
-                max_width,
-                &first,
-                &cont,
-                Style::default().bg(card_bg),
-                Some(HitTarget::CanvasBlock(idx)),
-                out,
-            );
-        }
+        } => render_callout_block(&ctx, rich_text, icon.as_deref(), *color, out),
         NotionBlockKind::Quote { rich_text, .. } => {
             let bar = Span::styled("│ ", Style::default().fg(theme.fg_muted));
-            let prefix = [cursor_gutter, Span::raw(indent), bar];
+            let prefix = [ctx.cursor_gutter, Span::raw(ctx.indent), bar];
             let body = style_rich_text(rich_text, theme.quote_style(), theme, ui.show_inline_hrefs);
             push_wrapped_block(
                 &body,
                 max_width,
                 &prefix,
                 &prefix,
-                sel_bg,
+                ctx.sel_bg,
                 Some(HitTarget::CanvasBlock(idx)),
                 out,
             );
         }
-        NotionBlockKind::Divider => {
-            let max_indent_w = max_width.saturating_sub(3);
-            let clamped_indent = if indent.width() > max_indent_w {
-                " ".repeat(max_indent_w)
-            } else {
-                indent
-            };
-            let avail = max_width.saturating_sub(2 + clamped_indent.width());
-            let w = avail.saturating_sub(2).max(1).min(avail);
-            out.push(RenderedCanvasLine::new(
-                Line::from(vec![
-                    cursor_gutter,
-                    Span::raw(clamped_indent),
-                    Span::styled("─".repeat(w), Style::default().fg(theme.divider)),
-                ])
-                .style(sel_bg),
-                Some(HitTarget::CanvasBlock(idx)),
-            ));
-        }
+        NotionBlockKind::Divider => render_divider_block(&ctx, out),
         NotionBlockKind::Code {
             rich_text,
             language,
             ..
-        } => {
-            let code_bg = if selected {
-                theme.bg_selected
-            } else {
-                theme.bg_code
-            };
-            let is_html = is_html_code_language(language);
-            let badge = format!("  {indent}╭─ {language} (y to copy) ");
-            let badge_style = Style::default()
-                .fg(theme.fg_muted)
-                .bg(code_bg)
-                .add_modifier(Modifier::BOLD);
-            let preview_pill = "[▶ Preview HTML]";
-            let preview_style = Style::default()
-                .fg(theme.bg_canvas)
-                .bg(theme.accent)
-                .add_modifier(Modifier::BOLD);
-            let combined_w = badge.width() + if is_html { preview_pill.width() } else { 0 };
-            if combined_w <= max_width {
-                let mut header_spans = vec![Span::styled(badge.clone(), badge_style)];
-                let mut rl_hits: SmallVec<[(u16, u16, HitTarget); 2]> = SmallVec::new();
-                if is_html {
-                    let pill_x = badge.width() as u16;
-                    let pill_w = preview_pill.width() as u16;
-                    header_spans.push(Span::styled(preview_pill, preview_style));
-                    rl_hits.push((pill_x, pill_w, HitTarget::CodeHtmlPreview(idx)));
-                }
-                let mut rl = RenderedCanvasLine::new(
-                    Line::from(header_spans).style(Style::default().bg(code_bg)),
-                    Some(HitTarget::CanvasBlock(idx)),
-                );
-                rl.inline_hits = rl_hits;
-                out.push(rl);
-            } else {
-                for line in wrap_styled_spans(
-                    &[Span::styled(badge, badge_style)],
-                    max_width,
-                    WrapPrefix::empty(),
-                ) {
-                    out.push(RenderedCanvasLine::new(
-                        line.style(Style::default().bg(code_bg)),
-                        Some(HitTarget::CanvasBlock(idx)),
-                    ));
-                }
-                if is_html {
-                    let pill_prefix = [Span::styled(
-                        format!("  {indent}"),
-                        Style::default().bg(code_bg),
-                    )];
-                    for line in wrap_styled_spans(
-                        &[Span::styled(preview_pill, preview_style)],
-                        max_width,
-                        WrapPrefix {
-                            first: &pill_prefix,
-                            cont: &pill_prefix,
-                        },
-                    ) {
-                        let lead_w = (2 + indent.width()).min(max_width) as u16;
-                        let pill_w = (line.width() as u16).saturating_sub(lead_w);
-                        let mut rl = RenderedCanvasLine::new(
-                            line.style(Style::default().bg(code_bg)),
-                            Some(HitTarget::CanvasBlock(idx)),
-                        );
-                        if pill_w > 0 {
-                            rl.inline_hits
-                                .push((lead_w, pill_w, HitTarget::CodeHtmlPreview(idx)));
-                        }
-                        out.push(rl);
-                    }
-                }
-            }
-            let raw = spans_plain_text(rich_text);
-            let trimmed_raw = raw
-                .strip_suffix("\r\n")
-                .or_else(|| raw.strip_suffix('\n'))
-                .unwrap_or(&raw);
-            if !trimmed_raw.is_empty() {
-                let code_prefix = [
-                    cursor_gutter.clone(),
-                    Span::raw(indent.clone()),
-                    Span::styled("│ ", Style::default().fg(theme.code_fg).bg(code_bg)),
-                ];
-                let code_body = [Span::styled(
-                    trimmed_raw.to_string(),
-                    Style::default().fg(theme.code_fg).bg(code_bg),
-                )];
-                push_wrapped_block(
-                    &code_body,
-                    max_width,
-                    &code_prefix,
-                    &code_prefix,
-                    Style::default().bg(code_bg),
-                    Some(HitTarget::CanvasBlock(idx)),
-                    out,
-                );
-            }
-            let footer_prefix_w = 2 + indent.width();
-            let footer = if footer_prefix_w + 2 > max_width {
-                let lead = " ".repeat(max_width.saturating_sub(2));
-                format!("{lead}╰─")
-            } else {
-                let dashes = max_width.saturating_sub(footer_prefix_w + 1).min(20);
-                format!("  {indent}╰{}", "─".repeat(dashes))
-            };
-            out.push(RenderedCanvasLine::new(
-                Line::from(Span::styled(footer, Style::default().fg(theme.border))),
-                Some(HitTarget::CanvasBlock(idx)),
-            ));
-        }
+        } => render_code_block(&ctx, rich_text, language, out),
         NotionBlockKind::Table { .. } => {
             render_unicode_table(
                 vblk,
@@ -614,13 +283,246 @@ pub(super) fn render_block_lines(
                 idx,
                 selected,
                 max_width,
-                indent,
-                sel_bg,
-                cursor_gutter,
+                ctx.indent,
+                ctx.sel_bg,
+                ctx.cursor_gutter,
                 ui,
                 theme,
                 out,
             );
         }
     }
+}
+
+fn render_heading_block(
+    ctx: &BlockRenderCtx<'_>,
+    rich_text: &[RichTextSpan],
+    is_toggleable: bool,
+    base_style: Style,
+    trailing_blank: bool,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let prefix = if is_toggleable {
+        if ctx.vblk.is_toggle_open {
+            "▾ "
+        } else {
+            "▸ "
+        }
+    } else {
+        ""
+    };
+    let first = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(format!("{}{prefix}", ctx.indent)),
+    ];
+    let cont = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(format!("{}{}", ctx.indent, " ".repeat(prefix.width()))),
+    ];
+    let mut body = style_rich_text(rich_text, base_style, ctx.theme, ctx.ui.show_inline_hrefs);
+    let hit = if is_toggleable {
+        if let Some(hint) = toggle_children_hint(ctx.vblk, ctx.ui) {
+            body.push(Span::styled(hint, ctx.theme.muted_style()));
+        }
+        HitTarget::ToggleBlock(ctx.idx)
+    } else {
+        HitTarget::CanvasBlock(ctx.idx)
+    };
+    push_wrapped_block(
+        &body,
+        ctx.max_width,
+        &first,
+        &cont,
+        ctx.sel_bg,
+        Some(hit),
+        out,
+    );
+    if trailing_blank {
+        out.push(RenderedCanvasLine::new(Line::from(""), None));
+    }
+}
+
+fn render_marked_list_item(
+    ctx: &BlockRenderCtx<'_>,
+    rich_text: &[RichTextSpan],
+    marker: Cow<'static, str>,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let marker_pad = " ".repeat(marker.width());
+    let first = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(ctx.indent.clone()),
+        Span::styled(marker, ctx.theme.accent_style()),
+    ];
+    let cont = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(format!("{}{marker_pad}", ctx.indent)),
+    ];
+    let body = style_rich_text(
+        rich_text,
+        Style::default().fg(ctx.theme.fg_primary),
+        ctx.theme,
+        ctx.ui.show_inline_hrefs,
+    );
+    push_wrapped_block(
+        &body,
+        ctx.max_width,
+        &first,
+        &cont,
+        ctx.sel_bg,
+        Some(HitTarget::CanvasBlock(ctx.idx)),
+        out,
+    );
+}
+
+fn render_todo_block(
+    ctx: &BlockRenderCtx<'_>,
+    rich_text: &[RichTextSpan],
+    checked: bool,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let (box_glyph, box_style, text_base) = if checked {
+        (
+            "[✓] ",
+            Style::default()
+                .fg(ctx.theme.success)
+                .add_modifier(Modifier::BOLD),
+            Style::default()
+                .fg(ctx.theme.fg_muted)
+                .add_modifier(Modifier::CROSSED_OUT),
+        )
+    } else {
+        (
+            "[ ] ",
+            Style::default().fg(ctx.theme.fg_muted),
+            Style::default().fg(ctx.theme.fg_primary),
+        )
+    };
+    let first = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(ctx.indent.clone()),
+        Span::styled(box_glyph, box_style),
+    ];
+    let cont = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(format!("{}{}", ctx.indent, " ".repeat(box_glyph.width()))),
+    ];
+    let body = style_rich_text(rich_text, text_base, ctx.theme, ctx.ui.show_inline_hrefs);
+    push_wrapped_block(
+        &body,
+        ctx.max_width,
+        &first,
+        &cont,
+        ctx.sel_bg,
+        Some(HitTarget::TodoToggle(ctx.idx)),
+        out,
+    );
+}
+
+fn render_toggle_block(
+    ctx: &BlockRenderCtx<'_>,
+    rich_text: &[RichTextSpan],
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let arrow = if ctx.vblk.is_toggle_open {
+        "▾ "
+    } else {
+        "▸ "
+    };
+    let first = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(ctx.indent.clone()),
+        Span::styled(arrow, ctx.theme.accent_style().add_modifier(Modifier::BOLD)),
+    ];
+    let cont = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(format!("{}{}", ctx.indent, " ".repeat(arrow.width()))),
+    ];
+    let mut body = style_rich_text(
+        rich_text,
+        Style::default()
+            .fg(ctx.theme.fg_primary)
+            .add_modifier(Modifier::BOLD),
+        ctx.theme,
+        ctx.ui.show_inline_hrefs,
+    );
+    if let Some(hint) = toggle_children_hint(ctx.vblk, ctx.ui) {
+        body.push(Span::styled(hint, ctx.theme.muted_style()));
+    }
+    push_wrapped_block(
+        &body,
+        ctx.max_width,
+        &first,
+        &cont,
+        ctx.sel_bg,
+        Some(HitTarget::ToggleBlock(ctx.idx)),
+        out,
+    );
+}
+
+fn render_callout_block(
+    ctx: &BlockRenderCtx<'_>,
+    rich_text: &[RichTextSpan],
+    icon: Option<&str>,
+    color: NotionColor,
+    out: &mut Vec<RenderedCanvasLine>,
+) {
+    let ic = icon.unwrap_or("💡");
+    let accent_col = if color == NotionColor::Default {
+        ctx.theme.accent
+    } else {
+        ctx.theme.notion_text_color(color)
+    };
+    let card_bg = if ctx.selected {
+        ctx.theme.bg_selected
+    } else {
+        ctx.theme.bg_card
+    };
+    let bar = Span::styled("┃ ", Style::default().fg(accent_col).bg(card_bg));
+    let first = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(ctx.indent.clone()),
+        bar.clone(),
+        Span::styled(format!("{ic}  "), Style::default().bg(card_bg)),
+    ];
+    let cont = [
+        ctx.cursor_gutter.clone(),
+        Span::raw(ctx.indent.clone()),
+        bar,
+    ];
+    let body = style_rich_text(
+        rich_text,
+        Style::default().fg(ctx.theme.fg_primary).bg(card_bg),
+        ctx.theme,
+        ctx.ui.show_inline_hrefs,
+    );
+    push_wrapped_block(
+        &body,
+        ctx.max_width,
+        &first,
+        &cont,
+        Style::default().bg(card_bg),
+        Some(HitTarget::CanvasBlock(ctx.idx)),
+        out,
+    );
+}
+
+fn render_divider_block(ctx: &BlockRenderCtx<'_>, out: &mut Vec<RenderedCanvasLine>) {
+    let max_indent_w = ctx.max_width.saturating_sub(3);
+    let clamped_indent = if ctx.indent.width() > max_indent_w {
+        " ".repeat(max_indent_w)
+    } else {
+        ctx.indent.clone()
+    };
+    let avail = ctx.max_width.saturating_sub(2 + clamped_indent.width());
+    let w = avail.saturating_sub(2).max(1).min(avail);
+    out.push(RenderedCanvasLine::new(
+        Line::from(vec![
+            ctx.cursor_gutter.clone(),
+            Span::raw(clamped_indent),
+            Span::styled("─".repeat(w), Style::default().fg(ctx.theme.divider)),
+        ])
+        .style(ctx.sel_bg),
+        Some(HitTarget::CanvasBlock(ctx.idx)),
+    ));
 }

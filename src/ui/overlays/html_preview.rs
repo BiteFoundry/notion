@@ -6,17 +6,16 @@
 //! - Keyboard focus cycling (`Tab` / `Shift+Tab`), activation (`Enter` / `Space`), inline `<input>`
 //!   editing, mouse `click_at`, Rendered ↔ Raw toggle (`m`), and lazy localhost Axum serving (`o`).
 
+mod graphics;
+
 #[cfg(test)]
 #[path = "html_preview_tests.rs"]
 mod tests;
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
-use std::sync::Arc;
 
 use bitefoundry_html::{HtmlEffect, HtmlTheme, HtmlViewSession, SourceKind};
-use bitefoundry_media::rewrite_kitty_image_id;
 use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
 use bitefoundry_tui_preview::{
     html_theme_from_tokens, mask_pixel_cells, CachedHtmlGraphic, HtmlPreviewState,
@@ -31,10 +30,10 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::{
-    img_preview::{self, FitBox, TerminalImageProtocol},
+    img_preview::{self, TerminalImageProtocol},
     ui::{
         action::Action,
-        app::{AppState, PendingPixelGraphic, UiState},
+        app::{AppState, UiState},
         hitmap::{ButtonId, HitMap, HitTarget},
         overlays::OverlayOutcome,
         theme::Theme,
@@ -321,6 +320,97 @@ impl HtmlPreviewOverlay {
         bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
+        let inner = self.draw_header(frame, rect, &theme, hitmap);
+        if inner.width == 0 || inner.height == 0 {
+            self.body_rect = Rect::default();
+            return;
+        }
+
+        let body_h = inner.height.saturating_sub(1).max(1);
+        let footer_y = inner.y + inner.height.saturating_sub(1);
+        let html_theme = Self::html_theme_from(&theme);
+
+        // Reserve 1 column for a potential scrollbar upfront so `HtmlViewSession`'s 1-slot
+        // layout cache hits on every frame without 2-pass width thrashing.
+        let content_w = if inner.width > 3 {
+            inner.width.saturating_sub(1)
+        } else {
+            inner.width
+        };
+
+        let (total_rows, controls_len, graphics, sy, mut visible_lines) = {
+            let cur_scroll = self.session.scroll_y;
+            let rendered = self
+                .session
+                .render(content_w, &html_theme, ui.show_inline_hrefs);
+            let total_rows = rendered.lines.len();
+            let max_scroll = total_rows
+                .saturating_sub(body_h as usize)
+                .min(u16::MAX as usize) as u16;
+            let sy = cur_scroll.min(max_scroll);
+            let view_start = sy as usize;
+            let view_end = view_start.saturating_add(body_h as usize).min(total_rows);
+            (
+                total_rows,
+                rendered.controls.len(),
+                rendered.graphics.clone(),
+                sy,
+                rendered.lines[view_start..view_end].to_vec(),
+            )
+        };
+        let show_scrollbar = total_rows > body_h as usize && inner.width > 3;
+        let max_scroll = total_rows
+            .saturating_sub(body_h as usize)
+            .min(u16::MAX as usize) as u16;
+        self.last_max_scroll = max_scroll;
+        self.session.scroll_y = sy;
+        let view_start = sy as usize;
+        let view_end = view_start.saturating_add(body_h as usize).min(total_rows);
+
+        self.body_rect = Rect::new(inner.x, inner.y, content_w, body_h);
+        let bg_rgb = img_preview::color_to_rgb(theme.bg_elevated, (24, 24, 30));
+        let pixel_skip_rects = self.render_inline_graphics(
+            &graphics,
+            (view_start, view_end),
+            bg_rgb,
+            ui,
+            &mut visible_lines,
+        );
+
+        frame.render_widget(
+            Paragraph::new(visible_lines)
+                .style(Style::default().bg(theme.bg_elevated).fg(theme.fg_primary)),
+            self.body_rect,
+        );
+
+        for g_rect in pixel_skip_rects {
+            mask_pixel_cells(frame.buffer_mut(), g_rect);
+        }
+
+        if show_scrollbar {
+            let sb_area = Rect::new(inner.right().saturating_sub(1), inner.y, 1, body_h);
+            let geom = ScrollbarGeom::new(sb_area, total_rows, body_h as usize, sy as usize);
+            render_scrollbar(
+                frame.buffer_mut(),
+                geom,
+                Style::default().fg(theme.accent),
+                theme.muted_style(),
+                ScrollbarStyle::TrackAndThumb,
+            );
+        }
+
+        if inner.height >= 2 {
+            self.draw_footer(frame, inner, footer_y, controls_len, &theme);
+        }
+    }
+
+    fn draw_header(
+        &self,
+        frame: &mut Frame,
+        rect: Rect,
+        theme: &Theme,
+        hitmap: &mut HitMap,
+    ) -> Rect {
         let mode_pill = if self.session.raw_mode {
             "[m: Raw]"
         } else {
@@ -398,215 +488,33 @@ impl HtmlPreviewOverlay {
             }
         }
 
-        if inner.width == 0 || inner.height == 0 {
-            self.body_rect = Rect::default();
-            return;
-        }
+        inner
+    }
 
-        let body_h = inner.height.saturating_sub(1).max(1);
-        let footer_y = inner.y + inner.height.saturating_sub(1);
-        let html_theme = Self::html_theme_from(&theme);
-
-        // Reserve 1 column for a potential scrollbar upfront so `HtmlViewSession`'s 1-slot
-        // layout cache hits on every frame without 2-pass width thrashing.
-        let content_w = if inner.width > 3 {
-            inner.width.saturating_sub(1)
+    fn draw_footer(
+        &self,
+        frame: &mut Frame,
+        inner: Rect,
+        footer_y: u16,
+        controls_len: usize,
+        theme: &Theme,
+    ) {
+        let footer_text = if self.session.editing_input.is_some() {
+            " Editing text input · Type to edit · Backspace delete · Enter/Esc finish ".to_string()
+        } else if let Some(ref st) = self.session.last_status {
+            format!(" {st} ")
         } else {
-            inner.width
-        };
-
-        let (total_rows, controls_len, graphics, sy, mut visible_lines) = {
-            let cur_scroll = self.session.scroll_y;
-            let rendered = self
-                .session
-                .render(content_w, &html_theme, ui.show_inline_hrefs);
-            let total_rows = rendered.lines.len();
-            let max_scroll = total_rows
-                .saturating_sub(body_h as usize)
-                .min(u16::MAX as usize) as u16;
-            let sy = cur_scroll.min(max_scroll);
-            let view_start = sy as usize;
-            let view_end = view_start.saturating_add(body_h as usize).min(total_rows);
-            (
-                total_rows,
-                rendered.controls.len(),
-                rendered.graphics.clone(),
-                sy,
-                rendered.lines[view_start..view_end].to_vec(),
+            format!(
+                " Tab/Shift+Tab Focus ({controls_len} controls) · Enter/Click Activate · j/k/Wheel Scroll · m Mode · o Serve · Esc Close "
             )
         };
-        let show_scrollbar = total_rows > body_h as usize && inner.width > 3;
-        let max_scroll = total_rows
-            .saturating_sub(body_h as usize)
-            .min(u16::MAX as usize) as u16;
-        self.last_max_scroll = max_scroll;
-        self.session.scroll_y = sy;
-        let view_start = sy as usize;
-        let view_end = view_start.saturating_add(body_h as usize).min(total_rows);
-
-        self.body_rect = Rect::new(inner.x, inner.y, content_w, body_h);
-
-        let mut pixel_skip_rects: Vec<Rect> = Vec::new();
-        if !graphics.is_empty() && content_w > 0 && body_h > 0 {
-            let proto = ui.graphics_caps.protocol;
-            let bg_rgb = img_preview::color_to_rgb(theme.bg_elevated, (24, 24, 30));
-            let cell_px = ui.graphics_caps.cell_px;
-
-            for g in &graphics {
-                if g.line_count == 0 {
-                    continue;
-                }
-                let g_start = g.line_start;
-                let g_end = g.line_start.saturating_add(g.line_count);
-                if g_end <= view_start || g_start >= view_end {
-                    continue;
-                }
-
-                let cache_key = (g.node_id.0, content_w, proto);
-                let cache_hit = self.graphic_cache.get(&cache_key).is_some_and(|c| {
-                    Arc::ptr_eq(&c.source_bytes, &g.image_bytes)
-                        && c.cell_px == cell_px
-                        && c.bg_rgb == bg_rgb
-                });
-                if !cache_hit {
-                    let slot_rows = g.line_count.min(u16::MAX as usize) as u16;
-                    let fit = FitBox::fixed(content_w, slot_rows);
-                    let decoded = if proto == TerminalImageProtocol::Halfblock {
-                        img_preview::decode_and_render_halfblocks_with_cell_px(
-                            &g.image_bytes,
-                            fit,
-                            bg_rgb,
-                            cell_px,
-                        )
-                    } else {
-                        img_preview::decode_and_render_for_protocol(
-                            &g.image_bytes,
-                            fit,
-                            bg_rgb,
-                            ui.graphics_caps,
-                        )
-                    };
-                    if let Ok(rendered_img) = decoded {
-                        self.graphic_cache.insert(
-                            cache_key,
-                            CachedHtmlGraphic {
-                                source_bytes: Arc::clone(&g.image_bytes),
-                                cell_px,
-                                bg_rgb,
-                                rendered: rendered_img,
-                            },
-                        );
-                    }
-                }
-
-                let Some(cached) = self.graphic_cache.get(&cache_key) else {
-                    continue;
-                };
-
-                if proto == TerminalImageProtocol::Halfblock {
-                    let vis_start = g_start.max(view_start);
-                    let vis_end = g_end.min(view_end);
-                    for doc_row in vis_start..vis_end {
-                        let row_off = doc_row - g_start;
-                        let vis_idx = doc_row - view_start;
-                        if let Some(slot) = visible_lines.get_mut(vis_idx) {
-                            *slot = cached
-                                .rendered
-                                .lines
-                                .get(row_off)
-                                .cloned()
-                                .unwrap_or_default();
-                        }
-                    }
-                } else {
-                    let vis_start = g_start.max(view_start);
-                    let vis_end = g_end.min(view_end);
-                    let crop_top = (vis_start - g_start) as u16;
-                    let vis_rows = (vis_end - vis_start) as u16;
-                    let screen_y = self
-                        .body_rect
-                        .y
-                        .saturating_add((vis_start - view_start) as u16);
-
-                    if let Some((raw_payload, draw_cols, draw_rows)) = cached
-                        .rendered
-                        .viewport_pixel_payload(0, crop_top, content_w, vis_rows)
-                    {
-                        let actual_cols = draw_cols.min(content_w);
-                        let actual_rows = draw_rows.min(vis_rows);
-                        if actual_cols > 0 && actual_rows > 0 {
-                            let payload = if proto == TerminalImageProtocol::Kitty {
-                                let kitty_index =
-                                    1u32.saturating_add((g.node_id.0 % 60_000) as u32);
-                                rewrite_kitty_image_id(Cow::Owned(raw_payload), kitty_index)
-                                    .into_owned()
-                            } else {
-                                raw_payload
-                            };
-                            let g_rect =
-                                Rect::new(self.body_rect.x, screen_y, actual_cols, actual_rows);
-                            pixel_skip_rects.push(g_rect);
-                            ui.pending_pixel_graphics.push(PendingPixelGraphic {
-                                cache_key: format!(
-                                    "html:{}:{}:{}#crop:0,{},{},{}",
-                                    g.node_id.0,
-                                    content_w,
-                                    proto.as_str(),
-                                    crop_top,
-                                    content_w,
-                                    vis_rows
-                                ),
-                                rect: g_rect,
-                                protocol: proto,
-                                payload: Some(payload),
-                            });
-                        }
-                    }
-                }
-            }
-        }
-
         frame.render_widget(
-            Paragraph::new(visible_lines)
-                .style(Style::default().bg(theme.bg_elevated).fg(theme.fg_primary)),
-            self.body_rect,
+            Paragraph::new(Span::styled(
+                crate::ui::chrome::truncate_width(&footer_text, inner.width as usize),
+                Style::default().fg(theme.fg_muted).bg(theme.bg_header),
+            ))
+            .style(Style::default().bg(theme.bg_header)),
+            Rect::new(inner.x, footer_y, inner.width, 1),
         );
-
-        for g_rect in pixel_skip_rects {
-            mask_pixel_cells(frame.buffer_mut(), g_rect);
-        }
-
-        if show_scrollbar {
-            let sb_area = Rect::new(inner.right().saturating_sub(1), inner.y, 1, body_h);
-            let geom = ScrollbarGeom::new(sb_area, total_rows, body_h as usize, sy as usize);
-            render_scrollbar(
-                frame.buffer_mut(),
-                geom,
-                Style::default().fg(theme.accent),
-                theme.muted_style(),
-                ScrollbarStyle::TrackAndThumb,
-            );
-        }
-
-        if inner.height >= 2 {
-            let footer_text = if self.session.editing_input.is_some() {
-                " Editing text input · Type to edit · Backspace delete · Enter/Esc finish "
-                    .to_string()
-            } else if let Some(ref st) = self.session.last_status {
-                format!(" {st} ")
-            } else {
-                format!(
-                    " Tab/Shift+Tab Focus ({controls_len} controls) · Enter/Click Activate · j/k/Wheel Scroll · m Mode · o Serve · Esc Close "
-                )
-            };
-            frame.render_widget(
-                Paragraph::new(Span::styled(
-                    crate::ui::chrome::truncate_width(&footer_text, inner.width as usize),
-                    Style::default().fg(theme.fg_muted).bg(theme.bg_header),
-                ))
-                .style(Style::default().bg(theme.bg_header)),
-                Rect::new(inner.x, footer_y, inner.width, 1),
-            );
-        }
     }
 }
