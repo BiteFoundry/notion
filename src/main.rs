@@ -4,67 +4,41 @@ use std::ffi::OsStr;
 
 use anyhow::Result;
 
+const NOTION_FLAGS_WITH_VALUE: &[&str] = &["--workspace", "-w", "--theme"];
+
 fn needs_multi_thread_runtime<I, S>(args: I) -> bool
 where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let mut iter = args.into_iter();
-    let _bin = iter.next();
-    while let Some(arg) = iter.next() {
-        let s = arg.as_ref().to_str().unwrap_or("");
-        if s == "--workspace" || s == "-w" || s == "--theme" {
-            let _ = iter.next();
-            continue;
-        }
-        if s == "--no-nerd-fonts" || s.starts_with("--workspace=") || s.starts_with("--theme=") {
-            continue;
-        }
-        return match s {
-            "tui" | "serve" | "api" | "mcp" | "mcp-server" => true,
-            "daemon" => matches!(
-                iter.next().as_ref().and_then(|v| v.as_ref().to_str()),
-                Some("run")
-            ),
-            _ => false,
-        };
-    }
-    true
+    bitefoundry_runtime::cli::needs_multi_thread_runtime(
+        args,
+        NOTION_FLAGS_WITH_VALUE,
+        bitefoundry_runtime::cli::DEFAULT_MULTI_THREAD_CMDS,
+    )
 }
 
 fn main() -> Result<()> {
-    let handle = std::thread::Builder::new()
-        .name("notion-main".to_string())
-        .stack_size(8 * 1024 * 1024)
-        .spawn(run_main)?;
-    match handle.join() {
-        Ok(res) => res,
-        Err(panic_payload) => std::panic::resume_unwind(panic_payload),
-    }
-}
-
-fn run_main() -> Result<()> {
-    if let Some(res) = notion_cli::cli::try_fast_help_or_version() {
-        return res;
+    let args: Vec<String> = std::env::args().collect();
+    if let Some(version) = bitefoundry_runtime::cli::try_fast_help_or_version(
+        &args,
+        "notion",
+        env!("CARGO_PKG_VERSION"),
+    ) {
+        println!("{version}");
+        return Ok(());
     }
 
-    if needs_multi_thread_runtime(std::env::args_os()) {
-        let rt = tokio::runtime::Builder::new_multi_thread()
-            .enable_all()
-            .build()?;
-        rt.block_on(async {
-            let _ = rustls::crypto::ring::default_provider().install_default();
-            tokio::task::spawn_blocking(notion_cli::updater::cleanup_stale_old_binary);
-            notion_cli::cli::run_from_env().await
-        })
-    } else {
+    let multi_thread = needs_multi_thread_runtime(std::env::args_os());
+    bitefoundry_runtime::cli::run_with_adaptive_runtime(multi_thread, move || async move {
         let _ = rustls::crypto::ring::default_provider().install_default();
-        notion_cli::updater::cleanup_stale_old_binary();
-        let rt = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()?;
-        rt.block_on(notion_cli::cli::run_from_env())
-    }
+        if multi_thread {
+            tokio::task::spawn_blocking(notion_cli::updater::cleanup_stale_old_binary);
+        } else {
+            notion_cli::updater::cleanup_stale_old_binary();
+        }
+        notion_cli::cli::run_from_env().await
+    })
 }
 
 #[cfg(test)]

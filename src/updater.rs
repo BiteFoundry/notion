@@ -30,6 +30,10 @@ fn build_http_client() -> Result<reqwest::Client> {
         .context("Failed to create HTTP client")
 }
 
+fn annotate_tls_error(err: anyhow::Error) -> anyhow::Error {
+    bitefoundry_runtime::tls::annotate_tls_error(err, crate::http::EXTRA_CA_ENV)
+}
+
 /// Checks GitHub Releases (`repo` = `"BiteFoundry/notion"`) for a newer version and optionally
 /// replaces the current binary.
 pub async fn check_or_apply_update(
@@ -38,8 +42,10 @@ pub async fn check_or_apply_update(
     force: bool,
 ) -> Result<UpdateCheckResult> {
     let cfg = updater_config();
-    let client = build_http_client()?;
-    rt::check_or_apply_update_with_client(&cfg, &client, repo, check_only, force).await
+    let tls_cfg = crate::http::extra_ca_config();
+    rt::check_or_apply_update_with_tls(&cfg, &tls_cfg, repo, check_only, force)
+        .await
+        .map_err(annotate_tls_error)
 }
 
 /// Testable entry point allowing an overridden GitHub API base URL (e.g. mock `axum` server in E2E tests).

@@ -292,7 +292,7 @@ pub(super) async fn handle_doctor_cmd(
         None
     };
     // Extra root certificates from NOTION_EXTRA_CA_PEM, SSL_CERT_FILE and NODE_EXTRA_CA_CERTS.
-    let extra_ca = &crate::http::extra_cas()?.reports;
+    let extra_ca = crate::http::inspect_ca_sources()?;
 
     let report = json!({
         "version": env!("CARGO_PKG_VERSION"),
@@ -329,16 +329,19 @@ pub(super) async fn handle_doctor_cmd(
         );
         println!("  Authenticated:  {}", cred.is_some());
         println!("  Image Protocol: {}", caps.protocol.label());
-        for ca in extra_ca {
-            match &ca.error {
-                Some(error) => println!(
-                    "  Extra CA:       {} ({}) skipped: {error}",
-                    ca.variable, ca.source
-                ),
-                None => println!(
+        for ca in &extra_ca {
+            if ca.loaded_certs == 0 && !ca.warnings.is_empty() {
+                println!(
+                    "  Extra CA:       {} ({}) skipped: {}",
+                    ca.env_var,
+                    ca.source,
+                    ca.warnings.join("; ")
+                );
+            } else {
+                println!(
                     "  Extra CA:       {} ({}): {} certificate(s) trusted, {} skipped",
-                    ca.variable, ca.source, ca.certificates, ca.skipped
-                ),
+                    ca.env_var, ca.source, ca.loaded_certs, ca.skipped_certs
+                );
             }
         }
         if let Some(probe) = &online_probe {

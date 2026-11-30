@@ -1273,9 +1273,6 @@ pub fn extract_page_id_from_notion_url(input: &str) -> Option<String> {
     peeked.or_else(|| extract_id_from_notion_url(input))
 }
 
-/// Compares two byte strings without stopping at the first difference (for secrets and API keys).
-pub(crate) use bitefoundry_runtime::constant_time_eq;
-
 /// Structured application error carrying a machine-readable code and optional details.
 #[derive(Debug, Clone)]
 pub struct CodedError {
@@ -1431,6 +1428,7 @@ mod tests {
 
     #[test]
     fn test_constant_time_eq() {
+        use bitefoundry_runtime::constant_time_eq;
         assert!(constant_time_eq(b"secret", b"secret"));
         assert!(!constant_time_eq(b"secret", b"secreT"));
         assert!(!constant_time_eq(b"secret", b"secret1"));

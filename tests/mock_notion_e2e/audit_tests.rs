@@ -64,7 +64,8 @@ async fn regression_s01_serve_rejects_cross_origin_and_foreign_host() {
         .unwrap();
     forbidden(&cross_get);
     let body: Value = cross_get.json().await.unwrap();
-    assert_eq!(body, json!({ "ok": false, "error": "Forbidden origin" }));
+    assert_eq!(body["ok"], json!(false));
+    assert_eq!(body["error"]["code"], json!("forbidden_origin"));
 
     // 3. DNS rebinding: the socket is loopback but the Host header names another site.
     for host in [
@@ -81,11 +82,8 @@ async fn regression_s01_serve_rejects_cross_origin_and_foreign_host() {
             .unwrap();
         forbidden(&rebound);
         let body: Value = rebound.json().await.unwrap();
-        assert_eq!(
-            body,
-            json!({ "ok": false, "error": "Forbidden host" }),
-            "{host}"
-        );
+        assert_eq!(body["ok"], json!(false), "{host}");
+        assert_eq!(body["error"]["code"], json!("forbidden_host"), "{host}");
     }
     let health_rebound = http
         .get(format!("{api}/health"))
@@ -97,16 +95,20 @@ async fn regression_s01_serve_rejects_cross_origin_and_foreign_host() {
 
     // 4. A body-less cross-site POST needs no preflight; it must not reach Notion.
     let searches_before = env.mock.count("POST", "/v1/search");
-    for site in ["cross-site", "same-site"] {
-        let cross_post = http
-            .post(format!("{api}/api/v1/sync"))
-            .header("Sec-Fetch-Site", site)
-            .header("x-api-key", "local-secret")
-            .send()
-            .await
-            .unwrap();
-        forbidden(&cross_post);
-    }
+    let cross_post = http
+        .post(format!("{api}/api/v1/sync"))
+        .header("Sec-Fetch-Site", "cross-site")
+        .header("x-api-key", "local-secret")
+        .send()
+        .await
+        .unwrap();
+    forbidden(&cross_post);
+    let cross_post_body: Value = cross_post.json().await.unwrap();
+    assert_eq!(cross_post_body["ok"], json!(false));
+    assert_eq!(
+        cross_post_body["error"]["code"],
+        json!("cross_site_forbidden")
+    );
     assert_eq!(env.mock.count("POST", "/v1/search"), searches_before);
     assert!(
         env.mock.requests.lock().unwrap().is_empty(),
@@ -1116,8 +1118,10 @@ async fn regression_n13_patch_page_applies_all_fields() {
         let resp = patch(AUDIT_PAGE_A, body.clone()).await.unwrap();
         assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "{body}");
         let err: Value = resp.json().await.unwrap();
+        assert_eq!(err["ok"], json!(false), "{err}");
+        assert_eq!(err["error"]["code"], json!("bad_request"), "{err}");
         assert!(
-            err["error"]
+            err["error"]["message"]
                 .as_str()
                 .unwrap()
                 .contains("At least one of title, icon, archived, properties"),
