@@ -371,3 +371,71 @@ async fn layout_snapshot_is_copy_and_tracks_active_item_epoch() {
     let snap5 = LayoutSnapshot::capture(&app, &ui);
     assert_ne!(snap4, snap5);
 }
+
+#[tokio::test]
+async fn unauthenticated_tui_has_no_active_spinner_and_zero_idle_wakeups() {
+    let cfg = AppConfig {
+        auto_daemon: false,
+        ..Default::default()
+    };
+    let auth = AuthManager::unauthenticated(cfg.clone());
+    let client = NotionClient::new(&cfg, auth.clone()).unwrap();
+    let storage = Storage::open_in_memory().unwrap();
+    let (core_tx, mut core_rx) = mpsc::unbounded_channel::<CoreEvent>();
+    let (ui_tx, mut ui_rx) = mpsc::unbounded_channel::<UiMsg>();
+    let (proxy_focus_tx, proxy_focus_rx) = watch::channel(FocusTarget::default());
+    let (proxy_nudge_tx, proxy_nudge_rx) = mpsc::unbounded_channel::<SyncCommand>();
+    let sync_ctrl = SyncController::from_channels(proxy_focus_tx, proxy_nudge_tx);
+    let (_switch_tx, switch_rx) = mpsc::unbounded_channel::<String>();
+
+    let mut ui = UiState::from_config(&cfg);
+    let mut app = AppState::new(
+        cfg.clone(),
+        auth.clone(),
+        client.clone(),
+        storage.clone(),
+        sync_ctrl.clone(),
+        ui_tx.clone(),
+    );
+
+    spawn_sync_supervisor(
+        cfg,
+        auth,
+        client,
+        storage,
+        core_tx,
+        ui_tx,
+        proxy_focus_rx,
+        proxy_nudge_rx,
+        switch_rx,
+    );
+
+    let ev = tokio::time::timeout(Duration::from_secs(2), core_rx.recv())
+        .await
+        .expect("sync supervisor should emit initial unauthenticated state")
+        .expect("core_rx should stay open while unauthenticated");
+    app.handle_core_event(&mut ui, ev);
+    while let Ok(extra) = core_rx.try_recv() {
+        app.handle_core_event(&mut ui, extra);
+    }
+    while let Ok(msg) = ui_rx.try_recv() {
+        app.handle_ui_msg(&mut ui, msg);
+    }
+
+    assert!(!app.syncing, "unauthenticated TUI must not be syncing");
+    assert!(
+        !ui.poll_retrying,
+        "unauthenticated TUI must not enter poll_retrying spinner loop"
+    );
+    assert!(
+        !has_active_spinner(&app, &ui),
+        "has_active_spinner must be false when unauthenticated"
+    );
+    assert_eq!(
+        next_ui_deadline(&app, &ui, Instant::now()),
+        None,
+        "next_ui_deadline must be None for true 0% idle CPU when unauthenticated"
+    );
+
+    sync_ctrl.request(SyncCommand::Shutdown);
+}

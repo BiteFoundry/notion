@@ -1,4 +1,5 @@
 mod block_live;
+mod drag_drop;
 mod inline_editor;
 mod mouse_and_media;
 mod regressions;

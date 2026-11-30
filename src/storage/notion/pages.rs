@@ -134,6 +134,21 @@ impl Storage {
         Ok(archived_rows)
     }
 
+    pub fn update_page_parent(
+        &self,
+        workspace_id: &str,
+        page_id: &str,
+        parent_type: &str,
+        parent_id: Option<&str>,
+    ) -> Result<()> {
+        let conn = self.writer();
+        conn.prepare_cached(
+            "UPDATE pages SET parent_type = ?1, parent_id = ?2 WHERE workspace_id = ?3 AND id = ?4",
+        )?
+        .execute(params![parent_type, parent_id, workspace_id, page_id])?;
+        Ok(())
+    }
+
     pub fn toggle_page_favorite(&self, workspace_id: &str, page_id: &str) -> Result<bool> {
         let conn = self.writer();
         let current: bool = conn

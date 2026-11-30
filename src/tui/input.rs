@@ -183,7 +183,8 @@ fn handle_terminal_event(
                 let dragging = ui.divider_drag.is_dragging()
                     || ui.scrollbar_drag.is_dragging()
                     || ui.drag_selection.is_pending()
-                    || ui.drag_selection.is_active();
+                    || ui.drag_selection.is_active()
+                    || ui.item_drag.is_engaged();
                 if dragging {
                     if let Some(act) = event::mouse_to_action(mouse, &ui.hitmap) {
                         notify_activity_throttled(app, &mut loop_state.last_activity_sent);
@@ -193,6 +194,7 @@ fn handle_terminal_event(
                         if ui.divider_drag.is_dragging()
                             || ui.scrollbar_drag.is_dragging()
                             || ui.drag_selection.is_active()
+                            || ui.item_drag.is_active()
                         {
                             loop_state.dirty = true;
                         }
@@ -203,7 +205,8 @@ fn handle_terminal_event(
                 let was_dragging = ui.divider_drag.is_dragging()
                     || ui.scrollbar_drag.is_dragging()
                     || ui.drag_selection.is_active()
-                    || ui.drag_selection.is_pending();
+                    || ui.drag_selection.is_pending()
+                    || ui.item_drag.is_engaged();
                 if was_dragging {
                     if let Some(act) = event::mouse_to_action(mouse, &ui.hitmap) {
                         notify_activity_throttled(app, &mut loop_state.last_activity_sent);

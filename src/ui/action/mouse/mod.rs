@@ -2,6 +2,7 @@
 //! timed multi-click, and hit-tested click handling for the Notion TUI.
 
 mod click;
+mod drag_drop;
 
 use bitefoundry_tui_mouse::{encode_osc52_auto, extract_selection_text, ScrollbarGeom};
 use ratatui::layout::{Position, Rect};
@@ -61,10 +62,15 @@ pub(super) fn handle_mouse_drag(col: u16, row: u16, app: &mut AppState, ui: &mut
         return;
     }
 
+    if ui.item_drag.is_engaged() {
+        drag_drop::handle_item_drag(col, row, app, ui);
+        return;
+    }
+
     let _ = ui.drag_selection.on_drag(Position::new(col, row));
 }
 
-pub(super) fn handle_mouse_up(col: u16, row: u16, _app: &mut AppState, ui: &mut UiState) {
+pub(super) fn handle_mouse_up(col: u16, row: u16, app: &mut AppState, ui: &mut UiState) -> bool {
     if let Some(id) = ui.divider_drag.active_id() {
         if let Some(final_w) = ui.divider_drag.end() {
             match id {
@@ -72,11 +78,15 @@ pub(super) fn handle_mouse_up(col: u16, row: u16, _app: &mut AppState, ui: &mut 
                 DividerId::Comments => ui.comments_width_override = Some(final_w),
             }
         }
-        return;
+        return false;
     }
 
     if ui.scrollbar_drag.end().is_some() {
-        return;
+        return false;
+    }
+
+    if ui.item_drag.is_engaged() {
+        return drag_drop::handle_item_drop(col, row, app, ui);
     }
 
     if let Some((pane, anchor, cursor)) = ui.drag_selection.on_up(Position::new(col, row)) {
@@ -87,6 +97,7 @@ pub(super) fn handle_mouse_up(col: u16, row: u16, _app: &mut AppState, ui: &mut 
             }
         }
     }
+    false
 }
 
 fn copy_selection_to_clipboard_and_osc52(text: &str, ui: &mut UiState) {
@@ -155,6 +166,7 @@ pub(super) fn pane_selection_rect(ui: &UiState, focus: Focus) -> Option<Rect> {
 pub(super) fn dismiss_top_overlay(app: &mut AppState, ui: &mut UiState) -> bool {
     let popped = ui.overlays.pop();
     ui.drag_selection.clear();
+    ui.item_drag.cancel();
     ui.scrollbar_drag.cancel();
     if let Some(Overlay::ThemePicker(picker)) = popped {
         ui.theme_picker_hover = None;
@@ -187,6 +199,7 @@ pub(super) fn handle_mouse_scroll(
     let target_pane = match hit {
         Some(HitTarget::SidebarRow(_))
         | Some(HitTarget::SidebarToggle(_))
+        | Some(HitTarget::SidebarWorkspaceRoot)
         | Some(HitTarget::Scrollbar {
             id: ScrollId::Sidebar,
             ..

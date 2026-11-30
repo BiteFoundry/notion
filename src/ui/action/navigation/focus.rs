@@ -20,7 +20,9 @@ pub(super) fn try_dispatch(
     match action {
         Action::Noop => {}
         Action::CloseOverlay => {
-            if ui.zoomed_pane.is_some() {
+            if ui.item_drag.cancel() {
+                ui.info("Cancelled drag");
+            } else if ui.zoomed_pane.is_some() {
                 ui.zoomed_pane = None;
             } else if ui.comments_drawer_open {
                 ui.comments_drawer_open = false;

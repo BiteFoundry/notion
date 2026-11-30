@@ -85,6 +85,28 @@ pub struct BoardColumn {
     pub is_synthetic: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotionDragPayload {
+    SidebarPage {
+        page_id: String,
+        title: String,
+        current_parent_id: Option<String>,
+    },
+    BoardCard {
+        col: usize,
+        row: usize,
+        page_id: String,
+        title: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NotionDropTarget {
+    SidebarParentPage { page_id: String, title: String },
+    WorkspaceRoot,
+    BoardColumn { col: usize, title: String },
+}
+
 pub enum UiMsg {
     StartLocalBootstrap,
     DaemonAttached {
@@ -149,6 +171,17 @@ pub enum UiMsg {
         database_id: String,
         prev_col: usize,
         prev_row: usize,
+        error: String,
+    },
+    PageMoved {
+        page_id: String,
+        page_title: String,
+        target_label: String,
+    },
+    PageMoveFailed {
+        page_id: String,
+        prev_parent_type: String,
+        prev_parent_id: Option<String>,
         error: String,
     },
     WorkspaceSwitched {

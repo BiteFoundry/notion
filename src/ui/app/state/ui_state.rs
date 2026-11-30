@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use bitefoundry_theme::ThemePickerLayout;
 use bitefoundry_tui_chrome::{IconSet, LeaderState};
 use bitefoundry_tui_mouse::{
-    ClickTracker, DragSelectionState, HoverState, PaneDividerDrag, ScrollbarDrag,
+    ClickTracker, DragDropState, DragSelectionState, HoverState, PaneDividerDrag, ScrollbarDrag,
 };
 use ratatui::{buffer::Buffer, layout::Rect};
 
@@ -24,7 +24,7 @@ use crate::{
 
 use super::{
     super::editor_state::{CanvasBlockLayout, CanvasLinkHit, InlineBlockEditor, InlinePageEditor},
-    types::{Focus, NarrowPane, PendingPixelGraphic},
+    types::{Focus, NarrowPane, NotionDragPayload, NotionDropTarget, PendingPixelGraphic},
 };
 
 pub struct UiState {
@@ -94,6 +94,7 @@ pub struct UiState {
     pub theme_picker_hover: Option<usize>,
     pub mouse_clicks: ClickTracker,
     pub drag_selection: DragSelectionState,
+    pub item_drag: DragDropState<NotionDragPayload, NotionDropTarget>,
     pub divider_drag: PaneDividerDrag<DividerId>,
     pub scrollbar_drag: ScrollbarDrag<ScrollId>,
     pub hover: HoverState,
@@ -184,6 +185,7 @@ impl UiState {
             theme_picker_hover: None,
             mouse_clicks: ClickTracker::new(),
             drag_selection: DragSelectionState::default(),
+            item_drag: DragDropState::new(),
             divider_drag: PaneDividerDrag::new(),
             scrollbar_drag: ScrollbarDrag::new(),
             hover: HoverState::new(),
@@ -221,6 +223,13 @@ impl UiState {
             return true;
         }
         self.focus == Focus::Comments
+    }
+
+    pub fn has_unsaved_edits(&self) -> bool {
+        self.inline_editor
+            .as_ref()
+            .is_some_and(|ed| ed.is_dirty() || ed.sync_in_flight)
+            || self.block_editor.as_ref().is_some_and(|b| b.dirty)
     }
 
     pub fn info(&mut self, msg: impl Into<String>) {

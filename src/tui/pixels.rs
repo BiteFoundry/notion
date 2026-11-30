@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::io::{self, Write};
+use std::io;
 
 use anyhow::Result;
 use bitefoundry_media::pixel_layer::{
@@ -9,6 +9,7 @@ use bitefoundry_media::pixel_layer::{
 };
 use bitefoundry_tui_chrome::is_safe_terminal_area;
 use bitefoundry_tui_chrome::terminal::SyncGuard;
+use ratatui::backend::Backend;
 use ratatui::layout::{Position, Rect};
 
 use crate::{

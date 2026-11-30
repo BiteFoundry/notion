@@ -4,7 +4,7 @@ use ratatui::layout::Position;
 
 use crate::ui::{
     action::{dispatch, Action},
-    app::{AppState, Focus, NarrowPane, UiState},
+    app::{AppState, Focus, NarrowPane, NotionDragPayload, UiState},
     hitmap::{ButtonId, DividerId, HitTarget},
     overlays::OverlayKind,
 };
@@ -50,25 +50,56 @@ pub(super) fn handle_pane_click(
 pub(super) fn handle_sidebar_row_click(
     idx: usize,
     click_pos: Position,
+    alt_held: bool,
     app: &mut AppState,
     ui: &mut UiState,
 ) -> bool {
     let kind = ui.mouse_clicks.record(click_pos);
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Sidebar) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
     ui.focus = Focus::Sidebar;
     ui.sidebar_selected = idx;
-    if kind.is_double() {
-        let items = app.sidebar_items_cached(ui);
-        if let Some(item) = items.get(idx) {
-            if item.collapsible {
-                if !ui.collapsed_nodes.remove(&item.id) {
-                    ui.collapsed_nodes.insert(item.id.clone());
-                }
-                ui.collapsed_gen = ui.collapsed_gen.wrapping_add(1);
-            }
+
+    if alt_held {
+        if let Some(pane_rect) = pane_selection_rect(ui, Focus::Sidebar) {
+            ui.drag_selection.on_down(pane_rect, click_pos);
         }
+        return false;
+    }
+
+    let items = app.sidebar_items_cached(ui);
+    if let Some(item) = items.get(idx) {
+        if kind.is_double() && item.collapsible {
+            if !ui.collapsed_nodes.remove(&item.id) {
+                ui.collapsed_nodes.insert(item.id.clone());
+            }
+            ui.collapsed_gen = ui.collapsed_gen.wrapping_add(1);
+            return dispatch(Action::Activate, app, ui);
+        }
+
+        let is_movable_page = !item.is_section_header
+            && !item.is_database
+            && !item.archived
+            && app
+                .pages
+                .iter()
+                .find(|p| p.id == item.id)
+                .is_some_and(|p| p.parent_type != "database_id");
+        if is_movable_page {
+            let current_parent_id = app.effective_parent_page_id(&item.id);
+            ui.item_drag.begin_pending(
+                NotionDragPayload::SidebarPage {
+                    page_id: item.id.clone(),
+                    title: item.label.clone(),
+                    current_parent_id,
+                },
+                item.label.clone(),
+                click_pos,
+            );
+            return false;
+        }
+    }
+
+    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Sidebar) {
+        ui.drag_selection.on_down(pane_rect, click_pos);
     }
     dispatch(Action::Activate, app, ui)
 }
@@ -125,19 +156,44 @@ pub(super) fn handle_db_board_card_click(
     col_idx: usize,
     row_idx: usize,
     click_pos: Position,
+    alt_held: bool,
     app: &mut AppState,
     ui: &mut UiState,
 ) -> bool {
     let kind = ui.mouse_clicks.record(click_pos);
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
     ui.focus = Focus::Canvas;
     ui.db_board_col = col_idx;
     ui.db_board_row = row_idx;
+
+    if alt_held {
+        if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
+            ui.drag_selection.on_down(pane_rect, click_pos);
+        }
+        if kind.is_double() {
+            ui.drag_selection.clear();
+            return dispatch(Action::Activate, app, ui);
+        }
+        return false;
+    }
+
     if kind.is_double() {
+        ui.item_drag.cancel();
         ui.drag_selection.clear();
         return dispatch(Action::Activate, app, ui);
+    }
+
+    let cols = app.build_board_columns(ui);
+    if let Some(card) = cols.get(col_idx).and_then(|col| col.cards.get(row_idx)) {
+        ui.item_drag.begin_pending(
+            NotionDragPayload::BoardCard {
+                col: col_idx,
+                row: row_idx,
+                page_id: card.id.clone(),
+                title: card.display_title().to_string(),
+            },
+            card.display_title().to_string(),
+            click_pos,
+        );
     }
     false
 }

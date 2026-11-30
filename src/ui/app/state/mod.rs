@@ -21,8 +21,8 @@ use crate::{
 
 pub use self::{
     types::{
-        BoardColumn, CanvasView, Focus, NarrowPane, NavTarget, PendingPixelGraphic, SidebarItem,
-        UiMsg, VisibleBlock, SIDEBAR_MAX_TREE_DEPTH,
+        BoardColumn, CanvasView, Focus, NarrowPane, NavTarget, NotionDragPayload, NotionDropTarget,
+        PendingPixelGraphic, SidebarItem, UiMsg, VisibleBlock, SIDEBAR_MAX_TREE_DEPTH,
     },
     ui_state::UiState,
 };

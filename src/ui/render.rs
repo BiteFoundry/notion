@@ -4,7 +4,9 @@
 use std::time::Instant;
 
 use bitefoundry_tui_chrome::{render_which_key_for_leader, WHICH_KEY_TIMEOUT};
-use bitefoundry_tui_mouse::{divider_hit_rect, render_selection_highlight};
+use bitefoundry_tui_mouse::{
+    divider_hit_rect, render_drag_drop_overlay, render_selection_highlight,
+};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -112,6 +114,28 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
     }
 
     draw_status_bar(frame, status, app, ui, &mut hitmap);
+
+    if ui.overlays.is_empty() && ui.item_drag.is_active() {
+        let accent_style = Style::default()
+            .bg(theme.bg_selected)
+            .fg(theme.accent)
+            .add_modifier(Modifier::BOLD);
+        let ghost_style = Style::default()
+            .bg(theme.bg_elevated)
+            .fg(theme.fg_primary)
+            .add_modifier(Modifier::BOLD);
+        let invalid_style = Style::default()
+            .bg(theme.bg_elevated)
+            .fg(theme.error)
+            .add_modifier(Modifier::BOLD);
+        render_drag_drop_overlay(
+            frame.buffer_mut(),
+            &ui.item_drag,
+            accent_style,
+            ghost_style,
+            invalid_style,
+        );
+    }
 
     if ui.overlays.is_empty() {
         if let Some(leader) = ui.leader {

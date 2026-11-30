@@ -113,6 +113,27 @@ impl AppState {
             } => {
                 self.handle_board_card_move_failed_msg(ui, &database_id, prev_col, prev_row, error);
             }
+            UiMsg::PageMoved {
+                page_id,
+                page_title,
+                target_label,
+            } => {
+                self.handle_page_moved_msg(ui, &page_id, &page_title, &target_label);
+            }
+            UiMsg::PageMoveFailed {
+                page_id,
+                prev_parent_type,
+                prev_parent_id,
+                error,
+            } => {
+                self.handle_page_move_failed_msg(
+                    ui,
+                    &page_id,
+                    prev_parent_type,
+                    prev_parent_id,
+                    error,
+                );
+            }
             UiMsg::WorkspaceSwitched { name, workspace_id } => {
                 self.handle_workspace_switched_msg(ui, name, workspace_id);
             }

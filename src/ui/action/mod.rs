@@ -182,6 +182,11 @@ pub enum Action {
         col: u16,
         row: u16,
     },
+    AltMouseClick {
+        target: HitTarget,
+        col: u16,
+        row: u16,
+    },
     MouseDrag {
         col: u16,
         row: u16,
@@ -212,9 +217,13 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
     }
 
     if matches!(action, Action::QuitConfirm) {
+        if !ui.has_unsaved_edits() {
+            return dispatch(Action::Quit, app, ui);
+        }
         if !matches!(ui.overlays.last(), Some(Overlay::Confirm(_))) {
+            ui.item_drag.cancel();
             ui.overlays.push(Overlay::confirm(
-                "Quit @bitefoundry/notion TUI?",
+                "You have unsaved edits. Quit @bitefoundry/notion TUI?",
                 Some(Action::Quit),
             ));
         }
@@ -225,6 +234,7 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
         let enabled = ui.hover.toggle_capture();
         ui.mouse_capture_sync_needed = true;
         ui.drag_selection.clear();
+        ui.item_drag.cancel();
         ui.divider_drag.cancel();
         ui.scrollbar_drag.cancel();
         ui.theme_picker_hover = None;
@@ -239,15 +249,17 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
     // Mouse clicks, drags, releases, and hover moves
     match action.clone() {
         Action::MouseClick { target, col, row } => {
-            return mouse::handle_mouse_click(target, col, row, app, ui);
+            return mouse::handle_mouse_click(target, col, row, false, app, ui);
+        }
+        Action::AltMouseClick { target, col, row } => {
+            return mouse::handle_mouse_click(target, col, row, true, app, ui);
         }
         Action::MouseDrag { col, row } => {
             mouse::handle_mouse_drag(col, row, app, ui);
             return false;
         }
         Action::MouseUp { col, row } => {
-            mouse::handle_mouse_up(col, row, app, ui);
-            return false;
+            return mouse::handle_mouse_up(col, row, app, ui);
         }
         Action::MouseMove { col, row } => {
             mouse::handle_mouse_move(col, row, ui);
@@ -346,19 +358,37 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
     }
 
     let action = match navigation::try_dispatch(action, app, ui) {
-        Ok(quit) => return quit,
+        Ok(quit) => {
+            if !ui.overlays.is_empty() {
+                ui.item_drag.cancel();
+            }
+            return quit;
+        }
         Err(action) => action,
     };
     let action = match overlays::try_dispatch(action, app, ui) {
-        Ok(quit) => return quit,
+        Ok(quit) => {
+            if !ui.overlays.is_empty() {
+                ui.item_drag.cancel();
+            }
+            return quit;
+        }
         Err(action) => action,
     };
     let action = match editor::try_dispatch(action, app, ui) {
-        Ok(quit) => return quit,
+        Ok(quit) => {
+            if !ui.overlays.is_empty() {
+                ui.item_drag.cancel();
+            }
+            return quit;
+        }
         Err(action) => action,
     };
     if let Action::MouseScroll { delta, column, row } = action {
         mouse::handle_mouse_scroll(delta, column, row, app, ui);
+    }
+    if !ui.overlays.is_empty() {
+        ui.item_drag.cancel();
     }
 
     false
