@@ -20,8 +20,8 @@ use super::{
     args::PagesCommand,
     blocks::{apply_page_edit, op_append_blocks},
     format::{
-        list_envelope, offset_page, parse_offset_cursor, print_json, read_body_or_file,
-        require_limit, warn_incomplete_blocks, warn_more_results, ListPage,
+        list_envelope, offset_page, parse_offset_cursor, print_json, print_page_ansi,
+        read_body_or_file, require_limit, warn_incomplete_blocks, warn_more_results, ListPage,
     },
     props::{
         database_item_properties, is_notion_validation_error, op_get_database,
@@ -30,6 +30,9 @@ use super::{
 };
 
 pub(super) async fn handle_pages_cmd(
+    cfg: &config::AppConfig,
+    theme_override: Option<&str>,
+    no_nerd_fonts: bool,
     client: &NotionClient,
     storage: &Storage,
     action: PagesCommand,
@@ -78,6 +81,8 @@ pub(super) async fn handle_pages_cmd(
             full,
             compact,
             fields,
+            print: as_print,
+            pager,
         } => {
             let _ = compact;
             if as_json && !fields.is_empty() {
@@ -100,16 +105,20 @@ pub(super) async fn handle_pages_cmd(
                 if let Some(error) = &detail.comments_error {
                     eprintln!("Could not load comments: {error}");
                 }
-                match format.as_str() {
-                    "plain" => println!("{}", sanitize_terminal_text(&detail.page.plain_text)),
-                    "blocks" => print_json(&detail.blocks)?,
-                    _ => {
-                        println!(
-                            "# {} {}\n",
-                            sanitize_terminal_inline(detail.page.display_icon()),
-                            sanitize_terminal_inline(detail.page.display_title())
-                        );
-                        println!("{}", sanitize_terminal_text(&detail.markdown));
+                if as_print || pager {
+                    print_page_ansi(&detail, cfg, theme_override, no_nerd_fonts, pager)?;
+                } else {
+                    match format.as_str() {
+                        "plain" => println!("{}", sanitize_terminal_text(&detail.page.plain_text)),
+                        "blocks" => print_json(&detail.blocks)?,
+                        _ => {
+                            println!(
+                                "# {} {}\n",
+                                sanitize_terminal_inline(detail.page.display_icon()),
+                                sanitize_terminal_inline(detail.page.display_title())
+                            );
+                            println!("{}", sanitize_terminal_text(&detail.markdown));
+                        }
                     }
                 }
                 warn_incomplete_blocks(&detail.blocks);

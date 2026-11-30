@@ -503,6 +503,91 @@ pub(super) fn try_dispatch(
                 copy_to_clipboard(&md, "Copied page Markdown to clipboard", ui);
             }
         }
+        Action::CopyActiveLink => {
+            let url = if ui.focus == Focus::Sidebar {
+                let items = app.sidebar_items_cached(ui);
+                items
+                    .get(ui.sidebar_selected)
+                    .filter(|it| !it.is_section_header)
+                    .and_then(|item| {
+                        if item.is_database {
+                            app.databases
+                                .iter()
+                                .find(|d| d.id == item.id)
+                                .map(|d| d.url.clone())
+                        } else {
+                            app.pages
+                                .iter()
+                                .find(|p| p.id == item.id)
+                                .map(|p| p.url.clone())
+                        }
+                    })
+            } else {
+                match app.active_view {
+                    CanvasView::Page => app.active_page_detail.as_ref().map(|d| d.page.url.clone()),
+                    CanvasView::Database => selected_db_row_page(app, ui)
+                        .map(|r| r.url)
+                        .filter(|u| !u.trim().is_empty())
+                        .or_else(|| app.active_database().map(|d| d.url.clone())),
+                }
+            };
+            if let Some(u) = url.filter(|s| !s.trim().is_empty()) {
+                copy_to_clipboard(&u, "Copied Notion URL to clipboard", ui);
+            } else {
+                ui.warning("No Notion URL available to copy");
+            }
+        }
+        Action::CopyActiveId => {
+            let target: Option<(&str, String)> = if ui.focus == Focus::Sidebar {
+                let items = app.sidebar_items_cached(ui);
+                items
+                    .get(ui.sidebar_selected)
+                    .filter(|it| !it.is_section_header)
+                    .map(|item| {
+                        (
+                            if item.is_database {
+                                "Copied database ID to clipboard"
+                            } else {
+                                "Copied page ID to clipboard"
+                            },
+                            item.id.clone(),
+                        )
+                    })
+            } else {
+                match app.active_view {
+                    CanvasView::Page => app
+                        .detail_for_block_action(ui)
+                        .and_then(|detail| {
+                            let visible = AppState::visible_detail_blocks(&detail, ui);
+                            visible
+                                .get(ui.selected_block)
+                                .map(|vb| vb.block.id.clone())
+                                .filter(|id| !id.trim().is_empty())
+                                .map(|id| ("Copied block ID to clipboard", id))
+                                .or_else(|| {
+                                    Some(("Copied page ID to clipboard", detail.page.id.clone()))
+                                })
+                        })
+                        .or_else(|| {
+                            app.active_page_id
+                                .clone()
+                                .map(|id| ("Copied page ID to clipboard", id))
+                        }),
+                    CanvasView::Database => selected_db_row_page(app, ui)
+                        .map(|r| ("Copied database item ID to clipboard", r.id))
+                        .or_else(|| {
+                            app.active_database_id
+                                .clone()
+                                .map(|id| ("Copied database ID to clipboard", id))
+                        }),
+                }
+            };
+            if let Some((msg, id)) = target {
+                copy_to_clipboard(&id, msg, ui);
+            } else {
+                ui.warning("No Notion ID available to copy");
+            }
+        }
         Action::PasteClipboard => {
             if let Ok(mut cb) = arboard::Clipboard::new() {
                 if let Ok(text) = cb.get_text() {

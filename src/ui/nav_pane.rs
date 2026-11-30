@@ -89,6 +89,8 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
         if item.is_section_header {
             let header = if item.icon.is_empty() {
                 format!("  {}", item.label)
+            } else if ui.icons.is_ascii() && !item.icon.is_ascii() {
+                format!("  * {}", item.label)
             } else {
                 format!("  {} {}", item.icon, item.label)
             };
@@ -115,20 +117,42 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
 
         let indent_level = sidebar_indent_level(item.depth);
         let indent = "  ".repeat(indent_level);
+        let is_ascii = ui.icons.is_ascii();
         let arrow = if item.collapsible {
             if item.collapsed {
-                "▸ "
+                format!("{} ", ui.icons.chevron_right)
             } else {
-                "▾ "
+                format!("{} ", ui.icons.chevron_down)
             }
         } else if item.depth > 0 {
-            "└ "
+            if is_ascii {
+                "|-".to_string()
+            } else {
+                "└ ".to_string()
+            }
         } else {
-            "  "
+            "  ".to_string()
         };
 
-        let fav_suffix = if item.is_favorite { " ★" } else { "" };
-        let prefix = format!(" {indent}{arrow}{} ", item.icon);
+        let fav_suffix = if item.is_favorite {
+            if is_ascii {
+                " *"
+            } else {
+                " ★"
+            }
+        } else {
+            ""
+        };
+        let icon_str: &str = if is_ascii && !item.icon.is_ascii() {
+            if item.is_database {
+                "[DB]"
+            } else {
+                ui.icons.doc
+            }
+        } else {
+            item.icon.as_str()
+        };
+        let prefix = format!(" {indent}{arrow}{icon_str} ");
         let label_budget = (content_w as usize)
             .saturating_sub(
                 unicode_width::UnicodeWidthStr::width(prefix.as_str()) + fav_suffix.len() + 1,

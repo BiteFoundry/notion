@@ -18,7 +18,7 @@ use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::Style,
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Paragraph, Wrap},
+    widgets::{Block, BorderType, Borders, Paragraph},
     Frame,
 };
 
@@ -171,6 +171,20 @@ impl Overlay {
 
     pub fn confirm(message: impl Into<String>, on_confirm: Option<Action>) -> Self {
         Overlay::Confirm(ConfirmDialog::new(message, on_confirm))
+    }
+
+    pub fn confirm_destructive(
+        title: impl Into<String>,
+        summary: impl Into<String>,
+        blast_radius: Vec<(String, String)>,
+        on_confirm: Option<Action>,
+    ) -> Self {
+        Overlay::Confirm(ConfirmDialog::destructive(
+            title,
+            summary,
+            blast_radius,
+            on_confirm,
+        ))
     }
 
     pub fn handle(&mut self, action: &Action, app: &AppState, ui: &UiState) -> OverlayOutcome {
@@ -543,7 +557,11 @@ pub struct HelpOverlay;
 impl HelpOverlay {
     pub fn draw(&self, frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut HitMap) {
         let theme = &ui.theme;
-        let rect = centered_rect(area, 80, 26);
+        let rect = centered_rect(
+            area,
+            area.width.saturating_sub(6).min(96),
+            area.height.saturating_sub(3).min(28),
+        );
         bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
@@ -558,33 +576,58 @@ impl HelpOverlay {
             .border_style(theme.border_style(true));
         let inner = block.inner(rect);
         frame.render_widget(block, rect);
+        if inner.width == 0 || inner.height == 0 {
+            return;
+        }
 
-        let lines = vec![
-            Line::from(Span::styled("Workspace & Navigation", theme.title(true))),
-            Line::from("  Ctrl+K / Ctrl+P       Notion Quick Find & Command Palette"),
-            Line::from("  Ctrl+S                Workspace Switcher"),
-            Line::from("  [ / Ctrl+B            Collapse / Expand Left Sidebar"),
-            Line::from("  Tab / Shift+Tab       Cycle focus (Sidebar / Canvas / Comments)"),
-            Line::from("  j / k / Up / Down     Navigate tree items, blocks, rows, or cards"),
-            Line::from("  Ctrl+D / Ctrl+U       Smooth half-page scroll down / up"),
-            Line::from("  Backspace / Alt+Left  Navigate back up breadcrumb stack"),
-            Line::from(""),
-            Line::from(Span::styled("Page Canvas & Authoring", theme.title(true))),
-            Line::from("  w                     Toggle Centered editorial width vs Full width"),
-            Line::from("  Space / x             Toggle to-do checkbox or expand/collapse toggle"),
-            Line::from("  Enter                 Expand toggle, open child page/DB, or open DB card"),
-            Line::from("  a                     Slash Quick Append (/h1, /h2, /todo, /callout, /code)"),
-            Line::from("  e / Ctrl+E / n / f    Edit Page (Ctrl+S Save, Esc Done/Discard) · $EDITOR · New · Fav ★"),
-            Line::from("  C / u / h             Comments Drawer · Link Extractor · Toggle [href]"),
-            Line::from("  v / Alt+V / A         HD Image Preview · Media & Files tray"),
-            Line::from(""),
-            Line::from(Span::styled("Database Views (Table / Board / List)", theme.title(true))),
-            Line::from("  1 / 2 / 3             Switch Table · Kanban Board · List view"),
-            Line::from("  h / l / m             Board: switch columns · move card to next status"),
-            Line::from("  f / s / n             Filter rows · Cycle Sort · New Database Item"),
-            Line::from("  Ctrl+F / Ctrl+T / ,   File Picker · Theme Picker (T) · Settings · Ctrl+Q Quit"),
-        ];
-        frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+        let columns = Layout::default()
+            .direction(Direction::Horizontal)
+            .constraints([Constraint::Percentage(50), Constraint::Percentage(50)])
+            .split(inner);
+
+        let groups = crate::ui::action::NOTION_ACTIONS.help_groups();
+        let mid = groups.len().div_ceil(2);
+        for (col_idx, group_slice) in [
+            &groups[..mid.min(groups.len())],
+            &groups[mid.min(groups.len())..],
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let target = columns[col_idx];
+            if target.width == 0 {
+                continue;
+            }
+            let mut lines: Vec<Line<'static>> = Vec::new();
+            for (g_idx, (title, entries)) in group_slice.iter().enumerate() {
+                if g_idx > 0 {
+                    lines.push(Line::default());
+                }
+                lines.push(Line::from(Span::styled(
+                    format!(" {title}"),
+                    theme.title(true),
+                )));
+                for action in entries {
+                    if action.keys.is_empty() {
+                        continue;
+                    }
+                    let key_str = action.keys.join(" ");
+                    let key_col = crate::ui::chrome::truncate_width(&key_str, 12);
+                    let pad = 13usize
+                        .saturating_sub(unicode_width::UnicodeWidthStr::width(key_col.as_str()));
+                    let desc_budget = (target.width as usize).saturating_sub(16).max(8);
+                    let desc = crate::ui::chrome::truncate_width(action.label, desc_budget);
+                    lines.push(Line::from(vec![
+                        Span::styled(
+                            format!("  {key_col}{}", " ".repeat(pad)),
+                            theme.accent_style(),
+                        ),
+                        Span::raw(desc),
+                    ]));
+                }
+            }
+            frame.render_widget(Paragraph::new(lines), target);
+        }
     }
 }
 
@@ -741,8 +784,14 @@ mod tests {
         assert_eq!(ctx.handle(&wheel(-3), &app, &ui), OverlayOutcome::Handled);
         assert!(matches!(&ctx, Overlay::ContextMenu(m) if m.selected == 0));
 
-        // 2. CommandPalette (6 pages + 17 workspace commands = 23 items)
+        // 2. CommandPalette (6 pages + registry workspace commands)
         let mut palette = CommandPalette::new();
+        let palette_max = 6 + crate::ui::action::NOTION_ACTIONS
+            .all()
+            .iter()
+            .filter(|d| !matches!(d.id, crate::ui::action::NotionActionId::OpenCommandPalette))
+            .count()
+            - 1;
         assert_eq!(
             palette.handle(&wheel(3), &app, &ui),
             OverlayOutcome::Handled
@@ -757,17 +806,17 @@ mod tests {
             palette.handle(&wheel(100), &app, &ui),
             OverlayOutcome::Handled
         );
-        assert_eq!(palette.selected, 22);
+        assert_eq!(palette.selected, palette_max);
         assert_eq!(
             palette.handle(&wheel(3), &app, &ui),
             OverlayOutcome::Handled
         );
-        assert_eq!(palette.selected, 22);
+        assert_eq!(palette.selected, palette_max);
         assert_eq!(
             palette.handle(&wheel(-3), &app, &ui),
             OverlayOutcome::Handled
         );
-        assert_eq!(palette.selected, 19);
+        assert_eq!(palette.selected, palette_max - 3);
         assert_eq!(
             palette.handle(&wheel(-100), &app, &ui),
             OverlayOutcome::Handled

@@ -1,5 +1,9 @@
 //! Navigation, focus, comments, sidebar, workspace, and settings action handlers.
 
+use std::time::Instant;
+
+use bitefoundry_tui_chrome::{LeaderState, WHICH_KEY_TIMEOUT};
+
 use crate::{
     models::{spans_plain_text, DatabaseViewMode, NotionBlockKind},
     sync::SyncCommand,
@@ -9,13 +13,15 @@ use crate::{
             UiMsg, UiState,
         },
         chrome::{is_html_or_xml_ref, is_markdown_file_ref, is_previewable_markup_ref},
+        hitmap::HitTarget,
         overlays::Overlay,
     },
 };
 
 use super::{
-    can_show_comments_drawer, dispatch, find_media_index_for_block, selected_db_row_page,
-    step_sidebar_selection, Action,
+    can_show_comments_drawer, dispatch, find_media_index_for_block,
+    registry::{NotionActionScope, NOTION_ACTIONS},
+    selected_db_row_page, step_sidebar_selection, Action,
 };
 
 pub(super) fn try_dispatch(
@@ -26,12 +32,81 @@ pub(super) fn try_dispatch(
     match action {
         Action::Noop => {}
         Action::CloseOverlay => {
-            if ui.comments_drawer_open {
+            if ui.zoomed_pane.is_some() {
+                ui.zoomed_pane = None;
+            } else if ui.comments_drawer_open {
                 ui.comments_drawer_open = false;
                 ui.focus = Focus::Canvas;
             }
         }
+        Action::ToggleZoom => {
+            if ui.zoomed_pane.is_some() {
+                ui.zoomed_pane = None;
+            } else {
+                if ui.focus != Focus::Canvas {
+                    ui.focus = Focus::Canvas;
+                }
+                ui.narrow_pane = NarrowPane::Canvas;
+                ui.zoomed_pane = Some(Focus::Canvas);
+            }
+        }
+        Action::Unzoom => {
+            ui.zoomed_pane = None;
+        }
+        Action::BeginLeader(ch) => {
+            let scope = NotionActionScope::from_state(ui.focus(), app.active_view);
+            if NOTION_ACTIONS.is_leader(ch, scope) {
+                ui.leader = Some(LeaderState::new(ch, Instant::now()));
+            }
+        }
+        Action::CancelLeader => {
+            ui.leader = None;
+        }
+        Action::LeaderChord(chord) => {
+            if let Some(leader) = ui.leader.take() {
+                if !leader.is_expired(Instant::now(), WHICH_KEY_TIMEOUT) {
+                    let scope = NotionActionScope::from_state(ui.focus(), app.active_view);
+                    if let Some(action_id) =
+                        NOTION_ACTIONS.resolve_leader_chord(leader.leader, chord, scope)
+                    {
+                        return Ok(dispatch(action_id.to_action(), app, ui));
+                    }
+                }
+            }
+        }
+        Action::GoSidebar => {
+            ui.zoomed_pane = None;
+            ui.show_sidebar = true;
+            ui.narrow_pane = NarrowPane::Sidebar;
+            ui.focus = Focus::Sidebar;
+            app.snap_sidebar_selection(ui);
+        }
+        Action::GoCanvas => {
+            ui.narrow_pane = NarrowPane::Canvas;
+            ui.focus = Focus::Canvas;
+        }
+        Action::GoDatabase => {
+            if app.active_view == CanvasView::Database {
+                ui.narrow_pane = NarrowPane::Canvas;
+                ui.focus = Focus::Canvas;
+            } else if let Some(db_id) = app
+                .active_database_id
+                .clone()
+                .or_else(|| app.databases.first().map(|d| d.id.clone()))
+            {
+                if app.try_open_database(&db_id, ui, true) {
+                    ui.narrow_pane = NarrowPane::Canvas;
+                    ui.focus = Focus::Canvas;
+                }
+            } else {
+                ui.info("No Notion databases available in this workspace");
+            }
+        }
         Action::NextFocus => {
+            if ui.zoomed_pane == Some(Focus::Canvas) {
+                ui.focus = Focus::Canvas;
+                return Ok(false);
+            }
             let comments_visible = ui.comments_drawer_open && can_show_comments_drawer(app, ui);
             ui.focus = match ui.focus {
                 Focus::Sidebar => Focus::Canvas,
@@ -55,6 +130,10 @@ pub(super) fn try_dispatch(
             };
         }
         Action::PrevFocus => {
+            if ui.zoomed_pane == Some(Focus::Canvas) {
+                ui.focus = Focus::Canvas;
+                return Ok(false);
+            }
             let comments_visible = ui.comments_drawer_open && can_show_comments_drawer(app, ui);
             ui.focus = match ui.focus {
                 Focus::Sidebar => {
@@ -301,6 +380,20 @@ pub(super) fn try_dispatch(
                 },
             },
         },
+        Action::PreviewScrollDown => {
+            scroll_canvas_preview(app, ui, 3);
+        }
+        Action::PreviewScrollUp => {
+            scroll_canvas_preview(app, ui, -3);
+        }
+        Action::PreviewScrollHalfPageDown => {
+            let half = preview_half_page(ui);
+            scroll_canvas_preview(app, ui, i32::from(half));
+        }
+        Action::PreviewScrollHalfPageUp => {
+            let half = preview_half_page(ui);
+            scroll_canvas_preview(app, ui, -i32::from(half));
+        }
         Action::Activate => match ui.focus {
             Focus::Sidebar => {
                 let items = app.build_sidebar_items(ui);
@@ -529,7 +622,12 @@ pub(super) fn try_dispatch(
             return Ok(dispatch(Action::ToggleActiveBlock, app, ui));
         }
         Action::ToggleSidebar => {
-            ui.show_sidebar = !ui.show_sidebar;
+            if ui.zoomed_pane.is_some() {
+                ui.zoomed_pane = None;
+                ui.show_sidebar = true;
+            } else {
+                ui.show_sidebar = !ui.show_sidebar;
+            }
             app.config.show_sidebar = ui.show_sidebar;
             let _ = app.config.save();
             if !ui.show_sidebar && ui.focus == Focus::Sidebar {
@@ -866,4 +964,56 @@ pub(super) fn try_dispatch(
         other => return Err(other),
     }
     Ok(false)
+}
+
+fn preview_half_page(ui: &UiState) -> u16 {
+    let height = ui
+        .hitmap
+        .region_of(HitTarget::Pane(Focus::Canvas))
+        .map(|r| r.height)
+        .unwrap_or_else(|| ui.term_height.saturating_sub(2));
+    (height / 2).max(1)
+}
+
+fn scroll_canvas_preview(app: &AppState, ui: &mut UiState, delta: i32) {
+    if delta == 0 {
+        return;
+    }
+    let mag = delta.unsigned_abs();
+    match app.active_view {
+        CanvasView::Page => {
+            ui.canvas_follow_selected = false;
+            let step = mag.min(u32::from(u16::MAX)) as u16;
+            if delta > 0 {
+                ui.canvas_scroll = ui.canvas_scroll.saturating_add(step);
+            } else {
+                ui.canvas_scroll = ui.canvas_scroll.saturating_sub(step);
+            }
+        }
+        CanvasView::Database => {
+            let steps = mag as usize;
+            match ui.db_view_mode {
+                DatabaseViewMode::Table | DatabaseViewMode::List => {
+                    let max_r = app.filtered_sorted_db_rows(ui).len().saturating_sub(1);
+                    if delta > 0 {
+                        ui.db_selected_row = ui.db_selected_row.saturating_add(steps).min(max_r);
+                    } else {
+                        ui.db_selected_row = ui.db_selected_row.saturating_sub(steps);
+                    }
+                }
+                DatabaseViewMode::Board => {
+                    let cols = app.build_board_columns(ui);
+                    if !cols.is_empty() {
+                        ui.db_board_col = ui.db_board_col.min(cols.len() - 1);
+                        let max_r = cols[ui.db_board_col].cards.len().saturating_sub(1);
+                        if delta > 0 {
+                            ui.db_board_row = ui.db_board_row.saturating_add(steps).min(max_r);
+                        } else {
+                            ui.db_board_row = ui.db_board_row.saturating_sub(steps);
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

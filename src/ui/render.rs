@@ -1,6 +1,9 @@
 //! Top-level TUI frame renderer: breadcrumb bar, collapsible sidebar, adaptive
 //! Page / Database canvas, status bar, and overlay stack.
 
+use std::time::Instant;
+
+use bitefoundry_tui_chrome::{render_which_key_for_leader, WHICH_KEY_TIMEOUT};
 use bitefoundry_tui_mouse::{divider_hit_rect, render_selection_highlight};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
@@ -12,13 +15,12 @@ use ratatui::{
 use unicode_width::UnicodeWidthStr;
 
 use crate::ui::{
+    action::{leader_title, NotionActionScope, NOTION_ACTIONS},
     app::{AppState, CanvasView, Focus, NarrowPane, UiState},
     hitmap::{ButtonId, DividerId, HitMap, HitTarget, ScrollId},
     nav_pane, notion_view, theme,
     toast::ToastKind,
 };
-
-const SPINNER_FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(u16, u16)> {
     let area = frame.area();
@@ -59,7 +61,9 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
 
     notion_view::draw_breadcrumb_bar(frame, top_bar, app, ui, &mut hitmap);
 
-    if area.width < 80 {
+    if ui.zoomed_pane == Some(Focus::Canvas) {
+        notion_view::draw(frame, body, app, ui, &mut hitmap);
+    } else if area.width < 80 {
         let split = Layout::default()
             .direction(Direction::Vertical)
             .constraints([Constraint::Length(1), Constraint::Min(2)])
@@ -99,7 +103,8 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
         }
         let divider_active = ui.divider_drag.active_id() == Some(DividerId::Sidebar)
             || ui.hover.is_hovered(divider_hit);
-        draw_vertical_divider(frame, cols[1], &theme, divider_active);
+        let divider_glyph = if ui.icons.is_ascii() { "|" } else { "│" };
+        draw_vertical_divider(frame, cols[1], &theme, divider_active, divider_glyph);
         notion_view::draw(frame, cols[2], app, ui, &mut hitmap);
         hitmap.add(divider_hit, HitTarget::PaneDivider(DividerId::Sidebar));
     } else {
@@ -107,6 +112,24 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
     }
 
     draw_status_bar(frame, status, app, ui, &mut hitmap);
+
+    if ui.overlays.is_empty() {
+        if let Some(leader) = ui.leader {
+            if !leader.is_expired(Instant::now(), WHICH_KEY_TIMEOUT) {
+                let scope = NotionActionScope::from_state(ui.focus(), app.active_view);
+                let title = leader_title(leader.leader);
+                let _ = render_which_key_for_leader(
+                    frame.buffer_mut(),
+                    body,
+                    &NOTION_ACTIONS,
+                    leader.leader,
+                    scope,
+                    title,
+                    &ui.theme.styles,
+                );
+            }
+        }
+    }
 
     // Render overlay stack bottom-to-top
     let mut overlays = std::mem::take(&mut ui.overlays);
@@ -140,14 +163,20 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
     ui.cursor_pos
 }
 
-fn draw_vertical_divider(frame: &mut Frame, area: Rect, theme: &theme::Theme, highlighted: bool) {
+fn draw_vertical_divider(
+    frame: &mut Frame,
+    area: Rect,
+    theme: &theme::Theme,
+    highlighted: bool,
+    glyph: &'static str,
+) {
     let fg = if highlighted {
         theme.accent
     } else {
         theme.border
     };
     let lines: Vec<Line<'static>> = (0..area.height)
-        .map(|_| Line::from(Span::styled("│", Style::default().fg(fg))))
+        .map(|_| Line::from(Span::styled(glyph, Style::default().fg(fg))))
         .collect();
     frame.render_widget(
         Paragraph::new(lines).style(Style::default().bg(theme.bg_canvas)),
@@ -207,17 +236,14 @@ fn draw_status_bar(
             Style::default().bg(bg).fg(fg).add_modifier(Modifier::BOLD),
         ));
     } else if let Some(task) = ui.tasks.first_running() {
-        let spin = SPINNER_FRAMES[ui.spinner_tick % SPINNER_FRAMES.len()];
+        let spin = ui.icons.spinner_frame(ui.spinner_tick);
         left_spans.push(Span::styled(
             format!(" {spin} {}... ", task.label),
             Style::default().bg(bg).fg(theme.accent_soft),
         ));
     } else {
         let spin = if app.syncing || ui.poll_retrying {
-            format!(
-                "{} ",
-                SPINNER_FRAMES[ui.spinner_tick % SPINNER_FRAMES.len()]
-            )
+            format!("{} ", ui.icons.spinner_frame(ui.spinner_tick))
         } else {
             String::new()
         };
@@ -229,7 +255,18 @@ fn draw_status_bar(
             Focus::Comments => "Comments",
             Focus::Overlay => "Overlay",
         };
-        let hints = if ui.block_editor.is_some() {
+        let zoomed = ui.is_zoomed() && ui.focus() != Focus::Overlay;
+        let is_ascii = ui.icons.is_ascii();
+        let badge = if zoomed {
+            if is_ascii {
+                format!(" {spin}{} [{focus_tag} ZOOM] ", ui.icons.zoom)
+            } else {
+                format!(" {spin}{} [{focus_tag}·ZOOM] ", ui.icons.zoom)
+            }
+        } else {
+            format!(" {spin}[{focus_tag}] ")
+        };
+        let raw_hints = if ui.block_editor.is_some() {
             "Enter New Block · Shift+Enter Newline · ↑/↓ Prev/Next Block · Ctrl+M Src · Ctrl+S Save · Esc Done"
         } else if ui.inline_editor.is_some() {
             "Ctrl+M Render · Ctrl+S Save · Esc Done/Discard · Ctrl+Z/Y Undo/Redo · Ctrl+V Paste · Ctrl+E $EDITOR"
@@ -243,20 +280,32 @@ fn draw_status_bar(
                 }
             }
         };
+        let mut hints = if is_ascii {
+            raw_hints.replace(" · ", " | ").replace("↑/↓", "Up/Down")
+        } else {
+            raw_hints.to_string()
+        };
+        if zoomed {
+            let sep = if is_ascii { " | " } else { " · " };
+            hints = format!("[z] Unzoom{sep}{hints}");
+        }
         left_spans.push(Span::styled(
-            format!(" {spin}[{focus_tag}] "),
+            badge,
             Style::default()
                 .bg(bg)
                 .fg(theme.accent)
                 .add_modifier(Modifier::BOLD),
         ));
         left_spans.push(Span::styled(
-            hints.to_string(),
+            hints,
             Style::default().bg(bg).fg(theme.fg_muted),
         ));
     }
 
-    let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(4);
+    let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(5);
+    if ui.is_zoomed() && ui.focus() != Focus::Overlay {
+        right_pills.push((" [z] Unzoom ", ButtonId::ToggleZoom));
+    }
     if !ui.hover.capture_enabled {
         right_pills.push((" [Mouse: OFF] ", ButtonId::ToggleMouseCapture));
     }

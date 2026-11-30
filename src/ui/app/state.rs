@@ -7,6 +7,7 @@ use std::{
 
 use bitefoundry_html::NativeHtmlServer;
 use bitefoundry_theme::ThemePickerLayout;
+use bitefoundry_tui_chrome::{IconSet, LeaderState};
 use bitefoundry_tui_mouse::{
     ClickTracker, DragSelectionState, HoverState, PaneDividerDrag, ScrollbarDrag,
 };
@@ -220,6 +221,9 @@ pub struct UiState {
     pub focus: Focus,
     pub narrow_pane: NarrowPane,
     pub show_sidebar: bool,
+    pub zoomed_pane: Option<Focus>,
+    pub leader: Option<LeaderState>,
+    pub icons: IconSet,
     pub page_width: PageWidthMode,
     pub density: DensityMode,
     pub inline_images: bool,
@@ -304,6 +308,9 @@ impl UiState {
             focus: Focus::Sidebar,
             narrow_pane: NarrowPane::Canvas,
             show_sidebar: cfg.show_sidebar,
+            zoomed_pane: None,
+            leader: None,
+            icons: IconSet::unicode(),
             page_width: cfg.page_width,
             density: cfg.density,
             inline_images: cfg.inline_images,
@@ -374,6 +381,16 @@ impl UiState {
             mouse_capture_sync_needed: false,
             pending_osc52: None,
         }
+    }
+
+    pub fn from_config_with_options(cfg: &AppConfig, no_nerd_fonts: bool) -> Self {
+        let mut s = Self::from_config(cfg);
+        s.icons = IconSet::resolve(no_nerd_fonts);
+        s
+    }
+
+    pub fn is_zoomed(&self) -> bool {
+        self.zoomed_pane.is_some()
     }
 
     pub fn focus(&self) -> Focus {

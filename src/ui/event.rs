@@ -1,6 +1,10 @@
 //! Terminal keyboard & mouse event -> `Action` translation.
 
-use bitefoundry_tui_chrome::{is_actionable_key, normalize_ime_key, printable_text_char};
+use std::time::Instant;
+
+use bitefoundry_tui_chrome::{
+    is_actionable_key, normalize_ime_key, printable_text_char, WHICH_KEY_TIMEOUT,
+};
 use ratatui::crossterm::event::{
     KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
 };
@@ -9,12 +13,66 @@ use crate::{
     models::DatabaseViewMode,
     ui::{
         action::Action,
-        app::Focus,
+        app::{Focus, UiState},
         hitmap::{HitMap, HitTarget},
         keymap::{KeyCommand, KeyMap},
         overlays::OverlayKind,
     },
 };
+
+/// Leader-aware key event resolver that handles active `which-key` leader states
+/// (including expiry, `Esc` cancel, and Korean 2-beolsik IME chord normalization)
+/// before falling back to [`key_to_action`].
+pub fn resolve_key_with_leader(
+    key: KeyEvent,
+    ui: &mut UiState,
+    is_database_active: bool,
+) -> Option<Action> {
+    if !is_actionable_key(key) {
+        return None;
+    }
+
+    let now = Instant::now();
+    if let Some(leader) = ui.leader {
+        if leader.is_expired(now, WHICH_KEY_TIMEOUT)
+            || !ui.overlays.is_empty()
+            || ui.accepts_text_input()
+        {
+            ui.leader = None;
+        } else {
+            let norm = normalize_ime_key(key);
+            if norm.code == KeyCode::Esc {
+                return Some(Action::CancelLeader);
+            }
+            if matches!(norm.code, KeyCode::Char('c' | 'C'))
+                && norm.modifiers.contains(KeyModifiers::CONTROL)
+            {
+                ui.leader = None;
+                return Some(Action::Quit);
+            }
+            let has_ctrl_or_alt = norm
+                .modifiers
+                .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT);
+            if !has_ctrl_or_alt {
+                if let KeyCode::Char(ch) = norm.code {
+                    return Some(Action::LeaderChord(ch));
+                }
+            }
+            // Any non-chord key cancels the pending leader and falls through normally.
+            ui.leader = None;
+        }
+    }
+
+    key_to_action(
+        key,
+        ui.focus(),
+        &ui.keymap,
+        ui.accepts_text_input(),
+        is_database_active,
+        ui.db_view_mode,
+    )
+    .or_else(|| (key.code == KeyCode::BackTab).then_some(Action::PrevFocus))
+}
 
 pub fn key_to_action(
     key: KeyEvent,
@@ -157,9 +215,16 @@ pub fn key_to_action(
             KeyCommand::OpenImagePreview => Action::OpenImagePreview,
             KeyCommand::OpenAttachments => Action::OpenOverlay(OverlayKind::Attachments),
             KeyCommand::OpenWeb => Action::OpenActiveInBrowser,
-            KeyCommand::CopySelection => Action::CopySelectionOrMarkdown,
+            KeyCommand::ToggleZoom => Action::ToggleZoom,
+            KeyCommand::BeginLeader(ch) => Action::BeginLeader(ch),
             KeyCommand::PasteClipboard => Action::PasteClipboard,
             KeyCommand::NavigateBack => Action::NavigateBack,
+            KeyCommand::SmoothScrollDown if focus == Focus::Sidebar => {
+                Action::PreviewScrollHalfPageDown
+            }
+            KeyCommand::SmoothScrollUp if focus == Focus::Sidebar => {
+                Action::PreviewScrollHalfPageUp
+            }
             KeyCommand::SmoothScrollDown => Action::PageDown,
             KeyCommand::SmoothScrollUp => Action::PageUp,
             KeyCommand::ToggleMouseCapture => Action::ToggleMouseCapture,
@@ -215,6 +280,16 @@ pub fn key_to_action(
         }
     }
 
+    // Sidebar list-focus preview scrolling (`J`/`K` scroll the right-hand page/database preview
+    // directly without moving focus; `Ctrl+D`/`Ctrl+U` are handled above in `resolve_global`).
+    if focus == Focus::Sidebar && !ctrl && !alt {
+        match cmd_key.code {
+            KeyCode::Char('J') => return Some(Action::PreviewScrollDown),
+            KeyCode::Char('K') => return Some(Action::PreviewScrollUp),
+            _ => {}
+        }
+    }
+
     match cmd_key.code {
         KeyCode::Esc => Some(Action::CloseOverlay),
         KeyCode::Tab => Some(Action::NextFocus),
@@ -228,7 +303,7 @@ pub fn key_to_action(
         KeyCode::Char('f') => Some(Action::ToggleFavorite),
         KeyCode::PageUp => Some(Action::PageUp),
         KeyCode::PageDown => Some(Action::PageDown),
-        KeyCode::Home | KeyCode::Char('g') => Some(Action::ScrollTop),
+        KeyCode::Home => Some(Action::ScrollTop),
         KeyCode::End | KeyCode::Char('G') => Some(Action::ScrollBottom),
         KeyCode::Char('q') => Some(Action::QuitConfirm),
         _ => None,

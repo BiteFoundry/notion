@@ -2,6 +2,7 @@ mod block_live;
 mod inline_editor;
 mod mouse_and_media;
 mod regressions;
+mod wave_s2;
 
 use std::collections::BTreeMap;
 

@@ -3,12 +3,16 @@
 use std::{fs, path::PathBuf};
 
 use anyhow::{bail, Context, Result};
+use bitefoundry_theme::TerminalColorTier;
+use bitefoundry_tui_chrome::{print_lines_with_pager, IconSet};
 use serde_json::{json, Value};
 
 use crate::{
-    models::{coded, NotionBlock, NotionSearchHit},
+    config::{self, AppConfig},
+    models::{coded, NotionBlock, NotionPage, NotionPageDetail, NotionSearchHit},
     notion::SearchResponse,
     parser::incomplete_block_ids,
+    ui::{notion_view, theme::Theme},
 };
 
 pub struct ListPage<T> {
@@ -181,4 +185,72 @@ pub(super) fn warn_more_results<T>(page: &ListPage<T>) {
             eprintln!("{hint}");
         }
     }
+}
+
+pub(super) fn resolve_print_theme_and_tier(
+    cfg: &AppConfig,
+    theme_override: Option<&str>,
+) -> (Theme, TerminalColorTier) {
+    let cfg_dir = config::config_dir();
+    let theme = Theme::resolve_theme(
+        cfg.theme,
+        cfg.theme_name.as_deref(),
+        theme_override,
+        &cfg_dir,
+    );
+    let tier = if theme.no_color {
+        TerminalColorTier::NoColor
+    } else {
+        bitefoundry_theme::detect_terminal_tier()
+    };
+    (theme, tier)
+}
+
+fn detect_print_width() -> usize {
+    ratatui::crossterm::terminal::size()
+        .map(|(w, _)| usize::from(w))
+        .unwrap_or(100)
+        .clamp(40, 140)
+}
+
+pub(super) fn print_page_ansi(
+    detail: &NotionPageDetail,
+    cfg: &AppConfig,
+    theme_override: Option<&str>,
+    no_nerd_fonts: bool,
+    use_pager: bool,
+) -> Result<()> {
+    let (theme, tier) = resolve_print_theme_and_tier(cfg, theme_override);
+    let width = detect_print_width();
+    let icons = IconSet::resolve(no_nerd_fonts);
+    let lines = notion_view::render_page_print_lines(detail, &theme, width, icons);
+    print_lines_with_pager(&lines, tier, use_pager)?;
+    Ok(())
+}
+
+pub(super) fn print_database_rows_ansi(
+    rows: &[NotionPage],
+    cfg: &AppConfig,
+    theme_override: Option<&str>,
+    no_nerd_fonts: bool,
+    use_pager: bool,
+) -> Result<()> {
+    let (theme, tier) = resolve_print_theme_and_tier(cfg, theme_override);
+    let width = detect_print_width();
+    let icons = IconSet::resolve(no_nerd_fonts);
+    let lines = notion_view::render_database_rows_print_lines(rows, &theme, width, icons);
+    print_lines_with_pager(&lines, tier, use_pager)?;
+    Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn format_page_ansi(
+    detail: &NotionPageDetail,
+    theme: &Theme,
+    tier: TerminalColorTier,
+    width: usize,
+    icons: IconSet,
+) -> String {
+    let lines = notion_view::render_page_print_lines(detail, theme, width, icons);
+    bitefoundry_tui_chrome::lines_to_ansi_string(&lines, tier)
 }

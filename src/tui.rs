@@ -9,15 +9,16 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use bitefoundry_tui_chrome::{
     coalesce_pushed_event, earliest_deadline, is_actionable_key, is_safe_terminal_area,
-    restore_terminal_best_effort, EventReader, FramePacer, PasteBurstDetector, SyncGuard,
-    TerminalGuard as ChromeTerminalGuard, BATCH_EVENT_CAP, BATCH_TIME_CAP,
+    restore_terminal_best_effort, run_with_suspended_tui, EventReader, FramePacer,
+    PasteBurstDetector, SyncGuard, TerminalGuard as ChromeTerminalGuard, BATCH_EVENT_CAP,
+    BATCH_TIME_CAP, WHICH_KEY_TIMEOUT,
 };
 use ratatui::backend::CrosstermBackend;
 use ratatui::buffer::{Buffer, CellDiffOption};
 use ratatui::crossterm::cursor::MoveTo;
 use ratatui::crossterm::event::{
-    DisableFocusChange, EnableFocusChange, Event as CrosstermEvent, KeyCode,
-    KeyboardEnhancementFlags, MouseButton, MouseEvent, MouseEventKind, PopKeyboardEnhancementFlags,
+    DisableFocusChange, EnableFocusChange, Event as CrosstermEvent, KeyboardEnhancementFlags,
+    MouseButton, MouseEvent, MouseEventKind, PopKeyboardEnhancementFlags,
     PushKeyboardEnhancementFlags,
 };
 use ratatui::crossterm::terminal::supports_keyboard_enhancement;
@@ -149,7 +150,7 @@ fn pixel_graphics_allowed_for_overlays(overlays: &[Overlay], cache_key: &str) ->
 }
 
 struct TerminalGuard {
-    chrome_guard: Option<ChromeTerminalGuard>,
+    chrome_guard: ChromeTerminalGuard,
     keyboard_enhanced: bool,
     kitty_used: bool,
     pixel_tracker: PixelLayerTracker,
@@ -191,7 +192,7 @@ impl TerminalGuard {
 
         Ok((
             Self {
-                chrome_guard: Some(chrome_guard),
+                chrome_guard,
                 keyboard_enhanced,
                 kitty_used: false,
                 pixel_tracker: PixelLayerTracker::default(),
@@ -201,24 +202,7 @@ impl TerminalGuard {
         ))
     }
 
-    fn reenter(&mut self, mouse_enabled: bool) -> Result<()> {
-        let chrome_guard = ChromeTerminalGuard::enter(mouse_enabled, cfg!(not(windows)))?;
-        let mut stdout = io::stdout();
-        execute!(stdout, EnableFocusChange)?;
-        if self.keyboard_enhanced {
-            let _ = execute!(
-                stdout,
-                PushKeyboardEnhancementFlags(
-                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
-                        | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
-                )
-            );
-        }
-        self.chrome_guard = Some(chrome_guard);
-        Ok(())
-    }
-
-    fn restore(&mut self) {
+    fn suspend_extensions(&mut self) {
         use std::io::Write;
         let mut stdout = io::stdout();
         if self.kitty_used || KITTY_USED_GLOBAL.load(Ordering::Relaxed) {
@@ -233,15 +217,30 @@ impl TerminalGuard {
             let _ = execute!(stdout, PopKeyboardEnhancementFlags);
         }
         let _ = execute!(stdout, DisableFocusChange);
-        if self.chrome_guard.take().is_none() {
-            restore_terminal_best_effort();
+    }
+
+    fn resume_extensions(&mut self, mouse_enabled: bool) {
+        let _ = self.chrome_guard.set_mouse_capture(mouse_enabled);
+        let mut stdout = io::stdout();
+        let _ = execute!(stdout, EnableFocusChange);
+        if self.keyboard_enhanced {
+            let _ = execute!(
+                stdout,
+                PushKeyboardEnhancementFlags(
+                    KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES
+                        | KeyboardEnhancementFlags::REPORT_ALTERNATE_KEYS
+                )
+            );
         }
     }
 
+    fn restore(&mut self) {
+        self.suspend_extensions();
+        let _ = self.chrome_guard.restore();
+    }
+
     fn set_mouse_capture(&self, enabled: bool) {
-        if let Some(cg) = &self.chrome_guard {
-            let _ = cg.set_mouse_capture(enabled);
-        }
+        let _ = self.chrome_guard.set_mouse_capture(enabled);
     }
 }
 
@@ -287,7 +286,11 @@ fn has_active_spinner(app: &AppState, ui: &UiState) -> bool {
 
 fn next_ui_deadline(app: &AppState, ui: &UiState, now: Instant) -> Option<Instant> {
     let spinner = has_active_spinner(app, ui).then(|| now + SPINNER_TICK_INTERVAL);
-    earliest_deadline(spinner, ui.toasts.next_expiry())
+    let toast_or_leader = earliest_deadline(
+        ui.toasts.next_expiry(),
+        ui.leader.map(|l| l.expiry(WHICH_KEY_TIMEOUT)),
+    );
+    earliest_deadline(spinner, toast_or_leader)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -295,6 +298,8 @@ struct LayoutSnapshot {
     overlays_len: usize,
     top_overlay: Option<ui::overlays::OverlayKind>,
     show_sidebar: bool,
+    zoomed_pane: Option<ui::app::Focus>,
+    leader: Option<char>,
     narrow_pane: ui::app::NarrowPane,
     page_width: crate::config::PageWidthMode,
     comments_drawer_open: bool,
@@ -314,6 +319,8 @@ impl LayoutSnapshot {
             overlays_len: ui.overlays.len(),
             top_overlay: ui.overlays.last().map(Overlay::kind),
             show_sidebar: ui.show_sidebar,
+            zoomed_pane: ui.zoomed_pane,
+            leader: ui.leader.map(|l| l.leader),
             narrow_pane: ui.narrow_pane,
             page_width: ui.page_width,
             comments_drawer_open: ui.comments_drawer_open,
@@ -739,20 +746,8 @@ fn handle_terminal_event(
 ) -> LoopStep {
     match ev {
         CrosstermEvent::Key(key) => {
-            if !is_actionable_key(key) {
-                return LoopStep::Continue;
-            }
             let is_db = app.active_view == CanvasView::Database;
-            let act = event::key_to_action(
-                key,
-                ui.focus(),
-                &ui.keymap,
-                ui.accepts_text_input(),
-                is_db,
-                ui.db_view_mode,
-            )
-            .or_else(|| (key.code == KeyCode::BackTab).then_some(Action::PrevFocus));
-            if let Some(act) = act {
+            if let Some(act) = event::resolve_key_with_leader(key, ui, is_db) {
                 notify_activity_throttled(app, last_activity_sent);
                 *dirty = true;
                 if action::dispatch(act, app, ui) {
@@ -1109,6 +1104,16 @@ pub async fn run(
     client: NotionClient,
     storage: Storage,
 ) -> Result<()> {
+    run_with_options(config, auth, client, storage, false).await
+}
+
+pub async fn run_with_options(
+    config: AppConfig,
+    auth: AuthManager,
+    client: NotionClient,
+    storage: Storage,
+    no_nerd_fonts: bool,
+) -> Result<()> {
     let (mut guard, mut terminal, graphics_caps) = TerminalGuard::enter(config.image_protocol)?;
     install_panic_hook(guard.keyboard_enhanced);
 
@@ -1119,7 +1124,7 @@ pub async fn run(
     let sync_ctrl = SyncController::from_channels(proxy_focus_tx, proxy_nudge_tx);
     let (switch_tx, switch_rx) = mpsc::unbounded_channel::<String>();
 
-    let mut ui = UiState::from_config(&config);
+    let mut ui = UiState::from_config_with_options(&config, no_nerd_fonts);
     if let Ok(sz) = terminal.size() {
         ui.term_width = sz.width;
         ui.term_height = sz.height;
@@ -1196,8 +1201,6 @@ pub async fn run(
 
         if ui.editor_requested {
             ui.editor_requested = false;
-            event_reader.pause();
-            guard.restore();
             let initial_md = ui
                 .external_editor_seed
                 .take()
@@ -1207,10 +1210,14 @@ pub async fn run(
                         .map(crate::page_edit::editor_markdown_for_detail)
                 })
                 .unwrap_or_default();
-            let result = composer::external_edit(&initial_md);
-            guard.reenter(ui.hover.capture_enabled)?;
-            terminal.clear()?;
-            event_reader.resume();
+            guard.suspend_extensions();
+            let result = run_with_suspended_tui(
+                &mut terminal,
+                &mut guard.chrome_guard,
+                Some(&event_reader),
+                || composer::external_edit(&initial_md),
+            );
+            guard.resume_extensions(ui.hover.capture_enabled);
             loop_state.dirty = true;
             force_immediate_draw = true;
 
@@ -1258,8 +1265,12 @@ pub async fn run(
             } else if next_spinner_at.is_none() {
                 next_spinner_at = Some(now + SPINNER_TICK_INTERVAL);
             }
+            let toast_or_leader = earliest_deadline(
+                ui.toasts.next_expiry(),
+                ui.leader.map(|l| l.expiry(WHICH_KEY_TIMEOUT)),
+            );
             let ui_deadline = if let Some(sp_at) = next_spinner_at {
-                earliest_deadline(Some(sp_at), ui.toasts.next_expiry())
+                earliest_deadline(Some(sp_at), toast_or_leader)
             } else {
                 next_ui_deadline(&app, &ui, now)
             };
@@ -1283,6 +1294,13 @@ pub async fn run(
                     let before = ui.toasts.len();
                     ui.toasts.tick(tick_now);
                     if ui.toasts.len() != before {
+                        loop_state.dirty = true;
+                    }
+                    if ui
+                        .leader
+                        .is_some_and(|l| l.is_expired(tick_now, WHICH_KEY_TIMEOUT))
+                    {
+                        ui.leader = None;
                         loop_state.dirty = true;
                     }
                     if has_active_spinner(&app, &ui) {
@@ -1525,7 +1543,7 @@ pub async fn run(
 
 #[cfg(test)]
 mod tests {
-    use ratatui::crossterm::event::{KeyEvent, KeyModifiers};
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     use super::*;
 
@@ -1867,6 +1885,18 @@ mod tests {
             ttl: Duration::from_millis(40),
         });
         assert_eq!(next_ui_deadline(&app, &ui, now), Some(soon_expiry));
+
+        // Leader popup expiry is wired into `next_ui_deadline` (0% idle CPU when cleared).
+        app.syncing = false;
+        ui.toasts.clear();
+        assert_eq!(next_ui_deadline(&app, &ui, now), None);
+        ui.leader = Some(bitefoundry_tui_chrome::LeaderState::new('g', now));
+        assert_eq!(
+            next_ui_deadline(&app, &ui, now),
+            Some(now + WHICH_KEY_TIMEOUT)
+        );
+        ui.leader = None;
+        assert_eq!(next_ui_deadline(&app, &ui, now), None);
     }
 
     #[tokio::test]
@@ -1874,7 +1904,7 @@ mod tests {
         fn assert_copy<T: Copy>() {}
         assert_copy::<LayoutSnapshot>();
 
-        let (mut app, ui, _dir) = crate::ui::app::tests::test_app_and_ui();
+        let (mut app, mut ui, _dir) = crate::ui::app::tests::test_app_and_ui();
         let snap1 = LayoutSnapshot::capture(&app, &ui);
         let snap1_copy = snap1;
         assert_eq!(snap1, snap1_copy);
@@ -1892,5 +1922,17 @@ mod tests {
         let snap3 = LayoutSnapshot::capture(&app, &ui);
         assert_ne!(snap2, snap3);
         assert_eq!(snap3.active_item_epoch, snap2.active_item_epoch + 1);
+
+        // Toggling zoom or opening a leader popup forces immediate hitmap refresh.
+        ui.zoomed_pane = Some(ui::app::Focus::Canvas);
+        let snap4 = LayoutSnapshot::capture(&app, &ui);
+        assert_ne!(snap3, snap4);
+
+        ui.leader = Some(bitefoundry_tui_chrome::LeaderState::new(
+            'g',
+            Instant::now(),
+        ));
+        let snap5 = LayoutSnapshot::capture(&app, &ui);
+        assert_ne!(snap4, snap5);
     }
 }
