@@ -20,15 +20,15 @@ expression: rendered
                    │ [PAGE] ▪ Weekly Sync Notes                                                     │
                    │ [DB  ] ■ Q4 Roadmap  Acme Product …                                            │
                    │ [DB  ] ■ Customer Feedback  Enterprise de…                                     │
-                   │ [CMD ] Quick Append Block (/h1, /todo, /callout)  a                            │
-                   │ [CMD ] New Child Page / Database Item  n                                       │
-                   │ [CMD ] Edit Active Page (In-Terminal Markdown)  e                              │
-                   │ [CMD ] Open in External $EDITOR  Ctrl+E                                        │
-                   │ [CMD ] Toggle Page Width (Centered / Full)  w                                  │
-                   │ [CMD ] Toggle Favorite Star  f                                                 │
-                   │ [CMD ] Toggle Comments Peek Drawer  C                                          │
-                   │ [CMD ] Switch Notion Workspace  Ctrl+S                                         │
-                   │ [CMD ] Sync Workspace Now  Ctrl+R                                              │
+                   │ [CMD ] Go to Sidebar  g s                                                      │
+                   │ [CMD ] Go to Page / Canvas  g c                                                │
+                   │ [CMD ] Go to Database view  g d                                                │
+                   │ [CMD ] Jump to top  g g                                                        │
+                   │ [CMD ] Jump to bottom  G                                                       │
+                   │ [CMD ] Scroll preview down 3 lines  J                                          │
+                   │ [CMD ] Scroll preview up 3 lines  K                                            │
+                   │ [CMD ] Scroll preview half-page down  Ctrl+D                                   │
+                   │ [CMD ] Scroll preview half-page up  Ctrl+U                                     │
                    ╰────────────────────────────────────────────────────────────────────────────────╯
                             │
                             │

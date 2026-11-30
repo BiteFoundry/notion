@@ -10,10 +10,10 @@ use ratatui::{
 };
 
 use crate::ui::{
-    action::Action,
+    action::{Action, NotionActionId, NOTION_ACTIONS},
     app::{AppState, UiState},
     hitmap::{HitMap, HitTarget},
-    overlays::{centered_rect, scroll_selection_clamped, OverlayKind, OverlayOutcome},
+    overlays::{centered_rect, scroll_selection_clamped, OverlayOutcome},
 };
 
 #[derive(Debug, Clone)]
@@ -83,86 +83,23 @@ impl CommandPalette {
             }
         }
 
-        // 2. Workspace commands
-        let commands = [
-            (
-                "Quick Append Block (/h1, /todo, /callout)",
-                "a",
-                Action::OpenQuickAppend,
-            ),
-            (
-                "New Child Page / Database Item",
-                "n",
-                Action::OpenNewPageModal,
-            ),
-            (
-                "Edit Active Page (In-Terminal Markdown)",
-                "e",
-                Action::OpenPageEditor,
-            ),
-            (
-                "Open in External $EDITOR",
-                "Ctrl+E",
-                Action::RequestExternalEditor,
-            ),
-            (
-                "Toggle Page Width (Centered / Full)",
-                "w",
-                Action::TogglePageWidth,
-            ),
-            ("Toggle Favorite Star", "f", Action::ToggleFavorite),
-            (
-                "Toggle Comments Peek Drawer",
-                "C",
-                Action::ToggleCommentsDrawer,
-            ),
-            (
-                "Switch Notion Workspace",
-                "Ctrl+S",
-                Action::OpenOverlay(OverlayKind::WorkspaceSwitcher),
-            ),
-            ("Sync Workspace Now", "Ctrl+R", Action::RefreshAll),
-            (
-                "Full Resync Workspace (slow, finds older pages)",
-                "",
-                Action::FullResync,
-            ),
-            ("Extract Links from Page", "u", Action::OpenLinkExtractor),
-            ("Preview Page Images (HD)", "v", Action::OpenImagePreview),
-            (
-                "Open File Picker (zoxide)",
-                "Ctrl+F",
-                Action::OpenFilePicker,
-            ),
-            (
-                "Open Active Item in Browser",
-                "o",
-                Action::OpenActiveInBrowser,
-            ),
-            (
-                "Settings & Palettes",
-                "Ctrl+,",
-                Action::OpenOverlay(OverlayKind::Settings),
-            ),
-            (
-                "Theme: Switch Theme",
-                "Ctrl+T",
-                Action::OpenOverlay(OverlayKind::ThemePicker),
-            ),
-            (
-                "Keyboard Shortcuts Help",
-                "?",
-                Action::OpenOverlay(OverlayKind::Help),
-            ),
-        ];
-
-        for (label, sc, act) in commands {
-            if lower.is_empty() || label.to_ascii_lowercase().contains(&lower) {
+        // 2. Workspace commands derived from the single-source-of-truth ActionRegistry
+        for desc in NOTION_ACTIONS.all() {
+            if matches!(desc.id, NotionActionId::OpenCommandPalette) {
+                continue;
+            }
+            let sc = desc.keys.join(" ");
+            if lower.is_empty()
+                || desc.label.to_ascii_lowercase().contains(&lower)
+                || desc.group.to_ascii_lowercase().contains(&lower)
+                || sc.to_ascii_lowercase().contains(&lower)
+                || desc.keys.concat().to_ascii_lowercase().contains(&lower)
+            {
                 out.push(PaletteEntry {
                     badge: "CMD".into(),
-                    label: label.to_string(),
-                    detail: sc.to_string(),
-                    action: act,
+                    label: desc.label.to_string(),
+                    detail: sc,
+                    action: desc.id.to_action(),
                 });
             }
         }
@@ -265,10 +202,16 @@ impl CommandPalette {
             return;
         }
 
+        let search_glyph = if ui.icons.is_ascii() {
+            format!(" {} ", ui.icons.search)
+        } else {
+            " 🔍 ".to_string()
+        };
+        let cursor_glyph = if ui.icons.is_ascii() { "|" } else { "▏" };
         let input_line = Line::from(vec![
-            Span::styled(" 🔍 ", theme.accent_style()),
+            Span::styled(search_glyph, theme.accent_style()),
             Span::raw(self.query.clone()),
-            Span::styled("▏", theme.accent_style()),
+            Span::styled(cursor_glyph, theme.accent_style()),
         ]);
         frame.render_widget(
             Paragraph::new(input_line),

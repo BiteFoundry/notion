@@ -24,6 +24,10 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub theme: Option<String>,
 
+    /// Use pure 7-bit ASCII glyphs instead of Unicode icons (also enabled by BITEFOUNDRY_ASCII=1 or TERM=dumb)
+    #[arg(long, global = true)]
+    pub no_nerd_fonts: bool,
+
     #[command(subcommand)]
     pub command: Option<Command>,
 }
@@ -100,6 +104,12 @@ pub enum PagesCommand {
             value_delimiter = ','
         )]
         fields: Vec<String>,
+        /// Render styled ANSI terminal output using the TUI page renderer (respects NO_COLOR=1)
+        #[arg(short = 'p', long = "print", conflicts_with = "json")]
+        print: bool,
+        /// Pipe styled ANSI output through $PAGER (implies --print)
+        #[arg(long, conflicts_with = "json")]
+        pager: bool,
     },
     /// Create a new Notion page under a parent page or database
     Create {
@@ -256,6 +266,12 @@ pub enum DbCommand {
         offline: bool,
         #[arg(long)]
         json: bool,
+        /// Render styled ANSI terminal output using the TUI database renderer (respects NO_COLOR=1)
+        #[arg(short = 'p', long = "print", conflicts_with = "json")]
+        print: bool,
+        /// Pipe styled ANSI output through $PAGER (implies --print)
+        #[arg(long, conflicts_with = "json")]
+        pager: bool,
     },
     /// Create a new row item inside a Notion database
     #[command(name = "create-item")]

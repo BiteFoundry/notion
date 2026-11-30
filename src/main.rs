@@ -17,7 +17,7 @@ where
             let _ = iter.next();
             continue;
         }
-        if s.starts_with("--workspace=") || s.starts_with("--theme=") {
+        if s == "--no-nerd-fonts" || s.starts_with("--workspace=") || s.starts_with("--theme=") {
             continue;
         }
         return match s {
@@ -80,6 +80,20 @@ mod tests {
             "acme"
         ]));
         assert!(needs_multi_thread_runtime(["notion", "--theme", "nord"]));
+        assert!(needs_multi_thread_runtime(["notion", "--no-nerd-fonts"]));
+        assert!(needs_multi_thread_runtime([
+            "notion",
+            "--no-nerd-fonts",
+            "tui"
+        ]));
+        assert!(!needs_multi_thread_runtime([
+            "notion",
+            "--no-nerd-fonts",
+            "pages",
+            "get",
+            "page-1",
+            "-p"
+        ]));
         assert!(needs_multi_thread_runtime(["notion", "--theme=default"]));
         assert!(needs_multi_thread_runtime([
             "notion", "--theme", "dracula", "tui"

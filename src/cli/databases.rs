@@ -6,6 +6,7 @@ use anyhow::{bail, Context, Result};
 use serde_json::{json, Value};
 
 use crate::{
+    config,
     models::{coded, NotionDatabase, NotionPage},
     notion::NotionClient,
     resolver,
@@ -17,8 +18,8 @@ use crate::{
 use super::{
     args::DbCommand,
     format::{
-        list_envelope, offset_page, parse_offset_cursor, print_json, require_limit,
-        warn_more_results, ListPage,
+        list_envelope, offset_page, parse_offset_cursor, print_database_rows_ansi, print_json,
+        require_limit, warn_more_results, ListPage,
     },
     pages::op_create_page,
     props::{
@@ -28,6 +29,9 @@ use super::{
 };
 
 pub(super) async fn handle_db_cmd(
+    cfg: &config::AppConfig,
+    theme_override: Option<&str>,
+    no_nerd_fonts: bool,
     client: &NotionClient,
     storage: &Storage,
     action: DbCommand,
@@ -98,6 +102,8 @@ pub(super) async fn handle_db_cmd(
             cursor,
             offline,
             json: as_json,
+            print: as_print,
+            pager,
         } => {
             let filter_val = filter
                 .as_deref()
@@ -126,6 +132,9 @@ pub(super) async fn handle_db_cmd(
             .await?;
             if as_json {
                 print_json(&list_envelope("rows", &list))?;
+            } else if as_print || pager {
+                print_database_rows_ansi(&list.items, cfg, theme_override, no_nerd_fonts, pager)?;
+                warn_more_results(&list);
             } else {
                 for row in &list.items {
                     println!(

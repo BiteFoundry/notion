@@ -95,13 +95,15 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
         }
     }
     let workspace_override = cli.workspace.clone();
+    let theme_override = cli.theme.clone();
+    let no_nerd_fonts = cli.no_nerd_fonts;
 
     let Some(command) = cli.command else {
-        return launch_tui(config, workspace_override).await;
+        return launch_tui(config, workspace_override, no_nerd_fonts).await;
     };
 
     match command {
-        Command::Tui => launch_tui(config, workspace_override).await,
+        Command::Tui => launch_tui(config, workspace_override, no_nerd_fonts).await,
         Command::Login {
             token,
             oauth,
@@ -254,7 +256,15 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
         }
         Command::Pages { action } => {
             let (_auth, client, storage) = open_runtime(&config, workspace_override).await?;
-            handle_pages_cmd(&client, &storage, action).await
+            handle_pages_cmd(
+                &config,
+                theme_override.as_deref(),
+                no_nerd_fonts,
+                &client,
+                &storage,
+                action,
+            )
+            .await
         }
         Command::Blocks { action } => {
             let (_auth, client, storage) = open_runtime(&config, workspace_override).await?;
@@ -262,7 +272,15 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
         }
         Command::Db { action } => {
             let (_auth, client, storage) = open_runtime(&config, workspace_override).await?;
-            handle_db_cmd(&client, &storage, action).await
+            handle_db_cmd(
+                &config,
+                theme_override.as_deref(),
+                no_nerd_fonts,
+                &client,
+                &storage,
+                action,
+            )
+            .await
         }
         Command::Comments { action } => {
             let (_auth, client, storage) = open_runtime(&config, workspace_override).await?;
@@ -387,9 +405,13 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
     }
 }
 
-async fn launch_tui(config: AppConfig, workspace_override: Option<String>) -> Result<()> {
+async fn launch_tui(
+    config: AppConfig,
+    workspace_override: Option<String>,
+    no_nerd_fonts: bool,
+) -> Result<()> {
     let (auth, client, storage) = open_runtime(&config, workspace_override).await?;
-    tui::run(config, auth, client, storage).await
+    tui::run_with_options(config, auth, client, storage, no_nerd_fonts).await
 }
 
 async fn open_runtime(

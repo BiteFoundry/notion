@@ -63,8 +63,14 @@ pub fn draw_breadcrumb_bar(
     let theme = &ui.theme;
     let bg = theme.bg_header;
 
+    let is_ascii = ui.icons.is_ascii();
     let search_pill = " [/ Find] ".to_string();
-    let cmd_pill = " [⌘] ".to_string();
+    let cmd_pill = if is_ascii {
+        " [Cmd] ".to_string()
+    } else {
+        " [⌘] ".to_string()
+    };
+    let zoom_pill = ui.is_zoomed().then(|| " [z] Unzoom ".to_string());
     let width_pill = format!(" [Width: {}] ", ui.page_width.label());
     let sync_pill = if app.syncing {
         " [Syncing...] ".to_string()
@@ -77,6 +83,7 @@ pub fn draw_breadcrumb_bar(
     let right_total = (width_pill.width()
         + sync_pill.width()
         + help_pill.width()
+        + zoom_pill.as_ref().map_or(0, |p| p.width())
         + if show_extra_right {
             search_pill.width() + cmd_pill.width()
         } else {
@@ -89,7 +96,17 @@ pub fn draw_breadcrumb_bar(
     let max_x = area.x.saturating_add(left_w);
     let mut spans: Vec<Span<'static>> = Vec::new();
 
-    let sb_label = if ui.show_sidebar { " [☰]" } else { " [☰+]" };
+    let sb_label = if is_ascii {
+        if ui.show_sidebar {
+            " [=]"
+        } else {
+            " [=+]"
+        }
+    } else if ui.show_sidebar {
+        " [☰]"
+    } else {
+        " [☰+]"
+    };
     let sb_w = (sb_label.width() as u16).min(max_x.saturating_sub(x));
     if sb_w > 0 {
         spans.push(Span::styled(
@@ -100,7 +117,11 @@ pub fn draw_breadcrumb_bar(
         x = x.saturating_add(sb_w);
     }
 
-    let ws_label = format!(" {} ▾ ", truncate_width(&app.workspace_name, 20));
+    let ws_label = format!(
+        " {} {} ",
+        truncate_width(&app.workspace_name, 20),
+        ui.icons.chevron_down
+    );
     let ws_w = (ws_label.width() as u16).min(max_x.saturating_sub(x));
     if ws_w > 0 {
         spans.push(Span::styled(
@@ -148,12 +169,40 @@ pub fn draw_breadcrumb_bar(
         CanvasView::Page => app
             .active_page_detail
             .as_ref()
-            .map(|d| format!("{} {}", d.page.display_icon(), d.page.display_title()))
-            .unwrap_or_else(|| "📄 Welcome".to_string()),
+            .map(|d| {
+                let icon = d.page.display_icon();
+                let icon = if is_ascii && !icon.is_ascii() {
+                    ui.icons.doc
+                } else {
+                    icon
+                };
+                format!("{icon} {}", d.page.display_title())
+            })
+            .unwrap_or_else(|| {
+                if is_ascii {
+                    format!("{} Welcome", ui.icons.doc)
+                } else {
+                    "📄 Welcome".to_string()
+                }
+            }),
         CanvasView::Database => app
             .active_database()
-            .map(|d| format!("{} {}", d.display_icon(), d.display_title()))
-            .unwrap_or_else(|| "🗂 Database".to_string()),
+            .map(|d| {
+                let icon = d.display_icon();
+                let icon = if is_ascii && !icon.is_ascii() {
+                    "[DB]"
+                } else {
+                    icon
+                };
+                format!("{icon} {}", d.display_title())
+            })
+            .unwrap_or_else(|| {
+                if is_ascii {
+                    "[DB] Database".to_string()
+                } else {
+                    "🗂 Database".to_string()
+                }
+            }),
     };
     if x < max_x {
         spans.push(Span::styled(
@@ -175,9 +224,12 @@ pub fn draw_breadcrumb_bar(
         Rect::new(area.x, area.y, left_w, 1),
     );
 
-    // Right pills: [/ Find] [⌘] [Width: Centered|Full] [Sync] [? Help]
+    // Right pills: ([z] Unzoom) [/ Find] [⌘] [Width: Centered|Full] [Sync] [? Help]
     let mut rx = area.x.saturating_add(left_w);
-    let mut pills = Vec::with_capacity(5);
+    let mut pills = Vec::with_capacity(6);
+    if let Some(zp) = zoom_pill {
+        pills.push((zp, ButtonId::ToggleZoom, theme.accent));
+    }
     if show_extra_right {
         pills.push((search_pill, ButtonId::Search, theme.fg_muted));
         pills.push((cmd_pill, ButtonId::CommandPalette, theme.fg_muted));
@@ -222,7 +274,7 @@ fn draw_page_workspace(
     ui: &mut UiState,
     hitmap: &mut HitMap,
 ) {
-    if ui.comments_drawer_open && area.width >= 72 {
+    if ui.comments_drawer_open && ui.zoomed_pane != Some(Focus::Canvas) && area.width >= 72 {
         let default_drawer_w = 34u16.min(area.width / 3).max(26);
         let max_drawer_w = area.width.saturating_sub(37).max(20);
         let drawer_w = ui
@@ -4326,6 +4378,217 @@ fn short_timestamp(ts: &str) -> String {
     } else {
         ts.to_string()
     }
+}
+
+/// Renders a Notion page into styled Ratatui [`Line`]s for non-interactive `-p` / `--print`
+/// and `--pager` CLI output, reusing the TUI's property strip and block renderer.
+pub(crate) fn render_page_print_lines(
+    detail: &NotionPageDetail,
+    theme: &Theme,
+    width: usize,
+    icons: bitefoundry_tui_chrome::IconSet,
+) -> Vec<Line<'static>> {
+    let mut print_tokens = theme.to_tokens();
+    print_tokens.bg_canvas = Color::Reset;
+    let print_theme = Theme::from_tokens(&print_tokens);
+
+    let max_width = width.max(24);
+    let mut rendered: Vec<RenderedCanvasLine> = Vec::new();
+    let is_ascii = icons.is_ascii();
+
+    let raw_icon = detail.page.display_icon();
+    let icon = if is_ascii && !raw_icon.is_ascii() {
+        icons.doc
+    } else {
+        raw_icon
+    };
+    let fav = if detail.page.is_favorite {
+        if is_ascii {
+            " *"
+        } else {
+            " ★"
+        }
+    } else {
+        ""
+    };
+    let title = crate::safe_text::sanitize_terminal_inline(detail.page.display_title());
+    rendered.push(RenderedCanvasLine::new(
+        Line::from(vec![
+            Span::styled(
+                format!("{icon} {title}"),
+                Style::default()
+                    .fg(print_theme.accent)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(fav.to_string(), Style::default().fg(print_theme.warning)),
+        ]),
+        None,
+    ));
+
+    let mut meta_parts = Vec::new();
+    if let Some(ts) = detail.page.last_edited_time.as_deref() {
+        meta_parts.push(format!("Edited {}", short_timestamp(ts)));
+    }
+    if !detail.comments.is_empty() {
+        meta_parts.push(format!("{} comments", detail.comments.len()));
+    }
+    if !detail.page.url.trim().is_empty() {
+        meta_parts
+            .push(crate::safe_text::sanitize_terminal_inline(detail.page.url.trim()).into_owned());
+    }
+    if !meta_parts.is_empty() {
+        let sep = if is_ascii { " | " } else { " · " };
+        rendered.push(RenderedCanvasLine::new(
+            Line::from(Span::styled(
+                meta_parts.join(sep),
+                print_theme.muted_style(),
+            )),
+            None,
+        ));
+    }
+
+    push_properties_strip(detail, max_width, &print_theme, &mut rendered);
+
+    let rule_ch = if is_ascii { "-" } else { "─" };
+    rendered.push(RenderedCanvasLine::new(
+        Line::from(Span::styled(
+            rule_ch.repeat(max_width.min(80)),
+            Style::default().fg(print_theme.divider),
+        )),
+        None,
+    ));
+
+    let mut ui = UiState::new();
+    ui.icons = icons;
+    ui.theme = print_theme.clone();
+    // Expand all loaded toggles when printing non-interactively so nested content is visible.
+    fn collect_toggle_ids(
+        blocks: &[crate::models::NotionBlock],
+        out: &mut std::collections::HashSet<String>,
+    ) {
+        for b in blocks {
+            if !b.children.is_empty() {
+                out.insert(b.id.clone());
+                collect_toggle_ids(&b.children, out);
+            }
+        }
+    }
+    collect_toggle_ids(&detail.blocks, &mut ui.expanded_toggles);
+
+    let visible = AppState::visible_detail_blocks(detail, &ui);
+    if !visible.is_empty() {
+        for (idx, vblk) in visible.iter().enumerate() {
+            render_block_lines(
+                vblk,
+                idx,
+                false,
+                max_width,
+                &ui,
+                &print_theme,
+                &mut rendered,
+            );
+        }
+    } else if !detail.markdown.trim().is_empty() {
+        for line in crate::safe_text::sanitize_terminal_text(&detail.markdown).lines() {
+            rendered.push(RenderedCanvasLine::new(
+                Line::from(Span::styled(
+                    line.to_string(),
+                    Style::default().fg(print_theme.fg_primary),
+                )),
+                None,
+            ));
+        }
+    }
+
+    rendered.into_iter().map(|r| r.line).collect()
+}
+
+/// Renders Notion database query rows into styled Ratatui [`Line`]s for `-p` / `--print`
+/// and `--pager` CLI output.
+pub(crate) fn render_database_rows_print_lines(
+    rows: &[crate::models::NotionPage],
+    theme: &Theme,
+    _width: usize,
+    icons: bitefoundry_tui_chrome::IconSet,
+) -> Vec<Line<'static>> {
+    let mut print_tokens = theme.to_tokens();
+    print_tokens.bg_canvas = Color::Reset;
+    let print_theme = Theme::from_tokens(&print_tokens);
+    let is_ascii = icons.is_ascii();
+
+    if rows.is_empty() {
+        return vec![Line::from(Span::styled(
+            "(No matching rows)",
+            print_theme.muted_style(),
+        ))];
+    }
+
+    let mut lines = Vec::with_capacity(rows.len());
+    for row in rows {
+        let raw_icon = row.display_icon();
+        let icon = if is_ascii && !raw_icon.is_ascii() {
+            icons.doc
+        } else {
+            raw_icon
+        };
+        let title = crate::safe_text::sanitize_terminal_inline(row.display_title()).into_owned();
+        let mut spans = vec![
+            Span::styled(
+                format!("{icon} {title}"),
+                Style::default()
+                    .fg(print_theme.fg_primary)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            Span::raw("  "),
+        ];
+        let mut first = true;
+        for (name, val) in &row.properties {
+            if matches!(val, NotionPropertyValue::Title(_)) || val.is_empty() {
+                continue;
+            }
+            if !first {
+                spans.push(Span::raw("  "));
+            }
+            first = false;
+            spans.push(Span::styled(format!("{name}: "), print_theme.muted_style()));
+            match val {
+                NotionPropertyValue::Status(Some(opt)) | NotionPropertyValue::Select(Some(opt)) => {
+                    spans.push(Span::styled(
+                        format!(
+                            " {} ",
+                            crate::safe_text::sanitize_terminal_inline(&opt.name)
+                        ),
+                        print_theme
+                            .notion_pill_style(opt.color)
+                            .add_modifier(Modifier::BOLD),
+                    ));
+                }
+                NotionPropertyValue::MultiSelect(opts) => {
+                    for (i, opt) in opts.iter().enumerate() {
+                        if i > 0 {
+                            spans.push(Span::raw(" "));
+                        }
+                        spans.push(Span::styled(
+                            format!(
+                                " {} ",
+                                crate::safe_text::sanitize_terminal_inline(&opt.name)
+                            ),
+                            print_theme.notion_pill_style(opt.color),
+                        ));
+                    }
+                }
+                _ => {
+                    spans.push(Span::styled(
+                        crate::safe_text::sanitize_terminal_inline(&val.to_plain_string())
+                            .into_owned(),
+                        Style::default().fg(print_theme.fg_secondary),
+                    ));
+                }
+            }
+        }
+        lines.push(Line::from(spans));
+    }
+    lines
 }
 
 #[cfg(test)]

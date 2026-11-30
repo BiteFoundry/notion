@@ -453,7 +453,7 @@ pub(super) fn handle_mouse_click(
                 return dispatch(Action::Activate, app, ui);
             }
             HitTarget::Button(ButtonId::ConfirmOk) => {
-                return dispatch(Action::Activate, app, ui);
+                return dispatch(Action::Input('Y'), app, ui);
             }
             HitTarget::Button(ButtonId::ConfirmCancel) => {
                 return dispatch(Action::CloseOverlay, app, ui);
@@ -953,6 +953,7 @@ pub(super) fn handle_mouse_click(
             ButtonId::ToggleMouseCapture => {
                 return dispatch(Action::ToggleMouseCapture, app, ui);
             }
+            ButtonId::ToggleZoom => return dispatch(Action::ToggleZoom, app, ui),
             ButtonId::ConfirmOk
             | ButtonId::ConfirmCancel
             | ButtonId::HtmlToggleMode

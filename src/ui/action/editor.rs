@@ -295,8 +295,15 @@ pub(super) fn try_dispatch(
         Action::ConfirmArchivePage => match app.active_view {
             CanvasView::Page => {
                 if let Some(detail) = app.active_page_detail.as_ref() {
-                    ui.overlays.push(Overlay::confirm(
-                        format!("Archive page '{}' in Notion?", detail.page.display_title()),
+                    ui.overlays.push(Overlay::confirm_destructive(
+                        "Archive Page",
+                        "Archive this page in Notion (moves it to Trash for all workspace members).",
+                        vec![
+                            ("Page".to_string(), detail.page.display_title().to_string()),
+                            ("Page ID".to_string(), detail.page.id.clone()),
+                            ("Workspace".to_string(), app.workspace_name.clone()),
+                            ("Action".to_string(), "Archive page in Notion".to_string()),
+                        ],
                         Some(Action::ArchiveActivePage),
                     ));
                 } else {
@@ -305,8 +312,19 @@ pub(super) fn try_dispatch(
             }
             CanvasView::Database => {
                 if let Some(row) = selected_db_row_page(app, ui) {
-                    ui.overlays.push(Overlay::confirm(
-                        format!("Archive item '{}' in Notion?", row.display_title()),
+                    let db_title = app
+                        .active_database()
+                        .map(|d| d.display_title().to_string())
+                        .unwrap_or_else(|| "Database".to_string());
+                    ui.overlays.push(Overlay::confirm_destructive(
+                        "Archive Database Item",
+                        "Archive this database item in Notion (moves it to Trash for all workspace members).",
+                        vec![
+                            ("Item".to_string(), row.display_title().to_string()),
+                            ("Page ID".to_string(), row.id.clone()),
+                            ("Database".to_string(), db_title),
+                            ("Action".to_string(), "Archive item in Notion".to_string()),
+                        ],
                         Some(Action::ArchivePageById(row.id)),
                     ));
                 } else {
@@ -315,8 +333,15 @@ pub(super) fn try_dispatch(
             }
         },
         Action::ConfirmArchivePageById { id, title } => {
-            ui.overlays.push(Overlay::confirm(
-                format!("Archive page '{title}' in Notion?"),
+            ui.overlays.push(Overlay::confirm_destructive(
+                "Archive Page",
+                "Archive this page in Notion (moves it to Trash for all workspace members).",
+                vec![
+                    ("Page".to_string(), title),
+                    ("Page ID".to_string(), id.clone()),
+                    ("Workspace".to_string(), app.workspace_name.clone()),
+                    ("Action".to_string(), "Archive page in Notion".to_string()),
+                ],
                 Some(Action::ArchivePageById(id)),
             ));
         }

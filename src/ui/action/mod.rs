@@ -4,9 +4,12 @@ mod editor;
 mod mouse;
 mod navigation;
 mod overlays;
+pub mod registry;
 
 #[cfg(test)]
 mod tests;
+
+pub use registry::{leader_title, NotionActionId, NotionActionScope, NOTION_ACTIONS};
 
 use std::path::PathBuf;
 
@@ -43,6 +46,18 @@ pub enum Action {
     PageDown,
     ScrollTop,
     ScrollBottom,
+    PreviewScrollDown,
+    PreviewScrollUp,
+    PreviewScrollHalfPageDown,
+    PreviewScrollHalfPageUp,
+    ToggleZoom,
+    Unzoom,
+    BeginLeader(char),
+    CancelLeader,
+    LeaderChord(char),
+    GoSidebar,
+    GoCanvas,
+    GoDatabase,
     Activate,
     Tab,
     Input(char),
@@ -144,6 +159,8 @@ pub enum Action {
     },
     CopyUrlToClipboard(String),
     CopySelectionOrMarkdown,
+    CopyActiveLink,
+    CopyActiveId,
     AttachFormFile(PathBuf),
     LoadPreviewImage,
     CycleImageProtocol,
@@ -360,6 +377,9 @@ pub(super) fn open_url_in_browser(url: &str) -> std::io::Result<()> {
 }
 
 pub(super) fn effective_canvas_width(ui: &UiState) -> u16 {
+    if ui.zoomed_pane == Some(Focus::Canvas) {
+        return ui.term_width;
+    }
     if let Some(rect) = ui.hitmap.region_of(HitTarget::Pane(Focus::Canvas)) {
         if ui.comments_drawer_open {
             if let Some(comments_rect) = ui.hitmap.region_of(HitTarget::Pane(Focus::Comments)) {
@@ -479,8 +499,22 @@ pub(super) fn step_sidebar_selection(
 }
 
 pub(super) fn copy_to_clipboard(text: &str, ok_msg: &str, ui: &mut UiState) {
-    match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text.to_string())) {
-        Ok(()) => ui.success(ok_msg),
-        Err(err) => ui.error(format!("Clipboard error: {err}")),
+    #[cfg(test)]
+    {
+        ui.pending_osc52 = Some(bitefoundry_tui_mouse::encode_osc52(text));
+        ui.success(ok_msg);
+    }
+    #[cfg(not(test))]
+    {
+        let seq = if std::env::var_os("TMUX").is_some() {
+            bitefoundry_tui_mouse::encode_osc52_tmux(text)
+        } else {
+            bitefoundry_tui_mouse::encode_osc52(text)
+        };
+        ui.pending_osc52 = Some(seq);
+        match arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text.to_string())) {
+            Ok(()) => ui.success(ok_msg),
+            Err(err) => ui.error(format!("Clipboard error: {err}")),
+        }
     }
 }

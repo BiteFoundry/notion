@@ -779,3 +779,215 @@ async fn append_blocks_and_add_comment_update_warm_cache_without_refetch() {
 
     server.abort();
 }
+
+#[test]
+fn cli_parses_no_nerd_fonts_and_print_pager_without_short_flag_collisions() {
+    // Global --no-nerd-fonts works for TUI and subcommands.
+    let tui_cli = parse_cli_from(["notion", "--no-nerd-fonts"]).unwrap();
+    assert!(tui_cli.no_nerd_fonts);
+    assert!(tui_cli.command.is_none());
+
+    // `pages get <id> -p` and `--print --pager` parse cleanly.
+    let get_short = parse_cli_from(["notion", "pages", "get", "page-1", "-p"]).unwrap();
+    match get_short.command {
+        Some(Command::Pages {
+            action:
+                PagesCommand::Get {
+                    page,
+                    print,
+                    pager,
+                    json,
+                    ..
+                },
+        }) => {
+            assert_eq!(page, "page-1");
+            assert!(print);
+            assert!(!pager);
+            assert!(!json);
+        }
+        other => panic!("unexpected command: {other:?}"),
+    }
+
+    let get_pager = parse_cli_from([
+        "notion",
+        "--no-nerd-fonts",
+        "pages",
+        "get",
+        "page-1",
+        "--print",
+        "--pager",
+    ])
+    .unwrap();
+    assert!(get_pager.no_nerd_fonts);
+    match get_pager.command {
+        Some(Command::Pages {
+            action: PagesCommand::Get { print, pager, .. },
+        }) => {
+            assert!(print);
+            assert!(pager);
+        }
+        other => panic!("unexpected command: {other:?}"),
+    }
+
+    // `db query <id> -p` parses cleanly.
+    let db_short = parse_cli_from(["notion", "db", "query", "db-1", "-p"]).unwrap();
+    match db_short.command {
+        Some(Command::Db {
+            action:
+                DbCommand::Query {
+                    database,
+                    print,
+                    pager,
+                    ..
+                },
+        }) => {
+            assert_eq!(database, "db-1");
+            assert!(print);
+            assert!(!pager);
+        }
+        other => panic!("unexpected command: {other:?}"),
+    }
+
+    // `-p` / `--pager` conflict with `--json`.
+    assert!(parse_cli_from(["notion", "pages", "get", "page-1", "-p", "--json"]).is_err());
+    assert!(parse_cli_from(["notion", "pages", "get", "page-1", "--pager", "--json"]).is_err());
+    assert!(parse_cli_from(["notion", "db", "query", "db-1", "-p", "--json"]).is_err());
+}
+
+#[test]
+fn ansi_print_page_and_db_respects_all_color_tiers_and_zero_esc_for_no_color() {
+    use bitefoundry_theme::TerminalColorTier;
+    use bitefoundry_tui_chrome::{ASCII_ICONS, UNICODE_ICONS};
+    use std::collections::BTreeMap;
+
+    use crate::models::{
+        NotionBlockKind, NotionColor, NotionPropertyValue, RichTextSpan, SelectOption,
+    };
+    use crate::ui::theme::Theme;
+
+    let mut props = BTreeMap::new();
+    props.insert(
+        "Status".into(),
+        NotionPropertyValue::Status(Some(SelectOption {
+            id: Some("in-prog".into()),
+            name: "In Progress".into(),
+            color: NotionColor::Blue,
+        })),
+    );
+    let page = NotionPage {
+        id: "page-ansi-1".into(),
+        title: "Q4 Launch Plan".into(),
+        icon: Some("📄".into()),
+        url: "https://www.notion.so/q4-launch".into(),
+        is_favorite: true,
+        properties: props,
+        last_edited_time: Some("2026-11-20T10:30:00Z".into()),
+        ..Default::default()
+    };
+    let blocks = vec![
+        NotionBlock {
+            id: "b1".into(),
+            page_id: "page-ansi-1".into(),
+            block_type: "heading_1".into(),
+            kind: NotionBlockKind::Heading1 {
+                rich_text: vec![RichTextSpan::plain("Overview")],
+                is_toggleable: false,
+                color: NotionColor::Default,
+            },
+            ..Default::default()
+        },
+        NotionBlock {
+            id: "b2".into(),
+            page_id: "page-ansi-1".into(),
+            block_type: "to_do".into(),
+            kind: NotionBlockKind::ToDo {
+                rich_text: vec![RichTextSpan::plain("Ship Wave S2")],
+                checked: true,
+                color: NotionColor::Default,
+            },
+            ..Default::default()
+        },
+    ];
+    let detail = NotionPageDetail {
+        page: page.clone(),
+        blocks,
+        comments: Vec::new(),
+        comments_error: None,
+        markdown: "# Overview\n- [x] Ship Wave S2".into(),
+        media: Vec::new(),
+    };
+
+    // 1. TrueColor emits 24-bit RGB SGR codes.
+    let tc = format::format_page_ansi(
+        &detail,
+        &Theme::clean_dark(),
+        TerminalColorTier::TrueColor,
+        80,
+        UNICODE_ICONS,
+    );
+    assert!(tc.contains("\x1b["), "TrueColor must emit ANSI SGR: {tc:?}");
+    assert!(tc.contains("38;2;"), "TrueColor must emit RGB SGR: {tc:?}");
+    assert!(tc.contains("Q4 Launch Plan"));
+    assert!(tc.contains("Ship Wave S2"));
+
+    // 2. Ansi256 quantizes cleanly with 38;5; and zero 38;2;.
+    let a256 = format::format_page_ansi(
+        &detail,
+        &Theme::clean_dark(),
+        TerminalColorTier::Ansi256,
+        80,
+        UNICODE_ICONS,
+    );
+    assert!(a256.contains("38;5;"), "Ansi256 must emit 256-color SGR");
+    assert!(!a256.contains("38;2;"), "Ansi256 must not leak RGB SGR");
+
+    // 3. Ansi16 quantizes cleanly with zero 38;2; and zero 38;5;.
+    let a16 = format::format_page_ansi(
+        &detail,
+        &Theme::ansi16(),
+        TerminalColorTier::Ansi16,
+        80,
+        UNICODE_ICONS,
+    );
+    assert!(a16.contains("\x1b["), "Ansi16 must emit ANSI SGR");
+    assert!(!a16.contains("38;2;"), "Ansi16 must not leak RGB SGR");
+    assert!(!a16.contains("38;5;"), "Ansi16 must not leak 256 SGR");
+
+    // 4. NoColor emits ZERO ESC (0x1b) bytes, and ASCII_ICONS degrades chrome glyphs cleanly.
+    let nc = format::format_page_ansi(
+        &detail,
+        &Theme::no_color(),
+        TerminalColorTier::NoColor,
+        80,
+        ASCII_ICONS,
+    );
+    assert!(
+        !nc.as_bytes().contains(&0x1b),
+        "NoColor output MUST contain zero ESC bytes: {nc:?}"
+    );
+    assert!(nc.contains("[D] Q4 Launch Plan *"), "ASCII header:\n{nc}");
+    assert!(nc.contains("Ship Wave S2"));
+
+    // 5. Database row print respects NoColor (0 ESC bytes) and TrueColor SGR.
+    let db_lines_tc = crate::ui::notion_view::render_database_rows_print_lines(
+        std::slice::from_ref(&page),
+        &Theme::clean_dark(),
+        80,
+        UNICODE_ICONS,
+    );
+    let db_tc =
+        bitefoundry_tui_chrome::lines_to_ansi_string(&db_lines_tc, TerminalColorTier::TrueColor);
+    assert!(db_tc.contains("\x1b["));
+    assert!(db_tc.contains("In Progress"));
+
+    let db_lines_nc = crate::ui::notion_view::render_database_rows_print_lines(
+        std::slice::from_ref(&page),
+        &Theme::no_color(),
+        80,
+        ASCII_ICONS,
+    );
+    let db_nc =
+        bitefoundry_tui_chrome::lines_to_ansi_string(&db_lines_nc, TerminalColorTier::NoColor);
+    assert!(!db_nc.as_bytes().contains(&0x1b));
+    assert!(db_nc.contains("[D] Q4 Launch Plan"));
+}

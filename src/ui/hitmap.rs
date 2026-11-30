@@ -61,6 +61,7 @@ pub enum ButtonId {
     ImageZoomReset,
     ImageProtocol,
     ToggleMouseCapture,
+    ToggleZoom,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
