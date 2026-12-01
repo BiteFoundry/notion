@@ -1,6 +1,6 @@
 use std::{fs, path::Path};
 
-use super::{paths::write_atomic_with_mode, *};
+use super::*;
 
 #[test]
 fn test_app_config_workspace_registry_and_roundtrip() {
@@ -332,6 +332,9 @@ fn create_test_dir_symlink(original: &Path, link: &Path) -> std::io::Result<()> 
 
 #[test]
 fn write_atomic_with_mode_hardens_symlinks() {
+    use bitefoundry_auth::write_atomic_0600;
+    use bitefoundry_runtime::write_atomic_config;
+
     let dir = tempfile::tempdir().unwrap();
     let target_dir = tempfile::tempdir().unwrap();
     let real_file = target_dir.path().join("dotfiles-config.toml");
@@ -348,8 +351,8 @@ fn write_atomic_with_mode_hardens_symlinks() {
         Err(err) => panic!("failed to create test symlink: {err}"),
     }
 
-    // mode_0600 == false resolves target, updates it atomically, and preserves the symlink.
-    write_atomic_with_mode(&link_cfg, b"new-config", false).unwrap();
+    // Non-secret config write resolves target, updates it atomically, and preserves the symlink.
+    write_atomic_config(&link_cfg, b"new-config").unwrap();
     assert!(fs::symlink_metadata(&link_cfg)
         .unwrap()
         .file_type()
@@ -357,33 +360,38 @@ fn write_atomic_with_mode_hardens_symlinks() {
     assert_eq!(fs::read(&real_file).unwrap(), b"new-config");
     assert_eq!(fs::read(&link_cfg).unwrap(), b"new-config");
 
-    // mode_0600 == true refuses writing through any symlink (e.g. credentials.json).
+    // 0600 secret write refuses writing through any symlink (e.g. credentials.json).
     let secret_target = target_dir.path().join("real-creds.json");
     fs::write(&secret_target, b"original-secret").unwrap();
     let secret_link = dir.path().join("credentials.json");
     create_test_file_symlink(&secret_target, &secret_link).unwrap();
     let err = write_atomic_0600(&secret_link, b"overwritten").unwrap_err();
     assert!(
-        err.to_string().contains("symlink"),
+        err.to_string()
+            .contains("Refusing to write sensitive file through symlink"),
         "unexpected error: {err}"
     );
     assert_eq!(fs::read(&secret_target).unwrap(), b"original-secret");
 
-    // Dangling symlink errors even when mode_0600 == false.
+    // Dangling symlink errors for non-secret config writes.
     let dangling_link = dir.path().join("dangling.toml");
     create_test_file_symlink(
         &target_dir.path().join("does-not-exist.toml"),
         &dangling_link,
     )
     .unwrap();
-    assert!(write_atomic_with_mode(&dangling_link, b"data", false).is_err());
+    let dangling_err = write_atomic_config(&dangling_link, b"data").unwrap_err();
+    assert!(
+        dangling_err.to_string().contains("broken symlink"),
+        "unexpected error: {dangling_err}"
+    );
 
-    // Directory symlink errors even when mode_0600 == false.
+    // Directory symlink errors for non-secret config writes.
     let sub_dir = target_dir.path().join("real-dir");
     fs::create_dir(&sub_dir).unwrap();
     let dir_link = dir.path().join("dir-link.toml");
     create_test_dir_symlink(&sub_dir, &dir_link).unwrap();
-    let dir_err = write_atomic_with_mode(&dir_link, b"data", false).unwrap_err();
+    let dir_err = write_atomic_config(&dir_link, b"data").unwrap_err();
     assert!(
         dir_err.to_string().contains("directory"),
         "unexpected error: {dir_err}"

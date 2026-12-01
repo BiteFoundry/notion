@@ -4,13 +4,13 @@ use std::{
 };
 
 use anyhow::{Context, Result};
+use bitefoundry_runtime::write_atomic_config;
 use serde::{Deserialize, Serialize};
 
 use super::{
-    config_file_path, default_download_dir, ensure_parent, expand_tilde, write_atomic, DensityMode,
-    ImageProtocolPreference, PageWidthMode, ThemePreset, WorkspaceProfile, DEFAULT_ACTIVE_POLL_MS,
-    DEFAULT_GITHUB_REPO, DEFAULT_NOTION_API_BASE_URL, DEFAULT_SYNC_POLL_MS,
-    LEGACY_DEFAULT_ACTIVE_POLL_MS,
+    config_file_path, default_download_dir, expand_tilde, DensityMode, ImageProtocolPreference,
+    PageWidthMode, ThemePreset, WorkspaceProfile, DEFAULT_ACTIVE_POLL_MS, DEFAULT_GITHUB_REPO,
+    DEFAULT_NOTION_API_BASE_URL, DEFAULT_SYNC_POLL_MS, LEGACY_DEFAULT_ACTIVE_POLL_MS,
 };
 
 /// A field value that came from an environment variable or a command-line flag, kept next to
@@ -306,10 +306,10 @@ impl AppConfig {
     }
 
     pub fn save_to(&self, path: &Path) -> Result<()> {
-        ensure_parent(path)?;
         let raw =
             toml::to_string_pretty(&self.persisted()).context("Failed to serialize config")?;
-        write_atomic(path, raw.as_bytes())
+        write_atomic_config(path, raw.as_bytes())
+            .with_context(|| format!("Failed to save config file: {}", path.display()))
     }
 
     pub fn resolved_download_dir(&self) -> PathBuf {

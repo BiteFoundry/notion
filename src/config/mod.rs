@@ -22,7 +22,7 @@ pub(crate) use paths::expand_tilde;
 pub use paths::{
     canonicalize_existing_ancestor, config_dir, config_file_path, credential_fallback_path,
     data_dir, db_path, default_download_dir, drafts_path, ensure_parent, media_cache_dir,
-    write_atomic, write_atomic_0600, DraftStore,
+    DraftStore,
 };
 pub use types::{
     DensityMode, ImageProtocolPreference, PageWidthMode, ThemePreset, WorkspaceProfile,
