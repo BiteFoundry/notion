@@ -221,7 +221,7 @@ fn test_mcp_every_tool_has_valid_annotations_and_strict_schema() {
 
 #[tokio::test]
 async fn mcp_stdio_enforces_8mib_bounded_line_cap_and_recovers() {
-    let cfg = server_config();
+    let cfg = server_config(false, DEFAULT_MAX_OUTPUT_CHARS);
     assert_eq!(cfg.max_line_bytes, MAX_RPC_LINE_BYTES);
 
     // Bounded reader drains oversized frames without unbounded allocation.

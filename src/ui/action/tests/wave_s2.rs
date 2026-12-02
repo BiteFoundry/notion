@@ -18,7 +18,7 @@ use super::make_test_app_and_ui;
 use crate::ui::{
     self,
     action::{dispatch, Action, NotionActionId, NotionActionScope, NOTION_ACTIONS},
-    app::{CanvasView, Focus},
+    app::{CanvasView, Focus, UiMsg},
     event::resolve_key_with_leader,
     hitmap::{ButtonId, HitTarget},
     overlays::Overlay,
@@ -334,6 +334,18 @@ async fn s2_3_destructive_archive_confirm_requires_shift_y_and_standard_quit_acc
     assert!(app.open_inline_editor(&mut ui));
     dispatch(Action::Input('!'), &mut app, &mut ui);
     assert!(ui.has_unsaved_edits());
+    dispatch(
+        Action::SwitchWorkspace("another-workspace".into()),
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.inline_editor.as_ref().unwrap().is_dirty());
+    assert!(ui
+        .toasts
+        .latest()
+        .unwrap()
+        .message
+        .contains("before switching workspaces"));
     assert!(
         !dispatch(Action::QuitConfirm, &mut app, &mut ui),
         "QuitConfirm with unsaved edits must prompt before exiting"
@@ -346,6 +358,68 @@ async fn s2_3_destructive_archive_confirm_requires_shift_y_and_standard_quit_acc
         resolve_key_with_leader(press(KeyCode::Enter, KeyModifiers::NONE), &mut ui, false).unwrap();
     let should_quit = dispatch(enter, &mut app, &mut ui);
     assert!(should_quit);
+}
+
+#[test]
+fn quit_confirms_while_a_page_write_is_in_flight_or_queued() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    let page = "page-root".to_string();
+    ui.page_sync_in_flight.insert(page.clone());
+    assert!(!dispatch(Action::QuitConfirm, &mut app, &mut ui));
+    assert!(matches!(ui.overlays.pop(), Some(Overlay::Confirm(_))));
+
+    ui.page_sync_in_flight.clear();
+    ui.pending_page_sync
+        .insert(page, (1, "new text".into(), Vec::new()));
+    assert!(!dispatch(Action::QuitConfirm, &mut app, &mut ui));
+    assert!(matches!(ui.overlays.pop(), Some(Overlay::Confirm(_))));
+
+    ui.pending_page_sync.clear();
+    assert!(dispatch(Action::QuitConfirm, &mut app, &mut ui));
+}
+
+#[test]
+fn failed_page_write_releases_the_queue_and_keeps_the_inline_draft() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    app.open_page("page-root", &mut ui, false);
+    assert!(app.open_inline_editor(&mut ui));
+    dispatch(Action::Input('!'), &mut app, &mut ui);
+    let page_id = "page-root".to_string();
+    let draft = ui
+        .inline_editor
+        .as_ref()
+        .unwrap()
+        .composer
+        .text()
+        .to_string();
+    ui.page_sync_in_flight.insert(page_id.clone());
+    ui.pending_page_sync
+        .insert(page_id.clone(), (2, draft.clone(), Vec::new()));
+
+    app.handle_ui_msg(
+        &mut ui,
+        UiMsg::PageEditFailed {
+            page_id,
+            generation: 1,
+            error: "Notion API request failed".into(),
+            edited_markdown: "older draft".into(),
+        },
+    );
+    assert!(ui.page_sync_in_flight.is_empty());
+    assert!(ui.pending_page_sync.is_empty());
+    assert_eq!(ui.inline_editor.as_ref().unwrap().composer.text(), draft);
+    app.discard_inline_editor(&mut ui);
+    assert!(!ui.has_unsaved_edits());
+}
+
+#[test]
+fn comments_paste_inserts_text() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    ui.focus = Focus::Comments;
+    ui.comments_drawer_open = true;
+    ui.comment_reply_input.push_str("Existing ");
+    dispatch(Action::Paste("reply".into()), &mut app, &mut ui);
+    assert_eq!(ui.comment_reply_input, "Existing reply");
 }
 
 #[test]

@@ -2,7 +2,7 @@
 source: tests/tui_snapshots.rs
 expression: rendered
 ---
- [☰] Acme Product HQ ▾ / ▪ Product Specs /  [Width: Centered]  [Sync]  [? Help]
+ [☰] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan              [Sync]
   ★ FAVORITES           │                                                      ┃
    ▸ Q4 Launch Plan ★   │  ▸  Q4 Launch Plan ★                                 ┃
    ■ Q4 Roadmap ★       │  Edited 2025-11-19 14:25  ·  💬  3                    ┃
@@ -25,4 +25,4 @@ expression: rendered
                         │    ▸ Rollout Sequence & Automated Rollback Steps  (2 │
                         │      items)                                          │
                         │    ╭─ bash (y to copy)                               │
- [Page] Click/Enter Edit Block · Ctrl+M Src · a A Ctrl+K Cmd  Ctrl+S WS  Ctrl+,
+ [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full E Ctrl+K Cmd  ,

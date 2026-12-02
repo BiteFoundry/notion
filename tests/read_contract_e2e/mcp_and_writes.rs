@@ -1,12 +1,72 @@
-use std::sync::atomic::Ordering;
+use std::{process::Stdio, sync::atomic::Ordering};
 
 use notion_cli::mcp;
 use serde_json::{json, Value};
+use tokio::io::AsyncWriteExt;
 
 use crate::harness::{
     db_row_obj, mcp_runtime, notion_cli_cmd, page_obj, paragraph_block, standard_mock,
     start_mock_server, ReadContractMock,
 };
+
+#[tokio::test]
+async fn mcp_cli_read_only_lists_read_tools_rejects_writes_and_truncates_output() {
+    let (base_url, _server) = start_mock_server(standard_mock()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let mut child = notion_cli_cmd(
+        &base_url,
+        &dir.path().join("config"),
+        &dir.path().join("data"),
+    )
+    .args(["mcp", "--read-only", "--max-output-chars", "100"])
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .kill_on_drop(true)
+    .spawn()
+    .unwrap();
+
+    let mut stdin = child.stdin.take().unwrap();
+    stdin
+        .write_all(
+            br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"create_page"}}
+{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_users"}}
+"#,
+        )
+        .await
+        .unwrap();
+    drop(stdin);
+    let output = child.wait_with_output().await.unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let responses: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(responses.len(), 3);
+    let tools = responses[0]["result"]["tools"].as_array().unwrap();
+    assert!(tools.iter().any(|tool| tool["name"] == "list_users"));
+    assert!(tools
+        .iter()
+        .all(|tool| tool["annotations"]["readOnlyHint"] == true));
+    assert!(!tools.iter().any(|tool| tool["name"] == "create_page"));
+    let rejected = &responses[1]["result"];
+    assert_eq!(rejected["isError"], true);
+    assert!(rejected["content"][0]["text"]
+        .as_str()
+        .unwrap()
+        .contains("--read-only mode"));
+    let capped = &responses[2]["result"];
+    assert_eq!(capped["isError"], false);
+    let text = capped["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("truncated"), "{text}");
+    assert!(!text.contains("Alice Kim"), "{text}");
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mcp_get_page_defaults_compact_and_text_is_minified() {

@@ -88,10 +88,11 @@ impl NotionFormOverlay {
                 OverlayOutcome::Handled
             }
             Action::Paste(text) => {
+                let text = text.replace("\r\n", "\n").replace('\r', "\n");
                 if self.focus_body {
-                    self.body.push_str(text);
+                    self.body.push_str(&text);
                 } else {
-                    self.title.push_str(&text.replace(['\r', '\n'], " "));
+                    self.title.push_str(&text.replace('\n', " "));
                 }
                 OverlayOutcome::Handled
             }
@@ -200,18 +201,18 @@ impl NotionFormOverlay {
                 );
                 let mut lines: Vec<Line<'static>> = self
                     .body
-                    .lines()
+                    .split('\n')
                     .map(|l| Line::from(format!(" {l}")))
                     .collect();
-                if lines.is_empty() {
-                    lines.push(Line::from(vec![
+                if self.body.is_empty() {
+                    lines[0] = Line::from(vec![
                         Span::styled(" ", Style::default()),
                         Span::styled("▏", theme.accent_style()),
                         Span::styled(
                             " Type /todo Ship v0.1.0 or Markdown...",
                             theme.muted_style().add_modifier(Modifier::ITALIC),
                         ),
-                    ]));
+                    ]);
                 } else if let Some(last) = lines.last_mut() {
                     last.spans.push(Span::styled("▏", theme.accent_style()));
                 }

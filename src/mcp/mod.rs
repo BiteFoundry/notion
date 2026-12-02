@@ -16,23 +16,25 @@ mod tests;
 use anyhow::Result;
 use bitefoundry_mcp::{
     handle_json_line, run_stdio, tool_catalog, BoxFuture, McpError, McpHandler, McpServerConfig,
-    McpToolDef, ToolCallOutput,
+    McpToolDef, ReadOnlyPolicy, ToolCallOutput,
 };
 use serde_json::Value;
 
 use crate::{auth::AuthManager, config::AppConfig, notion::NotionClient, storage::Storage};
 
 const SERVER_NAME: &str = "notion-cli";
+pub(crate) const DEFAULT_MAX_OUTPUT_CHARS: usize = 120_000;
 
 /// Returns the JSON tool catalog exposed by MCP `tools/list` (and verified by `tests/docs_sync.rs`).
 pub fn tool_definitions() -> Vec<Value> {
     tool_catalog(&catalog::tool_defs(), false)
 }
 
-fn server_config() -> McpServerConfig {
-    // Preserve full compact JSON text parity with `structuredContent` while enforcing
-    // `bitefoundry_mcp`'s default 8 MiB `MAX_RPC_LINE_BYTES` bounded stdin line cap.
-    McpServerConfig::new(SERVER_NAME, env!("CARGO_PKG_VERSION")).with_max_output_chars(usize::MAX)
+fn server_config(read_only: bool, max_output_chars: usize) -> McpServerConfig {
+    McpServerConfig::new(SERVER_NAME, env!("CARGO_PKG_VERSION"))
+        .with_read_only(read_only)
+        .with_read_only_policy(ReadOnlyPolicy::HideFromListAndReject)
+        .with_max_output_chars(max_output_chars)
 }
 
 struct NotionMcpHandler {
@@ -90,13 +92,32 @@ pub async fn run(
     client: NotionClient,
     storage: Storage,
 ) -> Result<()> {
+    run_with_options(
+        config,
+        auth,
+        client,
+        storage,
+        false,
+        DEFAULT_MAX_OUTPUT_CHARS,
+    )
+    .await
+}
+
+pub(crate) async fn run_with_options(
+    config: AppConfig,
+    auth: AuthManager,
+    client: NotionClient,
+    storage: Storage,
+    read_only: bool,
+    max_output_chars: usize,
+) -> Result<()> {
     let handler = NotionMcpHandler::new(config, auth, client, storage);
-    run_stdio(server_config(), handler).await?;
+    run_stdio(server_config(read_only, max_output_chars), handler).await?;
     Ok(())
 }
 
-/// Handles a single JSON-RPC 2.0 MCP message and returns an optional JSON response
-/// (`None` for notifications).
+/// Handles an in-process JSON-RPC 2.0 MCP message and returns its complete JSON response
+/// (`None` for notifications). Stdio output budgets are applied by `run`.
 pub async fn handle_request_value(
     config: &AppConfig,
     auth: &AuthManager,
@@ -111,6 +132,6 @@ pub async fn handle_request_value(
         client.clone(),
         storage.clone(),
     );
-    let resp = handle_json_line(&line, &server_config(), &handler).await?;
+    let resp = handle_json_line(&line, &server_config(false, usize::MAX), &handler).await?;
     serde_json::from_str(&resp).ok()
 }

@@ -6,6 +6,40 @@ fn press(code: KeyCode, modifiers: KeyModifiers) -> KeyEvent {
 }
 
 #[test]
+fn comma_opens_settings_in_browse_scopes_and_types_in_comments() {
+    for (focus, database) in [
+        (Focus::Sidebar, false),
+        (Focus::Canvas, false),
+        (Focus::Canvas, true),
+    ] {
+        for modifiers in [KeyModifiers::NONE, KeyModifiers::CONTROL] {
+            assert_eq!(
+                key_to_action(
+                    press(KeyCode::Char(','), modifiers),
+                    focus,
+                    &KeyMap,
+                    false,
+                    database,
+                    DatabaseViewMode::Table
+                ),
+                Some(Action::OpenOverlay(OverlayKind::Settings)),
+            );
+        }
+    }
+    assert_eq!(
+        key_to_action(
+            press(KeyCode::Char(','), KeyModifiers::NONE),
+            Focus::Comments,
+            &KeyMap,
+            true,
+            false,
+            DatabaseViewMode::Table
+        ),
+        Some(Action::Input(',')),
+    );
+}
+
+#[test]
 fn test_overlay_focus_preserves_single_char_inputs_without_global_hijack() {
     let keymap = KeyMap;
 

@@ -182,7 +182,7 @@ fn sidebar_lists_depth_seven_page_with_capped_indent_and_clickable_toggle() {
     let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(48, 20)).unwrap();
     let mut hitmap = HitMap::new();
     terminal
-        .draw(|f| crate::ui::nav_pane::draw(f, f.area(), &app, &ui, &mut hitmap))
+        .draw(|f| crate::ui::nav_pane::draw(f, f.area(), &app, &mut ui, &mut hitmap))
         .unwrap();
     let arrow = hitmap
         .region_of(HitTarget::SidebarToggle(d7))

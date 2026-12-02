@@ -1,4 +1,4 @@
-//! Settings Overlay (`Ctrl+,`):
+//! Settings Overlay (`,` or `Ctrl+,`):
 //! 5 curated Notion-inspired palettes (Clean Dark / Warm Paper / Tokyo Night / Catppuccin / Nord) + ANSI/NoColor,
 //! Page Width mode (Centered / Full), Sync Interval, Image Protocol, Inline Images, Inline Hrefs, Notifications.
 
@@ -112,7 +112,7 @@ impl SettingsState {
             .border_type(BorderType::Rounded)
             .style(Style::default().bg(theme.bg_elevated).fg(theme.fg))
             .title(Line::from(Span::styled(
-                " Settings (Ctrl+,) · Enter/Space Cycle · Esc Close ",
+                " Settings (,) · Enter/Space Cycle · Esc Close ",
                 theme.title(true),
             )))
             .border_style(theme.border_style(true));

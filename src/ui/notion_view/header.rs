@@ -40,17 +40,30 @@ pub fn draw_breadcrumb_bar(
     };
     let help_pill = " [? Help] ".to_string();
 
-    let show_extra_right = area.width >= 96;
-    let right_total = (width_pill.width()
-        + sync_pill.width()
-        + help_pill.width()
-        + zoom_pill.as_ref().map_or(0, |p| p.width())
-        + if show_extra_right {
-            search_pill.width() + cmd_pill.width()
+    let mut pills = Vec::with_capacity(6);
+    if let Some(zp) = zoom_pill.filter(|_| area.width >= 68) {
+        pills.push((zp, ButtonId::ToggleZoom, theme.accent));
+    }
+    if area.width >= 96 {
+        pills.push((search_pill, ButtonId::Search, theme.fg_muted));
+        pills.push((cmd_pill, ButtonId::CommandPalette, theme.fg_muted));
+    }
+    if area.width >= 85 {
+        pills.push((width_pill, ButtonId::ToggleWidth, theme.fg_muted));
+    }
+    if area.width >= 68 {
+        let sync_color = if app.syncing {
+            theme.accent_soft
         } else {
-            0
-        }) as u16;
-    let left_w = area.width.saturating_sub(right_total);
+            theme.fg_muted
+        };
+        pills.push((sync_pill, ButtonId::SyncNow, sync_color));
+    }
+    if area.width >= 85 {
+        pills.push((help_pill, ButtonId::Help, theme.fg_muted));
+    }
+    let right_w: u16 = pills.iter().map(|(label, _, _)| label.width() as u16).sum();
+    let left_w = area.width.saturating_sub(right_w);
 
     // Left breadcrumb segments
     let mut x = area.x;
@@ -101,31 +114,6 @@ pub fn draw_breadcrumb_bar(
         x = x.saturating_add(ws_w);
     }
 
-    let crumbs = app.breadcrumb_labels();
-    for (idx, crumb) in crumbs.iter().enumerate() {
-        if x >= max_x {
-            break;
-        }
-        let sep = "/ ";
-        spans.push(Span::styled(
-            sep,
-            Style::default().bg(bg).fg(theme.fg_subtle),
-        ));
-        x = x.saturating_add(sep.width() as u16);
-
-        let seg = format!("{} ", truncate_width(crumb, 20));
-        let seg_w = (seg.width() as u16).min(max_x.saturating_sub(x));
-        if seg_w == 0 {
-            break;
-        }
-        spans.push(Span::styled(
-            seg,
-            Style::default().bg(bg).fg(theme.fg_muted),
-        ));
-        hitmap.add_line(x, area.y, seg_w, HitTarget::BreadcrumbSegment(idx));
-        x = x.saturating_add(seg_w);
-    }
-
     let current_title = match app.active_view {
         CanvasView::Page => app
             .active_page_detail
@@ -165,6 +153,35 @@ pub fn draw_breadcrumb_bar(
                 }
             }),
     };
+
+    let crumb_end = if area.width < 85 {
+        let title_width = (current_title.width() + 2).min(usize::from(left_w / 2));
+        max_x.saturating_sub(title_width as u16)
+    } else {
+        max_x
+    };
+    let crumbs = app.breadcrumb_labels();
+    for (idx, crumb) in crumbs.iter().enumerate() {
+        let sep = "/ ";
+        let seg = format!("{} ", truncate_width(crumb, 20));
+        let seg_w = seg.width() as u16;
+        if seg_w + sep.width() as u16 > crumb_end.saturating_sub(x) {
+            break;
+        }
+        spans.push(Span::styled(
+            sep,
+            Style::default().bg(bg).fg(theme.fg_subtle),
+        ));
+        x = x.saturating_add(sep.width() as u16);
+
+        spans.push(Span::styled(
+            seg,
+            Style::default().bg(bg).fg(theme.fg_muted),
+        ));
+        hitmap.add_line(x, area.y, seg_w, HitTarget::BreadcrumbSegment(idx));
+        x = x.saturating_add(seg_w);
+    }
+
     if x < max_x {
         spans.push(Span::styled(
             "/ ",
@@ -185,27 +202,7 @@ pub fn draw_breadcrumb_bar(
         Rect::new(area.x, area.y, left_w, 1),
     );
 
-    // Right pills: ([z] Unzoom) [/ Find] [⌘] [Width: Centered|Full] [Sync] [? Help]
     let mut rx = area.x.saturating_add(left_w);
-    let mut pills = Vec::with_capacity(6);
-    if let Some(zp) = zoom_pill {
-        pills.push((zp, ButtonId::ToggleZoom, theme.accent));
-    }
-    if show_extra_right {
-        pills.push((search_pill, ButtonId::Search, theme.fg_muted));
-        pills.push((cmd_pill, ButtonId::CommandPalette, theme.fg_muted));
-    }
-    pills.push((width_pill, ButtonId::ToggleWidth, theme.fg_muted));
-    pills.push((
-        sync_pill,
-        ButtonId::SyncNow,
-        if app.syncing {
-            theme.accent_soft
-        } else {
-            theme.fg_muted
-        },
-    ));
-    pills.push((help_pill, ButtonId::Help, theme.fg_muted));
     for (label, btn, fg) in pills {
         let w = (label.width() as u16).min(area.right().saturating_sub(rx));
         if w == 0 {

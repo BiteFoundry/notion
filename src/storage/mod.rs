@@ -8,7 +8,9 @@ use std::{
 };
 
 use anyhow::Result;
-use bitefoundry_sqlite::{FtsTokenizer, ReadConnGuard, SqlitePool};
+use bitefoundry_sqlite::{
+    is_corruption_error, quarantine_corrupt_db, FtsTokenizer, ReadConnGuard, SqlitePool,
+};
 use rusqlite::Connection;
 
 #[derive(Clone)]
@@ -36,6 +38,17 @@ impl Deref for StorageReader<'_> {
 
 impl Storage {
     pub fn open(path: &Path) -> Result<Self> {
+        match Self::open_once(path) {
+            Err(err) if is_corruption_error(&err) && path.exists() => {
+                let backup = quarantine_corrupt_db(path).map_err(|_| err)?;
+                eprintln!("Quarantined corrupt SQLite DB at {}", backup.display());
+                Self::open_once(path)
+            }
+            result => result,
+        }
+    }
+
+    fn open_once(path: &Path) -> Result<Self> {
         let pool = SqlitePool::open(path)?;
         let tokenizer = {
             let mut conn = pool.write_conn();
@@ -99,5 +112,46 @@ impl Storage {
 
     pub fn shrink_memory(&self) {
         let _ = self.pool.shrink_memory();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_quarantines_corrupt_cache_and_initializes_new_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.db");
+        let corrupt = [0; 4096];
+        std::fs::write(&path, corrupt).unwrap();
+
+        let storage = Storage::open(&path).unwrap();
+        assert!(storage.list_databases("default").unwrap().is_empty());
+        let backup = dir
+            .path()
+            .read_dir()
+            .unwrap()
+            .flatten()
+            .find(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("cache.db.corrupt-")
+            })
+            .expect("corrupt cache backup");
+        assert_eq!(std::fs::read(backup.path()).unwrap(), corrupt);
+    }
+
+    #[test]
+    fn open_does_not_quarantine_a_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.db");
+        std::fs::create_dir(&path).unwrap();
+
+        let err = Storage::open(&path).err().expect("SQLite open failure");
+        assert!(!is_corruption_error(&err));
+        assert!(path.is_dir());
+        assert_eq!(dir.path().read_dir().unwrap().count(), 1);
     }
 }

@@ -46,6 +46,7 @@ fn move_up(app: &mut AppState, ui: &mut UiState) {
         Focus::Sidebar => {
             let items = app.build_sidebar_items(ui);
             ui.sidebar_selected = step_sidebar_selection(&items, ui.sidebar_selected, -1);
+            ui.sidebar_follow_selected = true;
         }
         Focus::Canvas => match app.active_view {
             CanvasView::Page => {
@@ -78,6 +79,7 @@ fn move_down(app: &mut AppState, ui: &mut UiState) {
         Focus::Sidebar => {
             let items = app.build_sidebar_items(ui);
             ui.sidebar_selected = step_sidebar_selection(&items, ui.sidebar_selected, 1);
+            ui.sidebar_follow_selected = true;
         }
         Focus::Canvas => match app.active_view {
             CanvasView::Page => {
@@ -123,6 +125,7 @@ fn page_up(app: &mut AppState, ui: &mut UiState) {
         Focus::Sidebar => {
             let items = app.build_sidebar_items(ui);
             ui.sidebar_selected = step_sidebar_selection(&items, ui.sidebar_selected, -10);
+            ui.sidebar_follow_selected = true;
         }
         Focus::Comments => {
             ui.comments_scroll = ui.comments_scroll.saturating_sub(10);
@@ -152,6 +155,7 @@ fn page_down(app: &mut AppState, ui: &mut UiState) {
         Focus::Sidebar => {
             let items = app.build_sidebar_items(ui);
             ui.sidebar_selected = step_sidebar_selection(&items, ui.sidebar_selected, 10);
+            ui.sidebar_follow_selected = true;
         }
         Focus::Comments => {
             ui.comments_scroll = ui.comments_scroll.saturating_add(10);
@@ -186,6 +190,8 @@ fn scroll_top(app: &mut AppState, ui: &mut UiState) {
         Focus::Sidebar => {
             let items = app.build_sidebar_items(ui);
             ui.sidebar_selected = step_sidebar_selection(&items, 0, 0);
+            ui.sidebar_scroll = 0;
+            ui.sidebar_follow_selected = true;
         }
         Focus::Comments => {
             ui.comments_scroll = 0;
@@ -216,6 +222,7 @@ fn scroll_bottom(app: &mut AppState, ui: &mut UiState) {
                 .iter()
                 .rposition(|it| !it.is_section_header)
                 .unwrap_or(0);
+            ui.sidebar_follow_selected = true;
         }
         Focus::Comments => {
             ui.comments_scroll = u16::MAX / 2;

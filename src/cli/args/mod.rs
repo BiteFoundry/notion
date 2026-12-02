@@ -166,7 +166,14 @@ pub enum Command {
     },
     /// Run stdio JSON-RPC 2.0 MCP server
     #[command(visible_alias = "mcp-server")]
-    Mcp,
+    Mcp {
+        /// Hide write tools and reject direct calls to them
+        #[arg(long)]
+        read_only: bool,
+        /// Character budget for tool output before truncation
+        #[arg(long, default_value_t = crate::mcp::DEFAULT_MAX_OUTPUT_CHARS)]
+        max_output_chars: usize,
+    },
     /// Open the interactive Notion Terminal UI
     Tui,
     /// Diagnose configuration, SQLite WAL/FTS5, keyring, terminal image protocol, and optional online API check

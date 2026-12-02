@@ -37,4 +37,4 @@ expression: rendered
                             │    │ Release          │ targets             │ Rivera    │  │╭ Add comment (Enter) ───────╮
                             │    └──────────────────┴─────────────────────┴───────────┘  ││LGTM — ready to tag v1.0!▏  │
                             │                                                            │╰────────────────────────────╯
- [Comments] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comm Ctrl+K Cmd  Ctrl+S WS  Ctrl+,
+ [Comments] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comments  Ctrl+K Cmd  Ctrl+S WS  ,

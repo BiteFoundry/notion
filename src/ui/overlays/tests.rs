@@ -76,6 +76,25 @@ fn test_app_and_ui() -> (AppState, UiState) {
     (app, ui)
 }
 
+#[test]
+fn quick_append_normalizes_paste_and_draws_cursor_after_trailing_newline() {
+    use notion_form::NotionFormMode;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut form = NotionFormOverlay::new(NotionFormMode::QuickAppend);
+    form.handle(&Action::Paste("a\rb\r\nc".into()));
+    assert_eq!(form.body, "a\nb\nc");
+    form.handle(&Action::Newline);
+
+    let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
+    terminal
+        .draw(|frame| form.draw(frame, frame.area(), &UiState::new(), &mut HitMap::new()))
+        .unwrap();
+    let buffer = terminal.backend().buffer();
+    let c_row = (0..20).find(|&y| buffer[(6, y)].symbol() == "c").unwrap();
+    assert_eq!(buffer[(6, c_row + 1)].symbol(), "▏");
+}
+
 fn wheel(delta: i16) -> Action {
     Action::MouseScroll {
         delta,

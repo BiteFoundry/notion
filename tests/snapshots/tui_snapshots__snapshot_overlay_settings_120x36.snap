@@ -13,7 +13,7 @@ expression: rendered
    └ ▸ Q4 Launch Plan ★     │
    ▪ Weekly Sync Notes      │    ┃ ●  Launch Gate: All P0 milestones must pass <35ms p99 latency & zero-warning CI.
   DATABASES                 │    Release Readiness Checklist
-   ■ Q4 Roadmap ★         ╭ Settings (Ctrl+,) · Enter/Space Cycle · Esc Close ───────────────╮
+   ■ Q4 Roadmap ★         ╭ Settings (,) · Enter/Space Cycle · Esc Close ────────────────────╮
    ■ Customer Feedback    │ Theme Palette                [ Clean Dark ]                      │
                           │ Page Width Mode              [ Centered ]                        │
                           │ Background Sync Interval     [ 60s ]                             │
@@ -37,4 +37,4 @@ expression: rendered
                             │
                             │
                             │
- [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comments Ctrl+K Cmd  Ctrl+S WS  Ctrl+,
+ [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New · C Comments · Ct Ctrl+K Cmd  Ctrl+S WS  ,

@@ -254,6 +254,10 @@ fn navigate_breadcrumb(idx: usize, app: &mut AppState, ui: &mut UiState) {
 }
 
 fn switch_workspace(name: String, app: &AppState, ui: &mut UiState) {
+    if ui.has_unsaved_edits() {
+        ui.warning("Save or discard edits and wait for sync before switching workspaces");
+        return;
+    }
     let auth = app.auth.clone();
     let ui_tx = app.ui_tx.clone();
     let target_name = name;

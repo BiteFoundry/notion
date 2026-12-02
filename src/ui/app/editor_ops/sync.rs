@@ -135,7 +135,10 @@ impl AppState {
             Ok(path) => format!(" (draft saved to {})", path.display()),
             Err(_) => String::new(),
         };
-        if self.active_page_id.as_deref() == Some(page_id) && self.active_view == CanvasView::Page {
+        if self.active_page_id.as_deref() == Some(page_id)
+            && self.active_view == CanvasView::Page
+            && ui.block_editor.is_none()
+        {
             if let Some(detail) = self.active_page_detail.as_ref() {
                 let current_gen = ui.page_edit_generations.get(page_id).copied().unwrap_or(0);
                 let synced_gen = ui
