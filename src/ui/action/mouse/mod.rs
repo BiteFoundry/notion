@@ -4,7 +4,7 @@
 mod click;
 mod drag_drop;
 
-use bitefoundry_tui_mouse::{encode_osc52_auto, extract_selection_text, ScrollbarGeom};
+use bitefoundry_tui_mouse::ScrollbarGeom;
 use ratatui::layout::{Position, Rect};
 
 use crate::{
@@ -67,7 +67,20 @@ pub(super) fn handle_mouse_drag(col: u16, row: u16, app: &mut AppState, ui: &mut
         return;
     }
 
-    let _ = ui.drag_selection.on_drag(Position::new(col, row));
+    let Some(pane) = ui.drag_selection.pane() else {
+        return;
+    };
+    let pos = Position::new(col, row);
+    let scroll = ui.selection_scroll(pane);
+    let _ = ui.drag_selection.on_drag_at(pos, scroll);
+    let delta = ui.drag_selection.edge_scroll_delta(row);
+    let focus = ui.selection_focus(pane);
+    let db_canvas = focus == Some(Focus::Canvas) && app.active_view == CanvasView::Database;
+    if delta != 0 && focus.is_some() && !db_canvas {
+        handle_mouse_scroll(delta as i16, pane.x, pane.y, app, ui);
+        let scroll = ui.selection_scroll(pane);
+        let _ = ui.drag_selection.on_drag_at(pos, scroll);
+    }
 }
 
 pub(super) fn handle_mouse_up(col: u16, row: u16, app: &mut AppState, ui: &mut UiState) -> bool {
@@ -89,25 +102,12 @@ pub(super) fn handle_mouse_up(col: u16, row: u16, app: &mut AppState, ui: &mut U
         return drag_drop::handle_item_drop(col, row, app, ui);
     }
 
-    if let Some((pane, anchor, cursor)) = ui.drag_selection.on_up(Position::new(col, row)) {
-        if let Some(buf) = ui.last_frame_buf.as_ref() {
-            let text = extract_selection_text(buf, pane, anchor, cursor);
-            if !text.is_empty() {
-                copy_selection_to_clipboard_and_osc52(&text, ui);
-            }
-        }
+    // Commit the drag into a persistent `Selected` highlight; copying is explicit (Ctrl+C / y).
+    if let Some(pane) = ui.drag_selection.pane() {
+        let scroll = ui.selection_scroll(pane);
+        let _ = ui.drag_selection.on_up_at(Position::new(col, row), scroll);
     }
     false
-}
-
-fn copy_selection_to_clipboard_and_osc52(text: &str, ui: &mut UiState) {
-    #[cfg(not(test))]
-    {
-        let _ = arboard::Clipboard::new().and_then(|mut cb| cb.set_text(text.to_string()));
-    }
-    ui.pending_osc52 = Some(encode_osc52_auto(text));
-    let chars = text.chars().count();
-    ui.success(format!("Copied selection ({chars} chars)"));
 }
 
 fn apply_scrollbar_offset(id: ScrollId, new_offset: usize, ui: &mut UiState) {
@@ -142,6 +142,13 @@ pub(super) fn handle_scrollbar_click(
 ) {
     if let Some(next_offset) = ui.scrollbar_drag.handle_click(id, geom, row) {
         apply_scrollbar_offset(id, next_offset, ui);
+    }
+}
+
+pub(super) fn begin_selection(ui: &mut UiState, focus: Focus, pos: Position) {
+    if let Some(pane) = pane_selection_rect(ui, focus) {
+        let scroll = ui.selection_scroll(pane);
+        ui.drag_selection.on_down_at(pane, pos, scroll);
     }
 }
 

@@ -370,16 +370,16 @@ async fn test_clicking_nth_image_chip_opens_matching_media_index_and_sidebar_arr
     assert_eq!(ui.focus, Focus::Sidebar);
     assert!(!ui.collapsed_nodes.contains("page-root"));
 
-    // 4. Page Header metadata badges (💬 N and 🖼 N media) are clickable
-    let comment_btn = ui
-        .hitmap
-        .region_of(HitTarget::Button(ButtonId::ToggleComments))
-        .expect("comment metadata badge should be clickable");
-    let media_btn = ui
-        .hitmap
-        .region_of(HitTarget::Button(ButtonId::ImagePreview))
-        .expect("media metadata badge should be clickable");
-    assert!(media_btn.x > comment_btn.x);
+    // 4. Page Header metadata badges (💬 N and 🖼 N media) are clickable. The status bar's
+    //    `C Comments` hint (row 35) also targets ToggleComments, so scan above it.
+    let header_x = |btn| {
+        (0..35u16)
+            .flat_map(|r| (0..140u16).map(move |c| (r, c)))
+            .find(|&(r, c)| ui.hitmap.hit(r, c) == Some(HitTarget::Button(btn)))
+            .map(|(_, c)| c)
+            .expect("metadata badge should be clickable")
+    };
+    assert!(header_x(ButtonId::ImagePreview) > header_x(ButtonId::ToggleComments));
 }
 
 #[tokio::test]
@@ -1276,7 +1276,6 @@ fn regression_m1_drag_selection_highlight_osc52_and_jitter_threshold() {
             ui::draw(f, &mut app, &mut ui);
         })
         .unwrap();
-    ui.last_frame_buf = Some(terminal.backend().buffer().clone());
 
     let lay = ui
         .canvas_block_layouts
@@ -1317,14 +1316,13 @@ fn regression_m1_drag_selection_highlight_osc52_and_jitter_threshold() {
     );
     assert!(ui.pending_osc52.is_none());
 
-    // 2. Dragging >= 2 cells across text highlights cells & copies via OSC 52 on release!
+    // 2. Dragging >= 2 cells across text highlights cells while the drag is active.
     ui.block_editor = None;
     terminal
         .draw(|f| {
             ui::draw(f, &mut app, &mut ui);
         })
         .unwrap();
-    ui.last_frame_buf = Some(terminal.backend().buffer().clone());
 
     let hit2 = ui.hitmap.hit(row, start_col).expect("paragraph hit 2");
     dispatch(
@@ -1356,7 +1354,7 @@ fn regression_m1_drag_selection_highlight_osc52_and_jitter_threshold() {
         .modifier
         .contains(Modifier::REVERSED));
 
-    // Release -> extracts text, populates OSC 52, and shows toast "Copied selection (N chars)"
+    // Release -> commits a persistent `Selected` highlight; nothing is copied until Ctrl+C / y.
     dispatch(
         Action::MouseUp {
             col: start_col + 8,
@@ -1365,17 +1363,263 @@ fn regression_m1_drag_selection_highlight_osc52_and_jitter_threshold() {
         &mut app,
         &mut ui,
     );
-    assert!(!ui.drag_selection.is_active());
-    let osc = ui
-        .pending_osc52
-        .as_deref()
-        .expect("OSC 52 sequence must be queued");
-    assert!(osc.contains("]52;c;"), "unexpected OSC 52: {osc}");
+    assert!(ui.drag_selection.has_selection());
+    assert!(ui.pending_osc52.is_none(), "mouse-up must not auto-copy");
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    assert!(terminal.backend().buffer()[(start_col + 2, row)]
+        .modifier
+        .contains(Modifier::REVERSED));
+}
+
+fn draw_test_frame(terminal: &mut Terminal<TestBackend>, app: &mut AppState, ui: &mut UiState) {
+    terminal
+        .draw(|f| {
+            ui::draw(f, app, ui);
+        })
+        .unwrap();
+}
+
+/// Drags across the first 9 cells of paragraph 0 and releases; returns `(start_col, row)`.
+fn select_first_paragraph(
+    terminal: &mut Terminal<TestBackend>,
+    app: &mut AppState,
+    ui: &mut UiState,
+) -> (u16, u16) {
+    ui.block_editor = None;
+    draw_test_frame(terminal, app, ui);
+    let lay = ui
+        .canvas_block_layouts
+        .iter()
+        .find(|l| l.block_id == "blk-p-0")
+        .cloned()
+        .expect("paragraph 0 layout");
+    let (col, row) = (lay.first_text_x, lay.first_screen_row);
+    let target = ui.hitmap.hit(row, col).expect("paragraph hit");
+    dispatch(Action::MouseClick { target, col, row }, app, ui);
+    dispatch(Action::MouseDrag { col: col + 8, row }, app, ui);
+    draw_test_frame(terminal, app, ui);
+    dispatch(Action::MouseUp { col: col + 8, row }, app, ui);
+    assert!(ui.drag_selection.has_selection());
+    (col, row)
+}
+
+#[test]
+fn drag_selection_persists_until_explicit_copy_or_clear() {
+    use bitefoundry_tui_mouse::encode_osc52;
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use ratatui::style::Modifier;
+
+    use crate::ui::{event::resolve_key_with_leader, overlays::OverlayKind};
+
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    let (mut app, mut ui) = make_test_app_and_ui();
+    ui.focus = Focus::Canvas;
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    let (col, row) = select_first_paragraph(&mut terminal, &mut app, &mut ui);
+    let expected = ui.drag_selection.selected_text().expect("selected text");
+    assert_eq!(expected, "Paragraph");
+    assert!(ui.pending_osc52.is_none());
+
+    // Ctrl+C copies (OSC 52 + toast) instead of quitting, even with the block editor open.
+    assert!(ui.block_editor.is_some());
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let act = resolve_key_with_leader(ctrl_c, &mut ui, false);
+    assert_eq!(act, Some(Action::CopyDragSelection));
+    assert!(!dispatch(act.unwrap(), &mut app, &mut ui));
+    assert_eq!(ui.pending_osc52.take(), Some(encode_osc52(&expected)));
+    assert!(ui
+        .toasts
+        .latest()
+        .is_some_and(|t| t.message == "Copied selection (9 chars)"));
+    assert!(ui.drag_selection.has_selection());
+
+    // `y` types into the open block editor, but copies in read mode.
+    let y = resolve_key_with_leader(key(KeyCode::Char('y')), &mut ui, false);
+    assert_eq!(y, Some(Action::Input('y')));
+    ui.block_editor = None;
+    let y = resolve_key_with_leader(key(KeyCode::Char('y')), &mut ui, false);
+    assert_eq!(y, Some(Action::CopyDragSelection));
+    dispatch(y.unwrap(), &mut app, &mut ui);
+    assert_eq!(ui.pending_osc52.take(), Some(encode_osc52(&expected)));
+
+    // Esc clears the highlight and is consumed; the next Esc falls through.
+    let esc = resolve_key_with_leader(key(KeyCode::Esc), &mut ui, false);
+    assert_eq!(esc, Some(Action::ClearDragSelection));
+    dispatch(esc.unwrap(), &mut app, &mut ui);
+    assert!(!ui.drag_selection.has_selection());
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    assert!(!terminal.backend().buffer()[(col + 2, row)]
+        .modifier
+        .contains(Modifier::REVERSED));
+    let esc = resolve_key_with_leader(key(KeyCode::Esc), &mut ui, false);
+    assert_ne!(esc, Some(Action::ClearDragSelection));
+
+    // A new click, opening an overlay, or switching pages drops the selection.
+    select_first_paragraph(&mut terminal, &mut app, &mut ui);
+    let target = ui.hitmap.hit(row, col).expect("paragraph hit");
+    dispatch(Action::MouseClick { target, col, row }, &mut app, &mut ui);
+    assert!(!ui.drag_selection.has_selection());
+
+    select_first_paragraph(&mut terminal, &mut app, &mut ui);
+    dispatch(Action::OpenOverlay(OverlayKind::Help), &mut app, &mut ui);
+    assert!(!ui.drag_selection.has_selection());
+    ui.overlays.clear();
+
+    select_first_paragraph(&mut terminal, &mut app, &mut ui);
+    app.open_page("page-child", &mut ui, true);
+    assert!(!ui.drag_selection.has_selection());
+}
+
+#[test]
+fn drag_selection_copies_rows_scrolled_offscreen_and_edge_scrolls() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    ui.focus = Focus::Canvas;
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    let lay = ui
+        .canvas_block_layouts
+        .iter()
+        .find(|l| l.block_id == "blk-p-0")
+        .cloned()
+        .expect("paragraph 0 layout");
+    let (col, row) = (lay.first_text_x, lay.first_screen_row);
+    let target = ui.hitmap.hit(row, col).expect("paragraph hit");
+    dispatch(Action::MouseClick { target, col, row }, &mut app, &mut ui);
+    ui.block_editor = None;
+    dispatch(
+        Action::MouseDrag {
+            col: col + 8,
+            row: row + 1,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(ui.drag_selection.is_active());
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+
+    let screen = format!("{:?}", terminal.backend().buffer());
     assert!(
-        ui.toasts
-            .latest()
-            .is_some_and(|t| t.message.starts_with("Copied selection (")),
-        "expected 'Copied selection (N chars)' toast"
+        screen.contains("Paragraph line number 0 "),
+        "paragraph 0 visible before scroll"
+    );
+
+    // Wheel-scroll while dragging until paragraph 0 leaves the viewport.
+    let pane = ui.drag_selection.pane().expect("selection pane");
+    let delta = (row - pane.y + 2) as i16;
+    let scroll = Action::MouseScroll {
+        delta,
+        column: col,
+        row,
+    };
+    dispatch(scroll, &mut app, &mut ui);
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    let screen = format!("{:?}", terminal.backend().buffer());
+    assert!(
+        !screen.contains("Paragraph line number 0 "),
+        "paragraph 0 still visible"
+    );
+
+    // Dragging past the pane's bottom edge auto-scrolls the canvas by one row.
+    let before = ui.canvas_scroll;
+    let below = Action::MouseDrag {
+        col: col + 8,
+        row: pane.bottom(),
+    };
+    dispatch(below, &mut app, &mut ui);
+    assert_eq!(ui.canvas_scroll, before + 1);
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+
+    dispatch(
+        Action::MouseUp {
+            col: col + 8,
+            row: pane.bottom(),
+        },
+        &mut app,
+        &mut ui,
+    );
+    let text = ui.drag_selection.selected_text().expect("selected text");
+    assert!(text.starts_with("Paragraph line number 0"), "{text}");
+    assert!(text.contains("Paragraph line number 1"), "{text}");
+    assert!(ui.pending_osc52.is_none());
+}
+
+#[test]
+fn status_bar_left_hints_are_clickable() {
+    use ratatui::buffer::Buffer;
+
+    use crate::ui::overlays::OverlayKind;
+
+    fn hint_x(buf: &Buffer, row: u16, label: &str) -> u16 {
+        let cells: Vec<&str> = (0..buf.area.width)
+            .map(|x| buf[(x, row)].symbol())
+            .collect();
+        let n = label.chars().count();
+        let x = (0..cells.len() - n).find(|&x| cells[x..x + n].concat() == label);
+        x.unwrap_or_else(|| panic!("{label} not rendered")) as u16
+    }
+
+    let (mut app, mut ui) = make_test_app_and_ui();
+    ui.focus = Focus::Canvas;
+    let mut terminal = Terminal::new(TestBackend::new(200, 36)).unwrap();
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    let row = 35;
+    let page_hints = [
+        ("Ctrl+M Src", ButtonId::ToggleEditorMode),
+        ("a Append", ButtonId::QuickAppend),
+        ("e Full Edit", ButtonId::EditPage),
+        ("n New", ButtonId::NewChildPage),
+        ("C Comments", ButtonId::ToggleComments),
+        ("Ctrl+K Find", ButtonId::CommandPalette),
+        ("? Help", ButtonId::Help),
+    ];
+    for (label, btn) in page_hints {
+        let x = hint_x(terminal.backend().buffer(), row, label);
+        let last = x + label.len() as u16 - 1;
+        for col in [x, last] {
+            assert_eq!(
+                ui.hitmap.hit(row, col),
+                Some(HitTarget::Button(btn)),
+                "{label}"
+            );
+        }
+    }
+    let x = hint_x(terminal.backend().buffer(), row, "? Help");
+    let target = ui.hitmap.hit(row, x).unwrap();
+    dispatch(
+        Action::MouseClick {
+            target,
+            col: x,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert!(matches!(ui.overlays.last(), Some(o) if o.kind() == OverlayKind::Help));
+
+    ui.overlays.clear();
+    app.open_database("db-1", &mut ui, false);
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    let x = hint_x(terminal.backend().buffer(), row, "2 Board");
+    let target = ui.hitmap.hit(row, x).unwrap();
+    assert_eq!(target, HitTarget::DbViewTab(DatabaseViewMode::Board));
+    dispatch(
+        Action::MouseClick {
+            target,
+            col: x,
+            row,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(ui.db_view_mode, DatabaseViewMode::Board);
+    let x = hint_x(terminal.backend().buffer(), row, "f Filter");
+    assert_eq!(
+        ui.hitmap.hit(row, x),
+        Some(HitTarget::Button(ButtonId::DbFilter))
     );
 }
 

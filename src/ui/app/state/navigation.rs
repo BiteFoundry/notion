@@ -113,6 +113,7 @@ impl AppState {
         ui.selected_block = 0;
         ui.canvas_scroll = 0;
         ui.canvas_follow_selected = false;
+        ui.drag_selection.clear();
 
         if let Ok(Some(cached)) = self.storage.load_page_detail(&self.workspace_id, page_id) {
             self.active_page_detail = Some(cached);
@@ -178,6 +179,7 @@ impl AppState {
         }
         self.set_active_database_id(Some(database_id.to_string()));
         ui.db_selected_row = 0;
+        ui.drag_selection.clear();
         ui.db_board_col = 0;
         ui.db_board_row = 0;
         ui.canvas_scroll = 0;

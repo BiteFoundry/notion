@@ -9,7 +9,7 @@ use crate::ui::{
     overlays::OverlayKind,
 };
 
-use super::super::pane_selection_rect;
+use super::super::begin_selection;
 
 pub(super) fn handle_pane_divider_click(id: DividerId, col: u16, ui: &mut UiState) {
     let current_w = match id {
@@ -36,9 +36,7 @@ pub(super) fn handle_pane_click(
     app: &mut AppState,
     ui: &mut UiState,
 ) {
-    if let Some(pane_rect) = pane_selection_rect(ui, focus) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, focus, click_pos);
     if focus != Focus::Canvas && ui.block_editor.is_some() {
         app.commit_and_sync_block_editor(ui, true);
     }
@@ -59,9 +57,7 @@ pub(super) fn handle_sidebar_row_click(
     ui.sidebar_selected = idx;
 
     if alt_held {
-        if let Some(pane_rect) = pane_selection_rect(ui, Focus::Sidebar) {
-            ui.drag_selection.on_down(pane_rect, click_pos);
-        }
+        begin_selection(ui, Focus::Sidebar, click_pos);
         return false;
     }
 
@@ -98,9 +94,7 @@ pub(super) fn handle_sidebar_row_click(
         }
     }
 
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Sidebar) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, Focus::Sidebar, click_pos);
     dispatch(Action::Activate, app, ui)
 }
 
@@ -125,9 +119,7 @@ pub(super) fn handle_db_row_click(
     ui: &mut UiState,
 ) -> bool {
     let kind = ui.mouse_clicks.record(click_pos);
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, Focus::Canvas, click_pos);
     ui.focus = Focus::Canvas;
     ui.db_selected_row = idx;
     if kind.is_double() {
@@ -143,9 +135,7 @@ pub(super) fn handle_db_board_column_click(
     app: &mut AppState,
     ui: &mut UiState,
 ) {
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, Focus::Canvas, click_pos);
     ui.focus = Focus::Canvas;
     ui.db_board_col = col_idx;
     ui.db_board_row = 0;
@@ -166,9 +156,7 @@ pub(super) fn handle_db_board_card_click(
     ui.db_board_row = row_idx;
 
     if alt_held {
-        if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-            ui.drag_selection.on_down(pane_rect, click_pos);
-        }
+        begin_selection(ui, Focus::Canvas, click_pos);
         if kind.is_double() {
             ui.drag_selection.clear();
             return dispatch(Action::Activate, app, ui);
