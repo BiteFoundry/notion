@@ -16,7 +16,7 @@ use crate::{
         self,
         action::{dispatch, Action},
         app::{AppState, CanvasView, Focus, UiMsg, UiState},
-        hitmap::{ButtonId, HitTarget},
+        hitmap::{ButtonId, HitTarget, ScrollId},
         overlays::{image_preview::ImagePreviewOverlay, Overlay, OverlayOutcome},
     },
 };
@@ -26,6 +26,18 @@ fn test_mouse_scroll_routes_by_hovered_pane_sidebar_canvas_database_and_comments
     let (mut app, mut ui) = make_test_app_and_ui();
     ui.focus = Focus::Canvas;
     ui.comments_drawer_open = true;
+    app.pages.extend(
+        (0..40)
+            .map(|i| NotionPage {
+                id: format!("wheel-{i}"),
+                title: format!("Wheel page {i}"),
+                parent_type: "workspace".into(),
+                workspace_id: app.workspace_id.clone(),
+                ..Default::default()
+            })
+            .map(|page| (&page).into()),
+    );
+    app.bump_pages_gen();
 
     let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
     terminal
@@ -38,14 +50,17 @@ fn test_mouse_scroll_routes_by_hovered_pane_sidebar_canvas_database_and_comments
     let before_sidebar = ui.sidebar_selected;
     dispatch(
         Action::MouseScroll {
-            delta: 1,
+            delta: 3,
             column: 5,
             row: 10,
         },
         &mut app,
         &mut ui,
     );
-    assert!(ui.sidebar_selected > before_sidebar);
+    assert_eq!(ui.sidebar_scroll, 3);
+    assert!(!ui.sidebar_follow_selected);
+    assert_eq!(ui.sidebar_selected, before_sidebar);
+    assert_eq!(ui.focus, Focus::Canvas);
     assert_eq!(ui.canvas_scroll, 0);
     assert_eq!(ui.comments_scroll, 0);
 
@@ -75,7 +90,78 @@ fn test_mouse_scroll_routes_by_hovered_pane_sidebar_canvas_database_and_comments
     assert_eq!(ui.comments_scroll, 3);
     assert_eq!(ui.canvas_scroll, 4);
 
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    let sidebar = ui
+        .hitmap
+        .region_of(HitTarget::Pane(Focus::Sidebar))
+        .unwrap();
+    let col = sidebar.right() - 1;
+    let target = ui.hitmap.hit(sidebar.y, col).unwrap();
+    let HitTarget::Scrollbar {
+        id: ScrollId::Sidebar,
+        geom,
+    } = target
+    else {
+        panic!("expected a sidebar scrollbar");
+    };
+    assert_eq!(geom.scroll_offset, 3);
+    dispatch(
+        Action::MouseClick {
+            target,
+            col,
+            row: geom.thumb_top,
+        },
+        &mut app,
+        &mut ui,
+    );
+    dispatch(
+        Action::MouseDrag {
+            col,
+            row: sidebar.bottom() - 1,
+        },
+        &mut app,
+        &mut ui,
+    );
+    assert_eq!(ui.sidebar_scroll, geom.max_scroll());
+    assert_eq!(ui.sidebar_selected, before_sidebar);
+    dispatch(
+        Action::MouseUp {
+            col,
+            row: sidebar.bottom() - 1,
+        },
+        &mut app,
+        &mut ui,
+    );
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    assert!(ui
+        .hitmap
+        .region_of(HitTarget::SidebarRow(geom.content_len - 1))
+        .is_some());
+
+    ui.focus = Focus::Sidebar;
+    dispatch(Action::ScrollTop, &mut app, &mut ui);
+    assert_eq!(ui.sidebar_scroll, 0);
+    terminal
+        .draw(|f| {
+            ui::draw(f, &mut app, &mut ui);
+        })
+        .unwrap();
+    assert!(ui.sidebar_follow_selected);
+    assert!(ui
+        .hitmap
+        .region_of(HitTarget::SidebarRow(ui.sidebar_selected))
+        .is_some());
+
     // 4. Switch to Database View (Table, List, Board)
+    ui.focus = Focus::Canvas;
     app.active_view = CanvasView::Database;
     app.active_database_id = Some("db-1".into());
     ui.comments_drawer_open = false;

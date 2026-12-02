@@ -65,6 +65,7 @@ pub(super) fn try_dispatch(
             }
         }
         Action::GoSidebar => {
+            ui.sidebar_follow_selected = true;
             ui.zoomed_pane = None;
             ui.show_sidebar = true;
             ui.narrow_pane = NarrowPane::Sidebar;
@@ -90,6 +91,9 @@ pub(super) fn try_dispatch(
         Action::ToggleCommentsDrawer => toggle_comments_drawer(app, ui),
         Action::Input(ch) if ui.focus == Focus::Comments => {
             ui.comment_reply_input.push(ch);
+        }
+        Action::Paste(text) if ui.focus == Focus::Comments => {
+            ui.comment_reply_input.push_str(&text);
         }
         Action::Backspace if ui.focus == Focus::Comments => {
             ui.comment_reply_input.pop();
@@ -175,6 +179,7 @@ fn cycle_prev_focus(app: &AppState, ui: &mut UiState) {
 }
 
 fn sidebar_collapse_or_prev_focus(app: &mut AppState, ui: &mut UiState) {
+    ui.sidebar_follow_selected = true;
     if ui.focus == Focus::Sidebar {
         let items = app.sidebar_items_cached(ui);
         if let Some(item) = items.get(ui.sidebar_selected) {
@@ -192,6 +197,7 @@ fn sidebar_collapse_or_prev_focus(app: &mut AppState, ui: &mut UiState) {
 
 fn sidebar_expand_or_next_focus(app: &mut AppState, ui: &mut UiState) {
     if ui.focus == Focus::Sidebar {
+        ui.sidebar_follow_selected = true;
         let items = app.sidebar_items_cached(ui);
         if let Some(item) = items.get(ui.sidebar_selected) {
             if item.collapsible && ui.collapsed_nodes.contains(&item.id) {

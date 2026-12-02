@@ -121,6 +121,7 @@ impl KeyMap {
 
         match key.code {
             KeyCode::Char('?') => Some(KeyCommand::Help),
+            KeyCode::Char(',') => Some(KeyCommand::Settings),
             KeyCode::Char('/') => Some(KeyCommand::Search),
             KeyCode::Char('.') => Some(KeyCommand::OpenContextMenu),
             KeyCode::Char('[') => Some(KeyCommand::ToggleSidebar),

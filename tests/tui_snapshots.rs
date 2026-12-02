@@ -828,6 +828,25 @@ fn snapshot_page_narrow_80x24() {
 }
 
 #[test]
+fn narrow_header_and_footer_preserve_title_and_status_at_60x20() {
+    let mut fx = SnapshotFixture::new();
+    fx.app.nav_stack.push(NavTarget::Page("page-specs".into()));
+    fx.app.syncing = true;
+    fx.ui.zoomed_pane = Some(Focus::Canvas);
+    fx.ui.hover.capture_enabled = false;
+    let status = "Finished syncing 28 pages from the current workspace";
+    fx.ui.success(status);
+
+    let rendered = render_snapshot(&mut fx.app, &mut fx.ui, 60, 20);
+    let mut lines = rendered.lines();
+    let header = lines.next().unwrap();
+    assert!(header.contains("Acme Product HQ"), "{header}");
+    assert!(header.contains("Product Specs"), "{header}");
+    assert!(header.contains("Q4 Launch Plan"), "{header}");
+    assert!(lines.last().unwrap().contains(status), "{rendered}");
+}
+
+#[test]
 fn snapshot_database_table_view_120x36() {
     let mut fx = SnapshotFixture::new();
     fx.app.active_view = CanvasView::Database;

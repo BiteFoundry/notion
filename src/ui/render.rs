@@ -327,15 +327,19 @@ fn draw_status_bar(
     }
 
     let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(5);
-    if ui.is_zoomed() && ui.focus() != Focus::Overlay {
+    if area.width >= 85 && ui.is_zoomed() && ui.focus() != Focus::Overlay {
         right_pills.push((" [z] Unzoom ", ButtonId::ToggleZoom));
     }
-    if !ui.hover.capture_enabled {
+    if area.width >= 68 && !ui.hover.capture_enabled {
         right_pills.push((" [Mouse: OFF] ", ButtonId::ToggleMouseCapture));
     }
-    right_pills.push((" Ctrl+K Cmd ", ButtonId::CommandPalette));
-    right_pills.push((" Ctrl+S WS ", ButtonId::WorkspaceSwitcher));
-    right_pills.push((" Ctrl+, ", ButtonId::Settings));
+    if area.width >= 68 {
+        right_pills.push((" Ctrl+K Cmd ", ButtonId::CommandPalette));
+    }
+    if area.width >= 85 {
+        right_pills.push((" Ctrl+S WS ", ButtonId::WorkspaceSwitcher));
+    }
+    right_pills.push((" , ", ButtonId::Settings));
     let right_w: u16 = right_pills.iter().map(|(l, _)| l.width() as u16).sum();
     let left_w = area.width.saturating_sub(right_w);
 

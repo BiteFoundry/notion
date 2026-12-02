@@ -221,9 +221,13 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
             };
             serve::run(config, auth, client, storage, &host, port, args).await
         }
-        Command::Mcp => {
+        Command::Mcp {
+            read_only,
+            max_output_chars,
+        } => {
             let (auth, client, storage) = open_runtime(&config, workspace_override).await?;
-            crate::mcp::run(config, auth, client, storage).await
+            crate::mcp::run_with_options(config, auth, client, storage, read_only, max_output_chars)
+                .await
         }
         Command::Doctor {
             online,

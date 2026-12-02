@@ -59,6 +59,8 @@ pub struct UiState {
     pub page_refresh_seq: HashMap<String, u64>,
     pub preview_request_seq: u64,
     pub sidebar_selected: usize,
+    pub sidebar_scroll: usize,
+    pub sidebar_follow_selected: bool,
     pub collapsed_nodes: HashSet<String>,
     pub collapsed_gen: u64,
     pub expanded_toggles: HashSet<String>,
@@ -152,6 +154,8 @@ impl UiState {
             page_refresh_seq: HashMap::new(),
             preview_request_seq: 0,
             sidebar_selected: 0,
+            sidebar_scroll: 0,
+            sidebar_follow_selected: true,
             collapsed_nodes: HashSet::new(),
             collapsed_gen: 0,
             expanded_toggles: HashSet::new(),
@@ -230,6 +234,8 @@ impl UiState {
             .as_ref()
             .is_some_and(|ed| ed.is_dirty() || ed.sync_in_flight)
             || self.block_editor.as_ref().is_some_and(|b| b.dirty)
+            || !self.page_sync_in_flight.is_empty()
+            || !self.pending_page_sync.is_empty()
     }
 
     pub fn info(&mut self, msg: impl Into<String>) {

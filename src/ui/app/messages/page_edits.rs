@@ -209,6 +209,10 @@ impl AppState {
     ) {
         ui.tasks.finish("edit", Some(error.clone()));
         ui.page_sync_in_flight.remove(&page_id);
+        let edited_markdown = ui
+            .pending_page_sync
+            .remove(&page_id)
+            .map_or(edited_markdown, |(_, queued, _)| queued);
         let cached = self
             .storage
             .load_page_detail(&self.workspace_id, &page_id)
@@ -229,12 +233,6 @@ impl AppState {
             } else {
                 ed.remote_blocks.clear();
             }
-            ui.error(format!("Sync failed: {error}"));
-        } else if ui
-            .block_editor
-            .as_ref()
-            .is_some_and(|b| b.page_id == page_id)
-        {
             ui.error(format!("Sync failed: {error}"));
         } else {
             self.preserve_failed_page_edit(ui, &page_id, &edited_markdown, &error);

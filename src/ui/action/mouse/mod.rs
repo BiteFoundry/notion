@@ -16,7 +16,7 @@ use crate::{
     },
 };
 
-use super::{dispatch, step_sidebar_selection, Action};
+use super::{dispatch, Action};
 
 pub(super) use click::handle_mouse_click;
 
@@ -57,7 +57,7 @@ pub(super) fn handle_mouse_drag(col: u16, row: u16, app: &mut AppState, ui: &mut
 
     if let Some(new_offset) = ui.scrollbar_drag.update(row) {
         if let Some(id) = ui.scrollbar_drag.active_id() {
-            apply_scrollbar_offset(id, new_offset, app, ui);
+            apply_scrollbar_offset(id, new_offset, ui);
         }
         return;
     }
@@ -110,14 +110,11 @@ fn copy_selection_to_clipboard_and_osc52(text: &str, ui: &mut UiState) {
     ui.success(format!("Copied selection ({chars} chars)"));
 }
 
-fn apply_scrollbar_offset(id: ScrollId, new_offset: usize, app: &AppState, ui: &mut UiState) {
+fn apply_scrollbar_offset(id: ScrollId, new_offset: usize, ui: &mut UiState) {
     match id {
         ScrollId::Sidebar => {
-            let items = app.sidebar_items_cached(ui);
-            if !items.is_empty() {
-                let target = new_offset.min(items.len().saturating_sub(1));
-                ui.sidebar_selected = step_sidebar_selection(&items, target, 0);
-            }
+            ui.sidebar_scroll = new_offset;
+            ui.sidebar_follow_selected = false;
         }
         ScrollId::Canvas => {
             ui.canvas_follow_selected = false;
@@ -141,11 +138,10 @@ pub(super) fn handle_scrollbar_click(
     id: ScrollId,
     geom: ScrollbarGeom,
     row: u16,
-    app: &AppState,
     ui: &mut UiState,
 ) {
     if let Some(next_offset) = ui.scrollbar_drag.handle_click(id, geom, row) {
-        apply_scrollbar_offset(id, next_offset, app, ui);
+        apply_scrollbar_offset(id, next_offset, ui);
     }
 }
 
@@ -255,8 +251,17 @@ pub(super) fn handle_mouse_scroll(
 
     match target_pane {
         Focus::Sidebar => {
-            let items = app.build_sidebar_items(ui);
-            ui.sidebar_selected = step_sidebar_selection(&items, ui.sidebar_selected, delta);
+            if let Some(pane) = ui.hitmap.region_of(HitTarget::Pane(Focus::Sidebar)) {
+                let max_offset = app
+                    .sidebar_items_cached(ui)
+                    .len()
+                    .saturating_sub(pane.height.into());
+                ui.sidebar_scroll = ui
+                    .sidebar_scroll
+                    .saturating_add_signed(delta.into())
+                    .min(max_offset);
+                ui.sidebar_follow_selected = false;
+            }
         }
         Focus::Comments => {
             let mag = delta.unsigned_abs();

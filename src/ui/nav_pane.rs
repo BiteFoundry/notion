@@ -4,6 +4,7 @@
 //! - Databases quick section
 //! - Recent / Trash
 
+use bitefoundry_tui_chrome::selection_offset as follow_selection_offset;
 use bitefoundry_tui_mouse::{render_scrollbar, ScrollbarGeom, ScrollbarStyle};
 use ratatui::{
     layout::Rect,
@@ -29,7 +30,7 @@ pub fn sidebar_indent_level(depth: usize) -> usize {
 
 pub use crate::ui::chrome::selection_offset;
 
-pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap: &mut HitMap) {
+pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &mut UiState, hitmap: &mut HitMap) {
     let theme = &ui.theme;
     let focused = ui.focus == Focus::Sidebar;
 
@@ -48,6 +49,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
 
     let items = app.sidebar_items_cached(ui);
     if items.is_empty() {
+        ui.sidebar_scroll = 0;
         frame.render_widget(
             Paragraph::new(Span::styled(
                 "  (Syncing workspace...)",
@@ -73,7 +75,13 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
     } else {
         raw_selected
     };
-    let offset = selection_offset(selected, visible_rows, items.len());
+    let offset = if ui.sidebar_follow_selected {
+        follow_selection_offset(selected, items.len(), visible_rows, ui.sidebar_scroll)
+    } else {
+        ui.sidebar_scroll
+            .min(items.len().saturating_sub(visible_rows))
+    };
+    ui.sidebar_scroll = offset;
     let show_scrollbar = items.len() > visible_rows && area.width >= 8;
     let content_w = if show_scrollbar {
         area.width.saturating_sub(1)
@@ -201,9 +209,8 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState, hitmap:
     }
 
     if show_scrollbar {
-        let max_off = items.len().saturating_sub(visible_rows);
         let track = Rect::new(area.right().saturating_sub(1), area.y, 1, area.height);
-        let geom = ScrollbarGeom::new(track, items.len(), visible_rows, offset.min(max_off));
+        let geom = ScrollbarGeom::new(track, items.len(), visible_rows, offset);
         render_scrollbar(
             frame.buffer_mut(),
             geom,

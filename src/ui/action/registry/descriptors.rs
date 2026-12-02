@@ -505,7 +505,7 @@ pub const NOTION_ACTION_DESCRIPTORS: &[ActionDescriptor<NotionActionId, NotionAc
     },
     ActionDescriptor {
         id: NotionActionId::OpenSettings,
-        keys: &["Ctrl+,"],
+        keys: &[",", "Ctrl+,"],
         leader: None,
         chord: None,
         label: "Settings & Palettes",

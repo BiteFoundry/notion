@@ -29,7 +29,7 @@ pub(super) fn handle_overlay_click(
         }
         HitTarget::ThemePickerRow(idx) => handle_theme_picker_row_click(idx, click_pos, app, ui),
         HitTarget::Scrollbar { id, geom } => {
-            handle_scrollbar_click(id, geom, row, app, ui);
+            handle_scrollbar_click(id, geom, row, ui);
             false
         }
         HitTarget::OverlayBody => handle_overlay_body_click(col, row, click_pos, app, ui),

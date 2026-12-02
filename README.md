@@ -5,12 +5,12 @@
 **Read and edit Notion pages, work with database records, and search a synced workspace from the terminal.**
 
 [![npm version](https://img.shields.io/npm/v/%40bitefoundry%2Fnotion?style=flat-square&color=191919)](https://www.npmjs.com/package/@bitefoundry/notion)
-[![platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-24292F?style=flat-square)](docs/NPM.md)
+[![platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-24292F?style=flat-square)](https://github.com/BiteFoundry/notion/blob/master/docs/NPM.md)
 [![Rust & Ratatui](https://img.shields.io/badge/built%20with-Rust%20%2B%20Ratatui-DEA584?style=flat-square&logo=rust)](https://github.com/BiteFoundry/notion/blob/master/Cargo.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-00875A?style=flat-square)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-00875A?style=flat-square)](https://github.com/BiteFoundry/notion/blob/master/LICENSE)
 [![BiteFoundry/notion MCP server](https://glama.ai/mcp/servers/BiteFoundry/notion/badges/score.svg)](https://glama.ai/mcp/servers/BiteFoundry/notion)
 
-[BiteFoundry](https://bitefoundry.dev/#app-notion) · [Engineering Design](docs/design.md) · [Latest release notes](https://github.com/BiteFoundry/notion/releases/latest)
+[BiteFoundry](https://bitefoundry.dev/#app-notion) · [Engineering Design](https://github.com/BiteFoundry/notion/blob/master/docs/design.md) · [Latest release notes](https://github.com/BiteFoundry/notion/releases/latest)
 
 <br />
 
@@ -105,7 +105,7 @@ All TUI shortcuts are driven by a single `NOTION_ACTIONS` registry (press `?` in
 | `/` / `Ctrl+K` / `Ctrl+P` | Search Workspace / Quick Find & Command Palette (FTS5 search + workspace commands) | Global |
 | `Ctrl+F` / `Ctrl+R` | File Picker (`zoxide`) / Sync Workspace Now | Global |
 | `Ctrl+T` / `T` | **Live-Preview Theme Picker** (14 built-in + custom `.toml` themes, `/` filter, `Esc` revert) | Global |
-| `Ctrl+S` / `Ctrl+,` / `?` / `Ctrl+Q` | Switch Workspace / Settings / Keyboard Shortcuts Help / Quit Notion | Global |
+| `Ctrl+S` / `, Ctrl+,` / `?` / `Ctrl+Q` | Switch Workspace / Settings / Keyboard Shortcuts Help / Quit Notion | Global |
 
 ### Themes, ASCII Icons & Customization
 
@@ -190,7 +190,7 @@ curl -H "Authorization: Bearer $API_TOKEN" "http://127.0.0.1:8791/api/v1/search?
 
 `/api/v1/*` always needs a key: pass `--api-key` or set `NOTION_SERVE_API_KEY`, otherwise a random key is generated for the run and printed once to stderr (`--allow-keyless` turns it off on loopback binds). Browsers are locked out by default: there are no CORS headers unless you pass `--cors-origin <origin>`, and requests with a foreign `Host` header are rejected (`--allowed-host <name>` adds one).
 
-Full endpoint catalog and OpenAPI schema: **[docs/API.md](docs/API.md)** · **[docs/openapi.yaml](docs/openapi.yaml)**.
+Full endpoint catalog and OpenAPI schema: **[docs/API.md](https://github.com/BiteFoundry/notion/blob/master/docs/API.md)** · **[docs/openapi.yaml](https://github.com/BiteFoundry/notion/blob/master/docs/openapi.yaml)**.
 
 ### MCP Server (`notion mcp` — 20 Tools)
 
@@ -201,15 +201,22 @@ Exposes 20 Notion tools: `whoami`, `list_workspaces`, `list_users`, `search_page
   "mcpServers": {
     "notion": {
       "command": "notion",
-      "args": ["mcp"]
+      "args": ["mcp", "--read-only"]
     }
   }
 }
 ```
 
-Full tool catalog and argument schemas: **[docs/MCP.md](docs/MCP.md)** · Engineering design: **[docs/design.md](docs/design.md)** · npm packaging details: **[docs/NPM.md](docs/NPM.md)**.
+Full tool catalog and argument schemas: **[docs/MCP.md](https://github.com/BiteFoundry/notion/blob/master/docs/MCP.md)** · Engineering design: **[docs/design.md](https://github.com/BiteFoundry/notion/blob/master/docs/design.md)** · npm packaging details: **[docs/NPM.md](https://github.com/BiteFoundry/notion/blob/master/docs/NPM.md)**.
 
 ---
+
+## Security & Privacy
+
+- Notion credentials use the OS keyring when available. In headless environments, the fallback is a local `credentials.json` file with owner-only permissions on Unix. Keep that file private.
+- Synced workspace content lives in a local SQLite cache under the Notion data directory. Keep the cache and downloaded attachments private.
+- Run `notion mcp --read-only` to hide write tools and reject calls to them. Tool output uses a 120,000-character truncation budget by default. Set `--max-output-chars <usize>` to change it.
+- The HTTP API binds to loopback by default and requires an API key for `/api/v1/*`. Pass `--allow-keyless` only for trusted local clients.
 
 ## `@bitefoundry` Enterprise Terminal Suite
 
@@ -220,6 +227,8 @@ Full tool catalog and argument schemas: **[docs/MCP.md](docs/MCP.md)** · Engine
 | [`@bitefoundry/onenote`](https://github.com/BiteFoundry/onenote) | `onenote` | Microsoft OneNote (Notebooks, Sections & Pages) | TUI · CLI · HTTP · MCP |
 | [`@bitefoundry/sharepoint`](https://github.com/BiteFoundry/sharepoint) | `sharepoint`, `bitefoundry-onedrive` | Microsoft SharePoint & OneDrive (Sites, Libraries & Lists) | TUI · CLI · HTTP · MCP |
 | [`@bitefoundry/atlassian`](https://github.com/BiteFoundry/atlassian) | `atlassian`, `confluence`, `conf` | Atlassian Jira (Kanban, Sprints, JQL) & Confluence Wiki | TUI · CLI · HTTP · MCP |
+| [`@bitefoundry/gdocs`](https://github.com/BiteFoundry/google) | `gdocs` | Google Docs (Documents) | TUI · CLI · HTTP · MCP |
+| [`@bitefoundry/linear`](https://github.com/BiteFoundry/linear) | `linear` | Linear (Issues, Cycles & Projects) | TUI · CLI · HTTP · MCP |
 | **`@bitefoundry/notion`** *(this repo)* | `notion` | Notion (Editorial Pages, Interactive Blocks & Databases) | TUI · CLI · HTTP · MCP |
 | [`@bitefoundry/obsidian`](https://github.com/BiteFoundry/obsidian) | `bitefoundry-obsidian` | Obsidian (Local Vaults, Backlinks & Interactive Knowledge Graph) | TUI · CLI · HTTP · MCP |
 

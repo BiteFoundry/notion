@@ -279,7 +279,8 @@ pub(super) async fn handle_doctor_cmd(
     let ws_id = auth.active_workspace_id().await;
     let cred = auth.current_credential().await;
     let db_file = config::db_path(Some(&ws_id));
-    let storage_ok = Storage::open(&db_file).is_ok();
+    let sqlite_error = Storage::open(&db_file).err().map(|err| format!("{err:#}"));
+    let db_on_network_fs = bitefoundry_sqlite::is_network_filesystem(&db_file);
     let caps = img_preview::detect_graphics_caps(config.image_protocol);
 
     let online_probe = if online {
@@ -299,7 +300,10 @@ pub(super) async fn handle_doctor_cmd(
         "config_file": config::config_file_path(),
         "data_dir": config::data_dir(),
         "db_path": db_file,
-        "sqlite_ok": storage_ok,
+        "sqlite_ok": sqlite_error.is_none(),
+        "sqlite_error": sqlite_error,
+        "db_on_network_fs": db_on_network_fs,
+        "db_journal_mode_hint": db_on_network_fs.then_some("DELETE"),
         "api_base_url": config.effective_api_base_url(),
         "active_workspace": ws_name,
         "workspace_id": ws_id,
@@ -320,8 +324,15 @@ pub(super) async fn handle_doctor_cmd(
         println!(
             "  SQLite DB:      {} (ok: {})",
             db_file.display(),
-            storage_ok
+            sqlite_error.is_none()
         );
+        if let Some(err) = sqlite_error {
+            println!("  SQLite error:   {}", sanitize_terminal_inline(&err));
+        }
+        println!("  DB on network filesystem: {db_on_network_fs}");
+        if db_on_network_fs {
+            println!("  SQLite journal: DELETE (safe rollback journal for network filesystems)");
+        }
         println!(
             "  Workspace:      {} ({})",
             sanitize_terminal_inline(&ws_name),

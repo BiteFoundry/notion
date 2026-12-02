@@ -32,7 +32,7 @@ pub(in crate::ui::action) fn handle_mouse_click(
 
     match target {
         HitTarget::PaneDivider(id) => chrome::handle_pane_divider_click(id, col, ui),
-        HitTarget::Scrollbar { id, geom } => handle_scrollbar_click(id, geom, row, app, ui),
+        HitTarget::Scrollbar { id, geom } => handle_scrollbar_click(id, geom, row, ui),
         HitTarget::Pane(focus) => chrome::handle_pane_click(focus, click_pos, app, ui),
         HitTarget::SidebarWorkspaceRoot => {
             chrome::handle_pane_click(Focus::Sidebar, click_pos, app, ui);
