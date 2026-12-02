@@ -14,6 +14,7 @@ mod tests;
 
 /// Canonical summary emitted when background polling is retrying after transient errors.
 pub const POLL_RETRY_SUMMARY: &str = "retrying";
+pub(crate) const NOT_SIGNED_IN_SUMMARY: &str = "Not signed in";
 
 /// Result of checking or applying a GitHub Release self-update.
 pub use bitefoundry_runtime::updater::UpdateCheckResult;

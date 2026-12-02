@@ -539,10 +539,16 @@ pub struct HelpOverlay;
 
 impl HelpOverlay {
     pub fn draw(&self, frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut HitMap) {
+        let ascii = ui.icons.is_ascii();
         let cfg = HelpModalConfig {
-            title: "@bitefoundry/notion · Keyboard Shortcuts · Esc Close",
+            title: if ascii {
+                "@bitefoundry/notion | Keyboard Shortcuts | Esc Close"
+            } else {
+                "@bitefoundry/notion · Keyboard Shortcuts · Esc Close"
+            },
             scroll: 0,
             two_column: true,
+            ascii,
         };
         let rect = render_help_modal(
             frame.buffer_mut(),

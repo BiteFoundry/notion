@@ -246,6 +246,29 @@ fn draw_status_bar(
 ) {
     let theme = &ui.theme;
     let bg = theme.bg_header;
+    let is_ascii = ui.icons.is_ascii();
+
+    let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(5);
+    if area.width >= 85 && ui.is_zoomed() && ui.focus() != Focus::Overlay {
+        right_pills.push((" [z] Unzoom ", ButtonId::ToggleZoom));
+    }
+    if area.width >= 68 && !ui.hover.capture_enabled {
+        right_pills.push((" [Mouse: OFF] ", ButtonId::ToggleMouseCapture));
+    }
+    if area.width >= 68 {
+        right_pills.push((" Ctrl+K Cmd ", ButtonId::CommandPalette));
+    }
+    if area.width >= 85 {
+        right_pills.push((" Ctrl+S WS ", ButtonId::WorkspaceSwitcher));
+    }
+    let settings_label = if area.width < 68 {
+        " [,] "
+    } else {
+        " , Settings "
+    };
+    right_pills.push((settings_label, ButtonId::Settings));
+    let right_w: u16 = right_pills.iter().map(|(l, _)| l.width() as u16).sum();
+    let left_w = area.width.saturating_sub(right_w);
 
     let mut left_spans: Vec<Span<'static>> = Vec::new();
     if let Some(toast) = ui.toasts.latest() {
@@ -255,8 +278,14 @@ fn draw_status_bar(
             ToastKind::Warning => theme.warning,
             ToastKind::Error => theme.error,
         };
+        let label = format!(" {} ", toast.message);
+        let label = if is_ascii {
+            label.replace('—', "-")
+        } else {
+            label
+        };
         left_spans.push(Span::styled(
-            format!(" {} ", toast.message),
+            label,
             Style::default().bg(bg).fg(fg).add_modifier(Modifier::BOLD),
         ));
     } else if let Some(task) = ui.tasks.first_running() {
@@ -280,7 +309,6 @@ fn draw_status_bar(
             Focus::Overlay => "Overlay",
         };
         let zoomed = ui.is_zoomed() && ui.focus() != Focus::Overlay;
-        let is_ascii = ui.icons.is_ascii();
         let badge = if zoomed {
             if is_ascii {
                 format!(" {spin}{} [{focus_tag} ZOOM] ", ui.icons.zoom)
@@ -304,14 +332,34 @@ fn draw_status_bar(
                 }
             }
         };
-        let mut hints = if is_ascii {
-            raw_hints.replace(" · ", " | ").replace("↑/↓", "Up/Down")
+        let ascii_hints;
+        let raw_hints = if is_ascii {
+            ascii_hints = raw_hints.replace("↑/↓", "Up/Down");
+            ascii_hints.as_str()
         } else {
-            raw_hints.to_string()
+            raw_hints
         };
-        if zoomed {
-            let sep = if is_ascii { " | " } else { " · " };
-            hints = format!("[z] Unzoom{sep}{hints}");
+        let mut remaining = usize::from(left_w).saturating_sub(badge.width());
+        let mut hints = String::new();
+        for hint in zoomed
+            .then_some("[z] Unzoom")
+            .into_iter()
+            .chain(raw_hints.split(" · "))
+        {
+            let sep = if hints.is_empty() {
+                ""
+            } else if is_ascii {
+                " | "
+            } else {
+                " · "
+            };
+            let width = sep.width() + hint.width();
+            if width > remaining {
+                break;
+            }
+            hints.push_str(sep);
+            hints.push_str(hint);
+            remaining -= width;
         }
         left_spans.push(Span::styled(
             badge,
@@ -325,23 +373,6 @@ fn draw_status_bar(
             Style::default().bg(bg).fg(theme.fg_muted),
         ));
     }
-
-    let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(5);
-    if area.width >= 85 && ui.is_zoomed() && ui.focus() != Focus::Overlay {
-        right_pills.push((" [z] Unzoom ", ButtonId::ToggleZoom));
-    }
-    if area.width >= 68 && !ui.hover.capture_enabled {
-        right_pills.push((" [Mouse: OFF] ", ButtonId::ToggleMouseCapture));
-    }
-    if area.width >= 68 {
-        right_pills.push((" Ctrl+K Cmd ", ButtonId::CommandPalette));
-    }
-    if area.width >= 85 {
-        right_pills.push((" Ctrl+S WS ", ButtonId::WorkspaceSwitcher));
-    }
-    right_pills.push((" , ", ButtonId::Settings));
-    let right_w: u16 = right_pills.iter().map(|(l, _)| l.width() as u16).sum();
-    let left_w = area.width.saturating_sub(right_w);
 
     frame.render_widget(
         Paragraph::new(Line::from(left_spans)).style(Style::default().bg(bg)),

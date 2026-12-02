@@ -11,7 +11,7 @@ use ratatui::{
 
 use crate::{
     config::PageWidthMode,
-    models::NotionPageDetail,
+    models::{NotionPageDetail, NOT_SIGNED_IN_SUMMARY},
     ui::{
         app::{AppState, CanvasLinkHit, Focus, UiState},
         hitmap::{DividerId, HitMap, HitTarget, ScrollId},
@@ -113,7 +113,7 @@ fn draw_page_canvas(
         ui.canvas_scroll = 0;
         ui.canvas_block_layouts.clear();
         ui.canvas_link_hits.clear();
-        draw_empty_page_welcome(frame, content_area, &theme);
+        draw_empty_page_welcome(frame, content_area, app, ui);
         return;
     };
 
@@ -450,24 +450,40 @@ fn draw_canvas_scrollbar(
     );
 }
 
-fn draw_empty_page_welcome(frame: &mut Frame, area: Rect, theme: &Theme) {
+fn draw_empty_page_welcome(frame: &mut Frame, area: Rect, app: &AppState, ui: &UiState) {
+    let theme = &ui.theme;
+    let (doc, bullet, dash) = if ui.icons.is_ascii() {
+        (ui.icons.doc, "*", "-")
+    } else {
+        ("📄", "•", "—")
+    };
+    let intro = if app.sync_summary == NOT_SIGNED_IN_SUMMARY {
+        "Not signed in. Run `notion login` in a terminal."
+    } else {
+        "Select a page or database from the Workspace sidebar, or press:"
+    };
     let lines = vec![
         Line::from(""),
         Line::from(Span::styled(
-            "📄  Welcome to @bitefoundry/notion",
+            format!("{doc}  Welcome to @bitefoundry/notion"),
             Style::default()
                 .fg(theme.fg_primary)
                 .add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
-        Line::from(Span::styled(
-            "Select a page or database from the Workspace sidebar, or press:",
-            theme.muted_style(),
+        Line::from(Span::styled(intro, theme.muted_style())),
+        Line::from(format!(
+            "  {bullet} Ctrl+K / Ctrl+P  {dash} Quick Find & Command Palette"
         )),
-        Line::from("  • Ctrl+K / Ctrl+P  — Quick Find & Command Palette"),
-        Line::from("  • Ctrl+S           — Switch Notion Workspace"),
-        Line::from("  • Ctrl+R           — Sync Workspace from Notion API"),
-        Line::from("  • ?                — View all keyboard shortcuts"),
+        Line::from(format!(
+            "  {bullet} Ctrl+S           {dash} Switch Notion Workspace"
+        )),
+        Line::from(format!(
+            "  {bullet} Ctrl+R           {dash} Sync Workspace from Notion API"
+        )),
+        Line::from(format!(
+            "  {bullet} ?                {dash} View all keyboard shortcuts"
+        )),
     ];
     frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), area);
 }

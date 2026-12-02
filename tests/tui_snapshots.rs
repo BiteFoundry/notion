@@ -847,6 +847,35 @@ fn narrow_header_and_footer_preserve_title_and_status_at_60x20() {
 }
 
 #[test]
+fn status_bar_keeps_settings_and_whole_hints_at_supported_widths() {
+    let mut fx = SnapshotFixture::new();
+    fx.ui.icons = bitefoundry_tui_chrome::IconSet::unicode();
+    fx.ui.hover.capture_enabled = true;
+    let short_hints = "[Page] Click/Enter Edit Block · Ctrl+M Src · a Append";
+    let long_hints = format!("{short_hints} · e Full Edit · n New");
+    let wide_pills = " Ctrl+K Cmd  Ctrl+S WS  , Settings";
+
+    for (width, height, pills, expected_hints) in [
+        (60, 20, " [,]", short_hints),
+        (100, 30, wide_pills, short_hints),
+        (120, 40, wide_pills, long_hints.as_str()),
+    ] {
+        let rendered = render_snapshot(&mut fx.app, &mut fx.ui, width, height);
+        let status = rendered.lines().last().unwrap();
+        let hints = status
+            .strip_suffix(pills)
+            .unwrap_or_else(|| panic!("{status}"));
+        assert_eq!(hints.trim(), expected_hints, "{width}x{height}");
+        assert_eq!(
+            fx.ui.hitmap.hit(height - 1, width - 2),
+            Some(ui::hitmap::HitTarget::Button(
+                ui::hitmap::ButtonId::Settings
+            )),
+        );
+    }
+}
+
+#[test]
 fn snapshot_database_table_view_120x36() {
     let mut fx = SnapshotFixture::new();
     fx.app.active_view = CanvasView::Database;
