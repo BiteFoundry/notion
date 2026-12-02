@@ -279,7 +279,14 @@ pub(super) async fn handle_doctor_cmd(
     let ws_id = auth.active_workspace_id().await;
     let cred = auth.current_credential().await;
     let db_file = config::db_path(Some(&ws_id));
-    let sqlite_error = Storage::open(&db_file).err().map(|err| format!("{err:#}"));
+    // Read-only probe: never create a missing DB or quarantine a corrupt one.
+    let sqlite_error = if db_file.exists() {
+        bitefoundry_sqlite::SqlitePool::open_readonly(&db_file)
+            .err()
+            .map(|err| format!("{err:#}"))
+    } else {
+        None
+    };
     let db_on_network_fs = bitefoundry_sqlite::is_network_filesystem(&db_file);
     let caps = img_preview::detect_graphics_caps(config.image_protocol);
 

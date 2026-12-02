@@ -1023,3 +1023,58 @@ $text = $text.Replace($line, "")
 
     server.abort();
 }
+
+async fn doctor_json(cfg_dir: &std::path::Path, data_dir: &std::path::Path) -> Value {
+    let out = notion_cli_cmd("http://127.0.0.1:9", cfg_dir, data_dir)
+        .args(["doctor", "--json"])
+        .output()
+        .await
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "doctor --json failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+#[tokio::test]
+async fn e2e_doctor_does_not_create_missing_cache_db() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg_dir, data_dir) = (tmp.path().join("cfg"), tmp.path().join("data"));
+
+    let report = doctor_json(&cfg_dir, &data_dir).await;
+    let db = std::path::PathBuf::from(report["db_path"].as_str().unwrap());
+    assert!(db.ends_with("cache.db"), "{}", db.display());
+    assert!(!db.exists(), "doctor created {}", db.display());
+    assert_eq!(report["sqlite_ok"], true);
+    assert!(report["sqlite_error"].is_null());
+}
+
+#[tokio::test]
+async fn e2e_doctor_reports_corrupt_cache_db_without_quarantine() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (cfg_dir, data_dir) = (tmp.path().join("cfg"), tmp.path().join("data"));
+    let db = std::path::PathBuf::from(
+        doctor_json(&cfg_dir, &data_dir).await["db_path"]
+            .as_str()
+            .unwrap(),
+    );
+    let db_dir = db.parent().unwrap();
+    std::fs::create_dir_all(db_dir).unwrap();
+    std::fs::write(&db, [0u8; 4096]).unwrap();
+
+    let report = doctor_json(&cfg_dir, &data_dir).await;
+    assert_eq!(report["sqlite_ok"], false);
+    let err = report["sqlite_error"].as_str().expect("sqlite_error");
+    assert!(err.contains("not a database"), "{err}");
+    assert_eq!(std::fs::read(&db).unwrap(), [0u8; 4096]);
+    let entries: Vec<String> = std::fs::read_dir(db_dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        entries.iter().all(|name| !name.contains(".corrupt-")),
+        "{entries:?}"
+    );
+}
