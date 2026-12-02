@@ -159,6 +159,10 @@ pub enum Action {
     },
     CopyUrlToClipboard(String),
     CopySelectionOrMarkdown,
+    /// Copies the committed mouse drag-text selection (`Ctrl+C` / `y`).
+    CopyDragSelection,
+    /// Drops the committed mouse drag-text selection (`Esc`).
+    ClearDragSelection,
     CopyActiveLink,
     CopyActiveId,
     AttachFormFile(PathBuf),
@@ -208,6 +212,15 @@ pub enum Action {
 
 /// Dispatches an `Action` against `(AppState, UiState)`. Returns `true` if TUI should exit.
 pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
+    let overlays = ui.overlays.len();
+    let quit = dispatch_action(action, app, ui);
+    if ui.overlays.len() > overlays {
+        ui.drag_selection.clear();
+    }
+    quit
+}
+
+fn dispatch_action(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
     if matches!(action, Action::Quit) {
         app.commit_and_sync_block_editor(ui, true);
         app.close_inline_editor_and_flush(ui);
@@ -263,6 +276,17 @@ pub fn dispatch(action: Action, app: &mut AppState, ui: &mut UiState) -> bool {
         }
         Action::MouseMove { col, row } => {
             mouse::handle_mouse_move(col, row, ui);
+            return false;
+        }
+        Action::CopyDragSelection => {
+            if let Some(text) = ui.drag_selection.selected_text() {
+                let msg = format!("Copied selection ({} chars)", text.chars().count());
+                copy_to_clipboard(&text, &msg, ui);
+            }
+            return false;
+        }
+        Action::ClearDragSelection => {
+            ui.drag_selection.clear();
             return false;
         }
         _ => {}

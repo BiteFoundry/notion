@@ -32,6 +32,7 @@ pub(super) fn try_dispatch(
         }
         Action::SetDbViewMode(mode) => {
             ui.db_view_mode = mode;
+            ui.drag_selection.clear();
             app.clamp_db_selection(ui);
             ui.info(format!("Database view: {}", mode.label()));
         }

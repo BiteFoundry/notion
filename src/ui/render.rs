@@ -4,9 +4,7 @@
 use std::time::Instant;
 
 use bitefoundry_tui_chrome::{render_which_key_for_leader, WHICH_KEY_TIMEOUT};
-use bitefoundry_tui_mouse::{
-    divider_hit_rect, render_drag_drop_overlay, render_selection_highlight,
-};
+use bitefoundry_tui_mouse::{divider_hit_rect, render_drag_drop_overlay};
 use ratatui::{
     layout::{Constraint, Direction, Layout, Rect},
     style::{Modifier, Style},
@@ -16,6 +14,7 @@ use ratatui::{
 };
 use unicode_width::UnicodeWidthStr;
 
+use crate::models::DatabaseViewMode;
 use crate::ui::{
     action::{leader_title, NotionActionScope, NOTION_ACTIONS},
     app::{AppState, CanvasView, Focus, NarrowPane, UiState},
@@ -174,17 +173,40 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
     }
     ui.overlays = overlays;
 
-    // Last visual pass: render buffer-based drag text selection highlight if active.
-    if let Some((pane, anchor, cursor)) = ui.drag_selection.active_range() {
-        render_selection_highlight(frame.buffer_mut(), pane, anchor, cursor, Style::default());
-    }
+    ui.hitmap = hitmap;
+    // Last visual pass: snapshot the selected pane's rows and highlight the drag selection.
+    let sel_scroll = ui
+        .drag_selection
+        .pane()
+        .map_or(0, |p| ui.selection_scroll(p));
+    ui.drag_selection
+        .record_and_highlight(frame.buffer_mut(), sel_scroll, Style::default());
 
     if let Some((cx, cy)) = ui.cursor_pos {
         frame.set_cursor_position((cx, cy));
     }
-
-    ui.hitmap = hitmap;
     ui.cursor_pos
+}
+
+/// Clickable target for a left status-bar hint (same action as its key).
+fn status_hint_target(hint: &str) -> Option<HitTarget> {
+    let btn = match hint {
+        "1 Table" => return Some(HitTarget::DbViewTab(DatabaseViewMode::Table)),
+        "2 Board" => return Some(HitTarget::DbViewTab(DatabaseViewMode::Board)),
+        "3 List" => return Some(HitTarget::DbViewTab(DatabaseViewMode::List)),
+        "[z] Unzoom" => ButtonId::ToggleZoom,
+        "Ctrl+M Src" => ButtonId::ToggleEditorMode,
+        "a Append" => ButtonId::QuickAppend,
+        "e Full Edit" => ButtonId::EditPage,
+        "n New" => ButtonId::NewChildPage,
+        "C Comments" => ButtonId::ToggleComments,
+        "Ctrl+K Find" => ButtonId::CommandPalette,
+        "? Help" => ButtonId::Help,
+        "f Filter" => ButtonId::DbFilter,
+        "s Sort" => ButtonId::DbSort,
+        _ => return None,
+    };
+    Some(HitTarget::Button(btn))
 }
 
 fn draw_vertical_divider(
@@ -341,6 +363,7 @@ fn draw_status_bar(
         };
         let mut remaining = usize::from(left_w).saturating_sub(badge.width());
         let mut hints = String::new();
+        let mut hint_x = area.x.saturating_add(badge.width() as u16);
         for hint in zoomed
             .then_some("[z] Unzoom")
             .into_iter()
@@ -357,6 +380,11 @@ fn draw_status_bar(
             if width > remaining {
                 break;
             }
+            if let Some(target) = status_hint_target(hint) {
+                let x = hint_x.saturating_add(sep.width() as u16);
+                hitmap.add_line(x, area.y, hint.width() as u16, target);
+            }
+            hint_x = hint_x.saturating_add(width as u16);
             hints.push_str(sep);
             hints.push_str(hint);
             remaining -= width;

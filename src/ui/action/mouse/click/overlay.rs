@@ -173,7 +173,7 @@ fn start_overlay_body_drag(click_pos: Position, ui: &mut UiState) {
             body_rect.height.saturating_sub(2),
         );
         if inner.width > 0 && inner.height > 0 {
-            ui.drag_selection.on_down(inner, click_pos);
+            ui.drag_selection.on_down_at(inner, click_pos, 0);
         }
     }
 }

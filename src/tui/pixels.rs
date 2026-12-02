@@ -135,7 +135,6 @@ pub(super) fn draw_frame(
         let mut frame = terminal.get_frame();
         ui::draw(&mut frame, app, ui)
     };
-    ui.last_frame_buf = Some(terminal.current_buffer_mut().clone());
 
     let term_size = (ui.term_width, ui.term_height);
     let (desired, desired_payloads) = collect_desired_pixels(app, ui);

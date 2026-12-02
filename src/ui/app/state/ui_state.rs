@@ -7,14 +7,14 @@ use bitefoundry_tui_chrome::{IconSet, LeaderState};
 use bitefoundry_tui_mouse::{
     ClickTracker, DragDropState, DragSelectionState, HoverState, PaneDividerDrag, ScrollbarDrag,
 };
-use ratatui::{buffer::Buffer, layout::Rect};
+use ratatui::layout::Rect;
 
 use crate::{
     config::{AppConfig, DensityMode, PageWidthMode},
     img_preview::{TerminalGraphicsCaps, TerminalImageProtocol},
     models::{DatabaseSortMode, DatabaseViewMode, NotionBlock},
     ui::{
-        hitmap::{DividerId, HitMap, ScrollId},
+        hitmap::{DividerId, HitMap, HitTarget, ScrollId},
         keymap::KeyMap,
         overlays::Overlay,
         theme::Theme,
@@ -100,7 +100,6 @@ pub struct UiState {
     pub divider_drag: PaneDividerDrag<DividerId>,
     pub scrollbar_drag: ScrollbarDrag<ScrollId>,
     pub hover: HoverState,
-    pub last_frame_buf: Option<Buffer>,
     pub mouse_capture_sync_needed: bool,
     pub pending_osc52: Option<String>,
 }
@@ -193,7 +192,6 @@ impl UiState {
             divider_drag: PaneDividerDrag::new(),
             scrollbar_drag: ScrollbarDrag::new(),
             hover: HoverState::new(),
-            last_frame_buf: None,
             mouse_capture_sync_needed: false,
             pending_osc52: None,
         }
@@ -214,6 +212,34 @@ impl UiState {
             Focus::Overlay
         } else {
             self.focus
+        }
+    }
+
+    /// The workspace pane whose rendered origin matches `pane` (none while an overlay is open).
+    pub fn selection_focus(&self, pane: Rect) -> Option<Focus> {
+        if !self.overlays.is_empty() {
+            return None;
+        }
+        [Focus::Sidebar, Focus::Comments, Focus::Canvas]
+            .into_iter()
+            .find(|&f| {
+                self.hitmap
+                    .region_of(HitTarget::Pane(f))
+                    .is_some_and(|r| (r.x, r.y) == (pane.x, pane.y))
+            })
+    }
+
+    /// Logical scroll offset of the drag-selectable `pane` (`0` for overlays / fixed panes).
+    pub fn selection_scroll(&self, pane: Rect) -> usize {
+        match self.selection_focus(pane) {
+            Some(Focus::Sidebar) => self.sidebar_scroll,
+            Some(Focus::Comments) => self.comments_scroll.into(),
+            Some(Focus::Canvas) => self
+                .inline_editor
+                .as_ref()
+                .map_or(self.canvas_scroll, |ed| ed.scroll_y)
+                .into(),
+            _ => 0,
         }
     }
 

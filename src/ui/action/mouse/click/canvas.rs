@@ -12,7 +12,7 @@ use crate::{
     },
 };
 
-use super::super::pane_selection_rect;
+use super::super::begin_selection;
 
 pub(super) fn handle_canvas_block_click(
     idx: usize,
@@ -23,9 +23,7 @@ pub(super) fn handle_canvas_block_click(
     ui: &mut UiState,
 ) -> bool {
     let kind = ui.mouse_clicks.record(click_pos);
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, Focus::Canvas, click_pos);
     ui.focus = Focus::Canvas;
     ui.selected_block = idx;
     let visible = app.visible_blocks(ui);
@@ -78,9 +76,7 @@ pub(super) fn handle_inline_editor_click(
     ui: &mut UiState,
 ) {
     let kind = ui.mouse_clicks.record(click_pos);
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, Focus::Canvas, click_pos);
     ui.focus = Focus::Canvas;
     if let Some(ed) = ui.inline_editor.as_mut() {
         ed.place_cursor_at_screen_pos(col, row);
@@ -100,9 +96,7 @@ pub(super) fn handle_toggle_block_click(
     app: &mut AppState,
     ui: &mut UiState,
 ) -> bool {
-    if let Some(pane_rect) = pane_selection_rect(ui, Focus::Canvas) {
-        ui.drag_selection.on_down(pane_rect, click_pos);
-    }
+    begin_selection(ui, Focus::Canvas, click_pos);
     ui.focus = Focus::Canvas;
     ui.selected_block = idx;
     let clicked_text_region = ui
