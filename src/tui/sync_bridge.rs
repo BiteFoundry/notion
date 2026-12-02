@@ -4,7 +4,7 @@ use tokio::sync::{mpsc, watch};
 use crate::{
     auth::AuthManager,
     config::AppConfig,
-    models::CoreEvent,
+    models::{CoreEvent, NOT_SIGNED_IN_SUMMARY},
     notion::NotionClient,
     storage::Storage,
     sync::{self, FocusTarget, SyncCommand, SyncController},
@@ -105,7 +105,7 @@ async fn run_sync_binding(
     if auth.current_credential().await.is_none() {
         let _ = core_tx.send(CoreEvent::SyncStateChanged {
             busy: false,
-            summary: "Not signed in".to_string(),
+            summary: NOT_SIGNED_IN_SUMMARY.to_string(),
         });
         loop {
             tokio::select! {
@@ -117,6 +117,14 @@ async fn run_sync_binding(
                                 let _ = crate::daemon::ensure_daemon_started(config).await;
                             }
                             return BindingEnd::Switch(auth.active_workspace_id().await);
+                        } else {
+                            let _ = core_tx.send(CoreEvent::SyncError(
+                                "Not signed in — run `notion login` first".to_string(),
+                            ));
+                            let _ = core_tx.send(CoreEvent::SyncStateChanged {
+                                busy: false,
+                                summary: NOT_SIGNED_IN_SUMMARY.to_string(),
+                            });
                         }
                     }
                     Some(_) => {}

@@ -14,6 +14,7 @@ use ratatui::{
     Frame,
 };
 
+use crate::models::NOT_SIGNED_IN_SUMMARY;
 use crate::ui::{
     app::{AppState, CanvasView, Focus, UiState},
     hitmap::{HitMap, HitTarget, ScrollId},
@@ -48,14 +49,17 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &mut UiState, hit
     }
 
     let items = app.sidebar_items_cached(ui);
-    if items.is_empty() {
+    let signed_out = app.sync_summary == NOT_SIGNED_IN_SUMMARY;
+    if items.is_empty() || (signed_out && items.iter().all(|item| item.is_section_header)) {
         ui.sidebar_scroll = 0;
+        let message = if signed_out {
+            "  (Not signed in)"
+        } else {
+            "  (Syncing workspace...)"
+        };
         frame.render_widget(
-            Paragraph::new(Span::styled(
-                "  (Syncing workspace...)",
-                theme.muted_style(),
-            ))
-            .style(Style::default().bg(theme.bg_sidebar)),
+            Paragraph::new(Span::styled(message, theme.muted_style()))
+                .style(Style::default().bg(theme.bg_sidebar)),
             Rect::new(area.x, area.y + 1, area.width, 1),
         );
         return;

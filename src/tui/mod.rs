@@ -31,7 +31,7 @@ use crate::{
     auth::AuthManager,
     config::{AppConfig, ImageProtocolPreference},
     img_preview::{self, TerminalGraphicsCaps},
-    models::CoreEvent,
+    models::{CoreEvent, NOT_SIGNED_IN_SUMMARY},
     notion::NotionClient,
     storage::Storage,
     sync::{FocusTarget, SyncCommand, SyncController},
@@ -184,6 +184,9 @@ pub async fn run_with_options(
         sync_ctrl,
         ui_tx.clone(),
     );
+    if auth.current_credential().await.is_none() {
+        app.sync_summary = NOT_SIGNED_IN_SUMMARY.to_string();
+    }
     app.workspace_id = auth.active_workspace_id().await;
     app.workspace_switch_tx = Some(switch_tx);
     app.load_cached_initial();

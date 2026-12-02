@@ -437,5 +437,68 @@ async fn unauthenticated_tui_has_no_active_spinner_and_zero_idle_wakeups() {
         "next_ui_deadline must be None for true 0% idle CPU when unauthenticated"
     );
 
+    let key = KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL);
+    let action = ui::event::resolve_key_with_leader(key, &mut ui, false).unwrap();
+    ui::action::dispatch(action, &mut app, &mut ui);
+    let response = tokio::time::timeout(Duration::from_secs(1), async {
+        (core_rx.recv().await, core_rx.recv().await)
+    })
+    .await
+    .expect("Ctrl+R should report the missing login immediately");
+    assert!(matches!(
+        response.0,
+        Some(CoreEvent::SyncError(ref message))
+            if message == "Not signed in — run `notion login` first"
+    ));
+    assert!(matches!(
+        response.1,
+        Some(CoreEvent::SyncStateChanged { busy: false, ref summary })
+            if summary == NOT_SIGNED_IN_SUMMARY
+    ));
+
     sync_ctrl.request(SyncCommand::Shutdown);
+}
+
+#[test]
+fn signed_out_welcome_and_help_render_in_ascii() {
+    let (mut app, _, _dir) = crate::ui::app::tests::test_app_and_ui();
+    app.sync_summary = NOT_SIGNED_IN_SUMMARY.into();
+
+    for (width, height) in [(60, 20), (100, 30), (120, 40)] {
+        let mut ui = UiState::from_config_with_options(&app.config, true);
+        let mut terminal =
+            Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
+        let mut render = |app: &mut AppState, ui: &mut UiState| {
+            terminal
+                .draw(|frame| {
+                    ui::draw(frame, app, ui);
+                })
+                .unwrap();
+            terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .map(|cell| cell.symbol())
+                .collect::<String>()
+        };
+
+        let welcome = render(&mut app, &mut ui);
+        assert!(welcome.is_ascii(), "{welcome}");
+        assert!(welcome.contains("Run `notion login`"), "{welcome}");
+        if width >= 80 {
+            assert!(welcome.contains("(Not signed in)"), "{welcome}");
+        }
+
+        app.handle_core_event(
+            &mut ui,
+            CoreEvent::SyncError("Not signed in — run `notion login` first".into()),
+        );
+        let key = KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE);
+        let action = ui::event::resolve_key_with_leader(key, &mut ui, false).unwrap();
+        ui::action::dispatch(action, &mut app, &mut ui);
+        let help = render(&mut app, &mut ui);
+        assert!(help.is_ascii(), "{help}");
+        assert!(help.contains(" | Keyboard Shortcuts | "), "{help}");
+    }
 }
