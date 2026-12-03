@@ -364,7 +364,8 @@ async fn s2_3_destructive_archive_confirm_requires_shift_y_and_standard_quit_acc
 fn quit_confirms_while_a_page_write_is_in_flight_or_queued() {
     let (mut app, mut ui) = make_test_app_and_ui();
     let page = "page-root".to_string();
-    ui.page_sync_in_flight.insert(page.clone());
+    ui.page_sync_in_flight
+        .insert(page.clone(), "in flight".into());
     assert!(!dispatch(Action::QuitConfirm, &mut app, &mut ui));
     assert!(matches!(ui.overlays.pop(), Some(Overlay::Confirm(_))));
 
@@ -376,6 +377,25 @@ fn quit_confirms_while_a_page_write_is_in_flight_or_queued() {
 
     ui.pending_page_sync.clear();
     assert!(dispatch(Action::QuitConfirm, &mut app, &mut ui));
+}
+
+#[tokio::test]
+async fn quitting_with_a_stalled_write_recovers_the_latest_queued_markdown() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    let (_tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let page = "quit-timeout-test".to_owned();
+    ui.page_sync_in_flight.insert(page.clone(), "older".into());
+    ui.pending_page_sync
+        .insert(page, (2, "latest draft".into(), Vec::new()));
+    assert!(dispatch(Action::Quit, &mut app, &mut ui));
+    let error = app
+        .finish_page_edits_on_exit(&mut ui, &mut rx, std::time::Duration::ZERO)
+        .await
+        .unwrap_err()
+        .to_string();
+    let (_, path) = error.split_once("draft saved to ").unwrap();
+    assert_eq!(std::fs::read_to_string(path).unwrap(), "latest draft");
+    std::fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -392,7 +412,8 @@ fn failed_page_write_releases_the_queue_and_keeps_the_inline_draft() {
         .composer
         .text()
         .to_string();
-    ui.page_sync_in_flight.insert(page_id.clone());
+    ui.page_sync_in_flight
+        .insert(page_id.clone(), "in flight".into());
     ui.pending_page_sync
         .insert(page_id.clone(), (2, draft.clone(), Vec::new()));
 

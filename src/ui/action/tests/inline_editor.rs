@@ -756,6 +756,34 @@ async fn test_manual_save_only_sync_confirm_discard_and_undo_save_revert() {
     assert!(ed.is_dirty());
     assert_eq!(ed.sync_status().0, "● Unsaved");
 
+    dispatch(Action::RequestExternalEditor, &mut app, &mut ui);
+    app.finish_external_edit(&mut ui, Err(std::io::Error::other("editor failed")));
+    let ed = ui.inline_editor.as_ref().unwrap();
+    assert_eq!(ed.composer.text(), "Hello AB");
+    assert_eq!(ed.last_synced_markdown, "Hello A");
+    assert!(ui
+        .toasts
+        .latest()
+        .unwrap()
+        .message
+        .contains("editor failed"));
+
+    dispatch(Action::RequestExternalEditor, &mut app, &mut ui);
+    app.finish_external_edit(&mut ui, Ok("Hello AB".into()));
+    assert!(ui.inline_editor.is_none());
+    assert_eq!(ui.page_sync_in_flight.get(&page.id).unwrap(), "Hello AB");
+    assert!(app.open_inline_editor(&mut ui));
+    dispatch(Action::CursorEnd, &mut app, &mut ui);
+    dispatch(Action::Input('C'), &mut app, &mut ui);
+    assert!(dispatch(Action::Quit, &mut app, &mut ui));
+    app.finish_page_edits_on_exit(&mut ui, &mut ui_rx, Duration::from_secs(5))
+        .await
+        .unwrap();
+    assert!(patch_texts
+        .lock()
+        .unwrap()
+        .ends_with(&["Hello AB".into(), "Hello ABC".into()]));
+
     server_handle.abort();
 }
 

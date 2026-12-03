@@ -3,7 +3,7 @@ source: tests/tui_snapshots.rs
 expression: rendered
 ---
  [☰] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan              [/ Find]  [⌘]  [Width: Full]  [Sync]  [? Help]
-  ★ FAVORITES               │                                                            │ 💬  Comments (C to close)
+  ★ FAVORITES               │                                                            │ 💬  Comments (Esc to close)
    ▸ Q4 Launch Plan ★       │  ▸  Q4 Launch Plan ★                                       │
    ■ Q4 Roadmap ★           │  Edited 2025-11-19 14:25  ·  💬  3                          │ Maya Chen 2025-11-19 11:40
   WORKSPACE                 │  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web]       │  Canary latency held at 19ms

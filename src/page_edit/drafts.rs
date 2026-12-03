@@ -31,6 +31,9 @@ impl Draft {
             for child in children {
                 child_payloads.push(child.into_payload()?);
             }
+            if matches!(kind.as_str(), "heading_1" | "heading_2" | "heading_3") {
+                self.payload[&kind]["is_toggleable"] = Value::Bool(true);
+            }
             self.payload[&kind]["children"] = Value::Array(child_payloads);
         }
         Ok(self.payload)

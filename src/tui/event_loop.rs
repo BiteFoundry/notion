@@ -72,8 +72,9 @@ impl TuiLoop {
             self.ui.editor_requested = false;
             let initial_md = self
                 .ui
-                .external_editor_seed
-                .take()
+                .inline_editor
+                .as_ref()
+                .map(|ed| ed.composer.text().to_owned())
                 .or_else(|| {
                     self.app
                         .active_page_detail
@@ -92,17 +93,7 @@ impl TuiLoop {
             );
             self.loop_state.dirty = true;
             self.force_immediate_draw = true;
-            match result {
-                Ok(edited) => {
-                    if edited.trim() != initial_md.trim()
-                        && !edited.trim().is_empty()
-                        && self.app.submit_page_edit_markdown(&mut self.ui, edited)
-                    {
-                        self.ui.info("Syncing edited Markdown to Notion...");
-                    }
-                }
-                Err(err) => self.ui.error(format!("External editor error: {err}")),
-            }
+            self.app.finish_external_edit(&mut self.ui, result);
         }
 
         if self.ui.mouse_capture_sync_needed {

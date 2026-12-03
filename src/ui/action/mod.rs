@@ -419,9 +419,14 @@ fn dispatch_action(action: Action, app: &mut AppState, ui: &mut UiState) -> bool
 }
 
 pub(super) fn open_url_in_browser(url: &str) -> std::io::Result<()> {
+    if !bitefoundry_runtime::is_openable_url(url) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "Unsupported URL",
+        ));
+    }
     #[cfg(test)]
     {
-        let _ = url;
         Ok(())
     }
     #[cfg(not(test))]

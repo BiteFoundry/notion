@@ -29,7 +29,9 @@ impl AppState {
             } else {
                 crate::parser::blocks_to_markdown(base_blocks)
             };
-            if base_md.trim() == edited_markdown.trim() {
+            if base_md.trim() == edited_markdown.trim()
+                && !ui.page_sync_in_flight.contains_key(page_id)
+            {
                 return false;
             }
         }
@@ -46,7 +48,7 @@ impl AppState {
         let known_blocks =
             confirmed.filter(|blocks| !blocks.is_empty() && all_blocks_have_server_ids(blocks));
 
-        if ui.page_sync_in_flight.contains(page_id) {
+        if ui.page_sync_in_flight.contains_key(page_id) {
             ui.pending_page_sync.insert(
                 page_id.to_string(),
                 (next_gen, edited_markdown, known_blocks.unwrap_or_default()),
@@ -58,7 +60,6 @@ impl AppState {
             return false;
         }
 
-        ui.page_sync_in_flight.insert(page_id.to_string());
         ui.pending_page_sync.remove(page_id);
         self.spawn_page_diff_sync(
             ui,
@@ -110,7 +111,7 @@ impl AppState {
 
         self.apply_optimistic_local(&page_id, &edited_markdown);
 
-        if ui.page_sync_in_flight.contains(&page_id) {
+        if ui.page_sync_in_flight.contains_key(&page_id) {
             ui.pending_page_sync.insert(
                 page_id,
                 (next_gen, edited_markdown, known_blocks.unwrap_or_default()),
@@ -118,7 +119,6 @@ impl AppState {
             return true;
         }
 
-        ui.page_sync_in_flight.insert(page_id.clone());
         ui.pending_page_sync.remove(&page_id);
         self.spawn_page_diff_sync(ui, page_id, next_gen, edited_markdown, known_blocks);
         true
@@ -186,6 +186,8 @@ impl AppState {
         let client = self.client.clone();
         let storage = self.storage.clone();
         let ui_tx = self.ui_tx.clone();
+        ui.page_sync_in_flight
+            .insert(page_id.clone(), edited_markdown.clone());
         ui.tasks.begin("edit");
         handle.spawn(async move {
             match crate::cli::op_diff_sync_page_markdown(
@@ -215,6 +217,59 @@ impl AppState {
                 }
             }
         });
+    }
+
+    /// Drain edit completions, including saves queued behind an active write, before runtime exit.
+    pub(crate) async fn finish_page_edits_on_exit(
+        &mut self,
+        ui: &mut UiState,
+        rx: &mut tokio::sync::mpsc::UnboundedReceiver<UiMsg>,
+        wait: std::time::Duration,
+    ) -> anyhow::Result<()> {
+        let mut drafts = ui.page_sync_in_flight.clone();
+        for (page, (_, markdown, _)) in &ui.pending_page_sync {
+            drafts.insert(page.clone(), markdown.clone());
+        }
+        if let Some(ed) = ui.inline_editor.as_ref().filter(|ed| ed.is_dirty()) {
+            drafts.insert(ed.page_id.clone(), ed.composer.text().to_owned());
+        }
+        let deadline = tokio::time::Instant::now() + wait;
+        while !ui.page_sync_in_flight.is_empty() {
+            let Ok(Some(msg)) = tokio::time::timeout_at(deadline, rx.recv()).await else {
+                break;
+            };
+            match &msg {
+                UiMsg::PageEdited {
+                    page_id,
+                    synced_markdown,
+                    ..
+                } => {
+                    if drafts.get(page_id) == Some(synced_markdown)
+                        && !ui.pending_page_sync.contains_key(page_id)
+                    {
+                        drafts.remove(page_id);
+                    }
+                    self.handle_ui_msg(ui, msg);
+                }
+                UiMsg::PageEditFailed { page_id, .. } => {
+                    ui.page_sync_in_flight.remove(page_id);
+                }
+                _ => {}
+            }
+        }
+        if drafts.is_empty() {
+            return Ok(());
+        }
+        let mut notes = Vec::new();
+        for (page, markdown) in drafts {
+            notes.push(
+                match crate::page_edit::save_edit_recovery(&page, &markdown) {
+                    Ok(path) => format!("draft saved to {}", path.display()),
+                    Err(err) => format!("could not save recovery draft for {page}: {err}"),
+                },
+            );
+        }
+        anyhow::bail!("Page edits were not confirmed: {}", notes.join(", "))
     }
 
     pub fn toggle_todo_block(&mut self, block_id: &str, next_checked: bool, ui: &mut UiState) {

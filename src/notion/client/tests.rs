@@ -9,6 +9,130 @@ use crate::{auth::AuthManager, config::AppConfig};
 
 use super::{NotionClient, BLOCK_TREE_CONCURRENCY};
 
+async fn mock_client(router: axum::Router) -> NotionClient {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let cfg = AppConfig {
+        api_base_url: format!("http://{addr}/v1"),
+        ..Default::default()
+    };
+    NotionClient::new(&cfg, AuthManager::from_token(cfg.clone(), "ntn_test")).unwrap()
+}
+
+#[tokio::test]
+async fn create_posts_do_not_replay_after_ambiguous_gateway_errors() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    for path in ["/pages", "/comments"] {
+        for status in [502, 503, 504, 529] {
+            let calls = Arc::new(AtomicUsize::new(0));
+            let count = calls.clone();
+            let router = axum::Router::new().route(
+                &format!("/v1{path}"),
+                axum::routing::post(move || {
+                    let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+                    async move {
+                        axum::http::StatusCode::from_u16(if first { status } else { 200 }).unwrap()
+                    }
+                }),
+            );
+            let client = mock_client(router).await;
+            let err = client
+                .request_json(reqwest::Method::POST, path, None)
+                .await
+                .unwrap_err();
+            assert_eq!(
+                err.downcast_ref::<super::NotionApiError>().unwrap().status,
+                status
+            );
+            assert_eq!(calls.load(Ordering::SeqCst), 1, "{path} {status}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn page_edit_appends_deep_children_to_returned_parent_ids() {
+    use axum::{extract::Path, routing::patch, Json, Router};
+    use serde_json::{json, Value};
+    let writes = Arc::new(Mutex::new(Vec::new()));
+    let appended = writes.clone();
+    let updated = writes.clone();
+    let client = mock_client(
+        Router::new()
+            .route(
+                "/v1/blocks/{id}",
+                patch(
+                    move |Path(id): Path<String>, Json(body): Json<Value>| async move {
+                        updated.lock().unwrap().push((id.clone(), body));
+                        Json(json!({"id": id, "type": "heading_1"}))
+                    },
+                ),
+            )
+            .route(
+                "/v1/blocks/{id}/children",
+                patch(
+                    move |Path(id): Path<String>, Json(body): Json<Value>| async move {
+                        appended.lock().unwrap().push((id.clone(), body.clone()));
+                        let results: Vec<_> = body["children"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .enumerate()
+                            .map(|(i, value)| {
+                                let mut block = value.clone();
+                                block["id"] = json!(format!("{id}-{i}"));
+                                block
+                            })
+                            .collect();
+                        Json(json!({"results": results}))
+                    },
+                ),
+            ),
+    )
+    .await;
+    let heading = crate::parser::parse_notion_block(
+        &json!({"id": "heading", "type":"heading_1", "heading_1":{"rich_text":[{"plain_text":"Existing"}]}}),
+        "page",
+        None,
+    );
+    crate::page_edit::PageEdit::plan(
+        "page",
+        &[heading],
+        "# Existing\n  - List\n    > ▸ Toggle\n      ### New heading\n        leaf",
+    )
+    .unwrap()
+    .apply(&client, "page")
+    .await
+    .unwrap();
+    let writes = writes.lock().unwrap();
+    assert_eq!(writes.len(), 4);
+    assert_eq!(
+        writes[0],
+        (
+            "heading".into(),
+            json!({"heading_1":{"is_toggleable":true}})
+        )
+    );
+    for (index, (parent, ty)) in [("heading", "bulleted_list_item"), ("heading-0", "toggle")]
+        .iter()
+        .enumerate()
+    {
+        let (id, body) = &writes[index + 1];
+        assert_eq!(id, parent);
+        let child = &body["children"][0];
+        assert_eq!(child["type"], *ty);
+        assert!(child[*ty].get("children").is_none());
+    }
+    let (parent, body) = &writes[3];
+    assert_eq!(parent, "heading-0-0");
+    let heading = &body["children"][0]["heading_3"];
+    assert_eq!(heading["is_toggleable"], true);
+    assert_eq!(
+        heading["children"][0]["paragraph"]["rich_text"][0]["text"]["content"],
+        "leaf"
+    );
+}
+
 #[test]
 fn test_parse_retry_after_preserves_values_over_120s_and_http_date() {
     let now = chrono::DateTime::parse_from_rfc3339("2026-11-20T10:00:00Z")

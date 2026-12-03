@@ -21,6 +21,42 @@ use crate::{
     },
 };
 
+#[tokio::test]
+async fn download_uses_block_id_to_refresh_a_cached_attachment() {
+    use axum::{routing::get, Json, Router};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let fresh = format!("{base}/fresh");
+    let router = Router::new()
+        .route(
+            "/blocks/blk-img-1",
+            get(move || async move {
+                Json(serde_json::json!({"id":"blk-img-1","type":"file","file":{
+                    "type":"file","file":{"url":fresh},"name":"attachment.txt"
+                }}))
+            }),
+        )
+        .route("/fresh", get(|| async { "attachment contents" }))
+        .route(
+            "/expired",
+            get(|| async { axum::http::StatusCode::FORBIDDEN }),
+        );
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let (mut app, mut ui) = make_test_app_and_ui();
+    app.client = app.client.clone().with_base_url(base.clone());
+    let dir = tempfile::tempdir().unwrap();
+    app.config.download_dir = dir.path().display().to_string();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    app.ui_tx = tx;
+    app.active_page_detail.as_mut().unwrap().media[0].url = format!("{base}/expired");
+    dispatch(Action::DownloadMedia(0), &mut app, &mut ui);
+    assert!(matches!(rx.recv().await.unwrap(), UiMsg::TaskDone { .. }));
+    assert_eq!(
+        std::fs::read(dir.path().join("attachment.txt")).unwrap(),
+        b"attachment contents"
+    );
+}
+
 #[test]
 fn test_mouse_scroll_routes_by_hovered_pane_sidebar_canvas_database_and_comments() {
     let (mut app, mut ui) = make_test_app_and_ui();
@@ -1417,6 +1453,8 @@ fn drag_selection_persists_until_explicit_copy_or_clear() {
 
     let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
     let (mut app, mut ui) = make_test_app_and_ui();
+    // The selected row itself uses REVERSED in monochrome, masking the drag highlight.
+    ui.theme = crate::ui::theme::Theme::clean_dark();
     ui.focus = Focus::Canvas;
     let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
     let (col, row) = select_first_paragraph(&mut terminal, &mut app, &mut ui);

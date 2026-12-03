@@ -251,6 +251,10 @@ pub async fn run_with_options(
         }
     }
 
+    let edits = state
+        .app
+        .finish_page_edits_on_exit(&mut state.ui, &mut state.ui_rx, Duration::from_secs(5))
+        .await;
     state.shutdown();
-    Ok(())
+    edits
 }
