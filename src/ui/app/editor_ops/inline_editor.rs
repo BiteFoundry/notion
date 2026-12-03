@@ -30,7 +30,7 @@ impl AppState {
             .get(&page_id)
             .copied()
             .unwrap_or(current_gen);
-        let in_flight = ui.page_sync_in_flight.contains(&page_id);
+        let in_flight = ui.page_sync_in_flight.contains_key(&page_id);
         let remote_blocks = if !detail.blocks.is_empty()
             && detail
                 .blocks
@@ -59,6 +59,41 @@ impl AppState {
         ui.focus = Focus::Canvas;
         ui.narrow_pane = NarrowPane::Canvas;
         true
+    }
+
+    pub(crate) fn finish_external_edit(
+        &mut self,
+        ui: &mut UiState,
+        result: std::io::Result<String>,
+    ) {
+        let edited = match result {
+            Ok(edited) => edited,
+            Err(err) => {
+                ui.error(format!("External editor error: {err}"));
+                return;
+            }
+        };
+        if let Some(ed) = ui.inline_editor.as_mut() {
+            // An empty external file cancels the edit unless the inline draft was already empty.
+            if edited.trim().is_empty() && !ed.composer.text().trim().is_empty() {
+                return;
+            }
+            // Keep the editor, its confirmed baseline and any conflict through the handoff.
+            if edited.trim() == ed.last_synced_markdown.trim() && !ed.sync_in_flight {
+                ui.canvas_scroll = ed.scroll_y;
+                ui.inline_editor = None;
+                ui.cursor_pos = None;
+                return;
+            }
+            ed.last_sync_error = None;
+            if edited != ed.composer.text() {
+                ed.composer.load_text_cursor_start(&edited);
+                Self::record_inline_mutation(ui);
+            }
+            self.close_inline_editor_and_flush(ui);
+        } else if !edited.trim().is_empty() && self.submit_page_edit_markdown(ui, edited) {
+            ui.info("Syncing edited Markdown to Notion...");
+        }
     }
 
     /// Positions the active `InlinePageEditor` cursor near `block_idx` (preferring an exact
@@ -206,7 +241,13 @@ impl AppState {
         };
         ed.confirm_discard = false;
         let page_id = ed.page_id.clone();
-        if !ed.is_dirty() {
+        let saving_different_text = ui
+            .pending_page_sync
+            .get(&page_id)
+            .map(|(_, md, _)| md)
+            .or_else(|| ui.page_sync_in_flight.get(&page_id))
+            .is_some_and(|md| md != ed.composer.text());
+        if !ed.is_dirty() && !saving_different_text {
             return false;
         }
 
@@ -248,7 +289,7 @@ impl AppState {
         ed.edit_generation = next_gen;
         ui.page_edit_generations.insert(page_id.clone(), next_gen);
 
-        let in_flight = ed.sync_in_flight || ui.page_sync_in_flight.contains(&page_id);
+        let in_flight = ed.sync_in_flight || ui.page_sync_in_flight.contains_key(&page_id);
         let remote_blocks = if overwrite_after_conflict {
             Vec::new()
         } else {
@@ -271,7 +312,6 @@ impl AppState {
             ed.sync_in_flight = true;
             ed.last_sync_error = None;
         }
-        ui.page_sync_in_flight.insert(page_id.clone());
         ui.pending_page_sync.remove(&page_id);
 
         let known = (!remote_blocks.is_empty()).then_some(remote_blocks);

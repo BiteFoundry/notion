@@ -421,7 +421,12 @@ fn download_media(media_idx: usize, app: &mut AppState, ui: &mut UiState) {
             let ui_tx = app.ui_tx.clone();
             ui.tasks.begin("download");
             tokio::spawn(async move {
-                match media::download_media_target(&cfg, &client, &m.url, None).await {
+                let target = if m.block_id.is_empty() {
+                    &m.url
+                } else {
+                    &m.block_id
+                };
+                match media::download_media_target(&cfg, &client, target, None).await {
                     Ok(dl) => {
                         let _ = ui_tx.send(UiMsg::TaskDone {
                             label: "download".into(),

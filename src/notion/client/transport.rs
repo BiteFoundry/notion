@@ -127,8 +127,19 @@ impl NotionClient {
             format!("{}/{}", self.api_base_url, path.trim_start_matches('/'))
         };
 
-        // Append has no idempotency key. A timeout or gateway error may follow a successful write.
-        let can_retry_write = !(method == Method::PATCH && path.ends_with("/children"));
+        // A gateway error or timeout can arrive after a write has already landed.
+        let can_replay = match method {
+            Method::POST => {
+                let mut segments = path.trim_start_matches('/').split('/');
+                path == "/search"
+                    || matches!(
+                        (segments.next(), segments.next(), segments.next(), segments.next()),
+                        (Some("databases" | "data_sources"), Some(id), Some("query"), None) if !id.is_empty()
+                    )
+            }
+            Method::PATCH => !path.ends_with("/children"),
+            _ => true,
+        };
         let mut attempt = 0usize;
         loop {
             self.wait_for_rate_limit_cooldown().await;
@@ -146,7 +157,8 @@ impl NotionClient {
                 Ok(r) => r,
                 Err(err)
                     if attempt < MAX_RETRIES
-                        && (err.is_connect() || (can_retry_write && err.is_timeout())) =>
+                        && ((err.is_connect() && !err.is_timeout())
+                            || (can_replay && err.is_timeout())) =>
                 {
                     attempt += 1;
                     tokio::time::sleep(Duration::from_millis(250 * (1u64 << attempt.min(4)))).await;
@@ -181,7 +193,7 @@ impl NotionClient {
                     .unwrap_or("service_overload");
                 if code != "public_api_request_blocked" {
                     self.record_rate_limit_wait(wait);
-                    if can_retry_write && attempt < MAX_RETRIES {
+                    if can_replay && attempt < MAX_RETRIES {
                         attempt += 1;
                         continue;
                     }
@@ -203,7 +215,7 @@ impl NotionClient {
                 StatusCode::BAD_GATEWAY
                     | StatusCode::SERVICE_UNAVAILABLE
                     | StatusCode::GATEWAY_TIMEOUT
-            ) && can_retry_write
+            ) && can_replay
                 && attempt < MAX_RETRIES
             {
                 attempt += 1;

@@ -106,7 +106,7 @@ impl AppState {
                 return false;
             }
         }
-        let syncing_own_edit = ui.page_sync_in_flight.contains(&detail.page.id)
+        let syncing_own_edit = ui.page_sync_in_flight.contains_key(&detail.page.id)
             || ui.pending_page_sync.contains_key(&detail.page.id);
         if syncing_own_edit {
             return false;

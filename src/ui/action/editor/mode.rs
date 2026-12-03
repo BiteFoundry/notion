@@ -142,7 +142,7 @@ fn toggle_editor_mode(app: &mut AppState, ui: &mut UiState) {
 fn save_inline_edit(app: &mut AppState, ui: &mut UiState) {
     if let Some(pid) = ui.block_editor.as_ref().map(|b| b.page_id.clone()) {
         let dispatched = app.commit_and_sync_block_editor(ui, false);
-        if !dispatched && !ui.page_sync_in_flight.contains(&pid) {
+        if !dispatched && !ui.page_sync_in_flight.contains_key(&pid) {
             ui.info("No changes to save");
         }
     } else {
@@ -165,17 +165,11 @@ fn save_inline_edit(app: &mut AppState, ui: &mut UiState) {
 
 fn request_external_editor(app: &mut AppState, ui: &mut UiState) {
     if app.active_view != CanvasView::Page || app.active_page_id.is_none() {
-        ui.external_editor_seed = None;
         ui.warning("Open a page to edit in $EDITOR");
         return;
     }
     if ui.block_editor.is_some() {
         app.commit_and_sync_block_editor(ui, true);
-    }
-    if let Some(ed) = ui.inline_editor.take() {
-        ui.external_editor_seed = Some(ed.composer.text().to_string());
-        ui.canvas_scroll = ed.scroll_y;
-        ui.cursor_pos = None;
     }
     ui.editor_requested = true;
 }

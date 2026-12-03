@@ -293,22 +293,66 @@ impl NotionClient {
         let Value::Array(children) = children else {
             bail!("chunk_payload changed children root type");
         };
-        // Notion takes at most 100 children per block in one request, and a table's rows are its
-        // children: send a long table with its first 100 rows and append the rest to it below.
-        let mut children = children;
-        let mut overflow_rows: Vec<(usize, Vec<Value>)> = Vec::new();
-        for (idx, child) in children.iter_mut().enumerate() {
-            if child["type"] != "table" {
-                continue;
+        let mut pending = std::collections::VecDeque::from([(block_id.to_owned(), children)]);
+        let mut roots = Vec::new();
+        while let Some((parent, mut siblings)) = pending.pop_front() {
+            let mut deferred = Vec::new();
+            for (idx, block) in siblings.iter_mut().enumerate() {
+                let Some(kind) = block["type"].as_str().map(str::to_owned) else {
+                    continue;
+                };
+                // Raw column lists (unlike Markdown drafts) require populated columns at creation.
+                if kind == "column_list" {
+                    continue;
+                }
+                let Some(fields) = block.get_mut(&kind).and_then(Value::as_object_mut) else {
+                    continue;
+                };
+                let Some(nested) = fields.get_mut("children").and_then(Value::as_array_mut) else {
+                    continue;
+                };
+                // The response identifies direct children only. Create the parent separately
+                // when its subtree needs another level, then append using its returned ID.
+                if nested.iter().any(|child| {
+                    child["type"]
+                        .as_str()
+                        .is_some_and(|ty| child[ty]["children"].is_array())
+                }) {
+                    let children = std::mem::take(nested);
+                    fields.remove("children");
+                    deferred.push((idx, children));
+                } else if nested.len() > MAX_APPEND_BATCH_SIZE {
+                    // In particular, tables must be created with at least one row.
+                    deferred.push((idx, nested.split_off(MAX_APPEND_BATCH_SIZE)));
+                }
             }
-            if let Some(rows) = child
-                .pointer_mut("/table/children")
-                .and_then(Value::as_array_mut)
-                .filter(|rows| rows.len() > MAX_APPEND_BATCH_SIZE)
-            {
-                overflow_rows.push((idx, rows.split_off(MAX_APPEND_BATCH_SIZE)));
+            let first = roots.is_empty();
+            let mut created = self
+                .append_sibling_batches(
+                    &parent,
+                    if first { after } else { None },
+                    first && at_start,
+                    &siblings,
+                )
+                .await?;
+            for (idx, children) in deferred {
+                created[idx].has_children = true;
+                pending.push_back((created[idx].id.clone(), children));
+            }
+            if first {
+                roots = created;
             }
         }
+        Ok(roots)
+    }
+
+    async fn append_sibling_batches(
+        &self,
+        block_id: &str,
+        after: Option<&str>,
+        at_start: bool,
+        children: &[Value],
+    ) -> Result<Vec<NotionBlock>> {
         let id = normalize_notion_id(block_id);
         let mut created = Vec::new();
         let mut cursor_after = after
@@ -354,14 +398,6 @@ impl NotionClient {
                 created.push(parsed);
             }
             cursor_after = created.last().map(|block| block.id.clone());
-        }
-        for (idx, rows) in overflow_rows {
-            let table_id = created[idx].id.clone();
-            Box::pin(self.insert_block_children(&table_id, None, false, rows))
-                .await
-                .with_context(|| {
-                    format!("Table {table_id} was created, but appending rows 101+ failed")
-                })?;
         }
         Ok(created)
     }

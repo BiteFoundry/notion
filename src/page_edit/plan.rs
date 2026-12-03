@@ -59,6 +59,7 @@ impl PageEdit {
 
     pub(crate) async fn apply(self, client: &NotionClient, page_id: &str) -> Result<()> {
         let mut patches = Vec::with_capacity(self.patches.len());
+        let mut heading_updates = Vec::new();
         for patch in self.patches {
             let mut fields = patch.fields;
             if let Some((previous, inline)) = patch.text {
@@ -82,7 +83,16 @@ impl PageEdit {
                     json!(edited_rich_text(&original, &inline)?),
                 );
             }
-            patches.push((patch.id, json!({ (patch.kind): fields })));
+            let updates = if fields.contains_key("is_toggleable") {
+                &mut heading_updates
+            } else {
+                &mut patches
+            };
+            updates.push((patch.id, json!({ (patch.kind): fields })));
+        }
+        // Enable toggleable headings before the first append to their children.
+        for (id, payload) in heading_updates {
+            client.update_block(&id, page_id, payload).await?;
         }
         for insertion in self.inserts {
             client
@@ -280,6 +290,13 @@ impl PageEdit {
             };
             let first = new_visible[matched.start];
             let last = new_visible[matched.end - 1];
+            // An unchanged prefix with a new indented child is a changed subtree.
+            if new_visible
+                .get(matched.end)
+                .is_some_and(|&line| new_lines[line].starts_with("  "))
+            {
+                continue;
+            }
             // Compare interior blank lines too (for example in a fenced code block).
             if old_display[old_visible[start]..=old_visible[end - 1]] != new_display[first..=last] {
                 continue;
@@ -480,6 +497,20 @@ impl PageEdit {
             }
         }
         match &block.kind {
+            NotionBlockKind::Heading1 {
+                is_toggleable: false,
+                ..
+            }
+            | NotionBlockKind::Heading2 {
+                is_toggleable: false,
+                ..
+            }
+            | NotionBlockKind::Heading3 {
+                is_toggleable: false,
+                ..
+            } if !draft.children_markdown.trim().is_empty() => {
+                fields.insert("is_toggleable".into(), Value::Bool(true));
+            }
             NotionBlockKind::ToDo { checked, .. } if desired["checked"] != *checked => {
                 fields.insert("checked".into(), desired["checked"].clone());
             }

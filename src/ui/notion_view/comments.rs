@@ -47,7 +47,7 @@ pub(super) fn draw_comments_drawer(
         .split(area);
 
     let title_label = " 💬 Comments ";
-    let close_label = "(C to close)";
+    let close_label = "(Esc to close)";
     frame.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled(

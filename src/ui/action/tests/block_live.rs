@@ -702,7 +702,7 @@ async fn test_block_live_enter_splits_sibling_shift_enter_soft_newline_and_coale
         match tokio::time::timeout(std::time::Duration::from_secs(3), ui_rx.recv()).await {
             Ok(Some(msg)) => {
                 app.handle_ui_msg(&mut ui, msg);
-                if !ui.page_sync_in_flight.contains(&page.id)
+                if !ui.page_sync_in_flight.contains_key(&page.id)
                     && !ui.pending_page_sync.contains_key(&page.id)
                 {
                     break;

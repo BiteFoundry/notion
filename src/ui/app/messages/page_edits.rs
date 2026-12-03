@@ -29,7 +29,7 @@ impl AppState {
         if seq < latest_seq {
             return;
         }
-        let syncing_own_edit = ui.page_sync_in_flight.contains(&detail.page.id)
+        let syncing_own_edit = ui.page_sync_in_flight.contains_key(&detail.page.id)
             || ui.pending_page_sync.contains_key(&detail.page.id);
         if syncing_own_edit {
             return;
@@ -146,7 +146,6 @@ impl AppState {
                     if let Some(ed) = ui.inline_editor.as_mut() {
                         ed.sync_in_flight = true;
                     }
-                    ui.page_sync_in_flight.insert(page_id.clone());
                     self.spawn_page_diff_sync(ui, page_id, pending_gen, pending_md, known);
                 }
             } else if !still_dirty {
@@ -165,7 +164,6 @@ impl AppState {
                 if pending_gen > generation {
                     let known =
                         (!synced_detail.blocks.is_empty()).then_some(synced_detail.blocks.clone());
-                    ui.page_sync_in_flight.insert(page_id.clone());
                     self.spawn_page_diff_sync(ui, page_id.clone(), pending_gen, pending_md, known);
                 }
             }
@@ -186,7 +184,6 @@ impl AppState {
             if let Some((pending_gen, pending_md, _)) = ui.pending_page_sync.remove(&page_id) {
                 if pending_gen > generation {
                     let known = (!synced_detail.blocks.is_empty()).then_some(synced_detail.blocks);
-                    ui.page_sync_in_flight.insert(page_id.clone());
                     self.spawn_page_diff_sync(ui, page_id, pending_gen, pending_md, known);
                 }
             }
