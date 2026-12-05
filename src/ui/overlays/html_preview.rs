@@ -46,6 +46,7 @@ pub struct HtmlPreviewOverlay {
     pub body_rect: Rect,
     pub last_max_scroll: u16,
     graphic_cache: HashMap<(usize, u16, TerminalImageProtocol), CachedHtmlGraphic>,
+    cropped_payloads: graphics::CroppedPayloads,
 }
 
 impl Drop for HtmlPreviewOverlay {
@@ -97,6 +98,7 @@ impl HtmlPreviewOverlay {
             body_rect: Rect::default(),
             last_max_scroll: 0,
             graphic_cache: HashMap::new(),
+            cropped_payloads: graphics::CroppedPayloads::default(),
         }
     }
 
@@ -123,6 +125,7 @@ impl HtmlPreviewOverlay {
             body_rect: Rect::default(),
             last_max_scroll: 0,
             graphic_cache: HashMap::new(),
+            cropped_payloads: graphics::CroppedPayloads::default(),
         }
     }
 

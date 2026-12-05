@@ -308,3 +308,67 @@ fn test_html_preview_inline_svg_renders_halfblock_and_preserves_button_click_coo
         "pixel graphic cells must be marked skip=true in frame buffer"
     );
 }
+
+#[cfg(feature = "svg-graphics")]
+#[test]
+fn html_preview_reuses_pixel_payload_arc_while_the_same_crop_stays_on_screen() {
+    use std::sync::Arc;
+
+    let (app, mut ui) = make_test_state();
+    let area = Rect::new(0, 0, 100, 32);
+    let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 32)).unwrap();
+    let mut hitmap = HitMap::new();
+    let mut draw = |ov: &mut HtmlPreviewOverlay, ui: &mut UiState| {
+        ui.pending_pixel_graphics.clear();
+        terminal
+            .draw(|frame| {
+                hitmap.clear();
+                ov.draw(frame, area, &app, ui, &mut hitmap);
+            })
+            .unwrap();
+        let pg = ui
+            .pending_pixel_graphics
+            .first()
+            .expect("pixel graphic queued");
+        (
+            pg.cache_key.clone(),
+            Arc::clone(pg.payload.as_ref().unwrap()),
+        )
+    };
+
+    // Kitty: the image-id rewrite copied the whole payload on every frame.
+    ui.graphics_caps = img_preview::TerminalGraphicsCaps {
+        protocol: TerminalImageProtocol::Kitty,
+        cell_px: (8, 16),
+        cell_px_exact: true,
+    };
+    let mut small = HtmlPreviewOverlay::new(
+        "small.html",
+        r##"<svg width="120" height="60"><rect width="120" height="60" fill="#e11d48"/></svg>"##
+            .to_string(),
+    );
+    let (key, first) = draw(&mut small, &mut ui);
+    let (key_again, second) = draw(&mut small, &mut ui);
+    assert_eq!(key, key_again);
+    assert!(Arc::ptr_eq(&first, &second));
+
+    // Sixel: a scrolled graphic is cropped once and reused until the crop changes.
+    ui.graphics_caps.protocol = TerminalImageProtocol::Sixel;
+    let tail: String = (0..80).map(|i| format!("<p>line {i}</p>")).collect();
+    let mut tall = HtmlPreviewOverlay::new(
+        "tall.html",
+        format!(
+            r##"<svg width="120" height="1200"><rect width="120" height="1200" fill="#e11d48"/></svg>{tail}"##
+        ),
+    );
+    tall.session.scroll_y = 10;
+    let (crop_key, cropped) = draw(&mut tall, &mut ui);
+    let (crop_key_again, cropped_again) = draw(&mut tall, &mut ui);
+    assert!(!crop_key.contains("#crop:0,0,"), "{crop_key}");
+    assert_eq!(crop_key, crop_key_again);
+    assert!(Arc::ptr_eq(&cropped, &cropped_again));
+    tall.session.scroll_y = 11;
+    let (moved_key, moved) = draw(&mut tall, &mut ui);
+    assert_ne!(moved_key, crop_key);
+    assert!(!Arc::ptr_eq(&moved, &cropped));
+}

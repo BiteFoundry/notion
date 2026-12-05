@@ -13,6 +13,15 @@ use crate::{
 
 use super::HtmlPreviewOverlay;
 
+/// Pixel payloads of the graphics on screen, keyed by `(pixel key, kitty index)` as in kit
+/// `html_preview_render`: while the same crop of the same decode stays on screen, a frame reuses
+/// last frame's `Arc` instead of cropping and rewriting the payload again.
+#[derive(Default)]
+pub(super) struct CroppedPayloads {
+    prev: Vec<(String, u32, Arc<str>)>,
+    next: Vec<(String, u32, Arc<str>)>,
+}
+
 impl HtmlPreviewOverlay {
     pub(super) fn render_inline_graphics(
         &mut self,
@@ -23,6 +32,8 @@ impl HtmlPreviewOverlay {
         visible_lines: &mut [Line<'static>],
     ) -> Vec<Rect> {
         let mut pixel_skip_rects: Vec<Rect> = Vec::new();
+        // Entries this frame does not reuse (scrolled away, resized) are dropped.
+        self.cropped_payloads.prev = std::mem::take(&mut self.cropped_payloads.next);
         let content_w = self.body_rect.width;
         if graphics.is_empty() || content_w == 0 || self.body_rect.height == 0 {
             return pixel_skip_rects;
@@ -59,16 +70,17 @@ impl HtmlPreviewOverlay {
                     view_start,
                     visible_lines,
                 );
-            } else if let Some(g_rect) = enqueue_pixel_graphic(
+            } else if let Some(pending) = pending_pixel_graphic(
                 cached,
                 g,
                 self.body_rect,
                 view_start,
                 (vis_start, vis_end),
                 proto,
-                ui,
+                &mut self.cropped_payloads,
             ) {
-                pixel_skip_rects.push(g_rect);
+                pixel_skip_rects.push(pending.rect);
+                ui.pending_pixel_graphics.push(pending);
             }
         }
 
@@ -97,6 +109,8 @@ impl HtmlPreviewOverlay {
         // A resize or protocol switch leaves every older-width render unreachable.
         self.graphic_cache
             .retain(|&(_, w, p), _| w == content_w && p == proto);
+        // Payloads cut from a previous decode must not be reused.
+        self.cropped_payloads.prev.clear();
         let slot_rows = g.line_count.min(u16::MAX as usize) as u16;
         let fit = FitBox::fixed(content_w, slot_rows);
         let decoded = if proto == TerminalImageProtocol::Halfblock {
@@ -145,53 +159,66 @@ fn apply_halfblock_graphic(
     }
 }
 
-fn enqueue_pixel_graphic(
+fn pending_pixel_graphic(
     cached: &CachedHtmlGraphic,
     g: &RenderedGraphic,
     body_rect: Rect,
     view_start: usize,
     vis_range: (usize, usize),
     proto: TerminalImageProtocol,
-    ui: &mut UiState,
-) -> Option<Rect> {
+    payloads: &mut CroppedPayloads,
+) -> Option<PendingPixelGraphic> {
     let (vis_start, vis_end) = vis_range;
     let content_w = body_rect.width;
     let crop_top = (vis_start - g.line_start) as u16;
     let vis_rows = (vis_end - vis_start) as u16;
     let screen_y = body_rect.y.saturating_add((vis_start - view_start) as u16);
 
-    let (raw_payload, draw_cols, draw_rows) = cached
+    let (draw_cols, draw_rows) = cached
         .rendered
-        .viewport_pixel_payload(0, crop_top, content_w, vis_rows)?;
+        .viewport_pixel_dims(0, crop_top, content_w, vis_rows)?;
     let actual_cols = draw_cols.min(content_w);
     let actual_rows = draw_rows.min(vis_rows);
     if actual_cols == 0 || actual_rows == 0 {
         return None;
     }
 
-    let payload = if proto == TerminalImageProtocol::Kitty {
-        let kitty_index = 1u32.saturating_add((g.node_id.0 % 60_000) as u32);
-        match rewrite_kitty_image_id(Cow::Borrowed(&raw_payload), kitty_index) {
-            Cow::Owned(rewritten) => Arc::from(rewritten),
-            Cow::Borrowed(_) => raw_payload,
-        }
+    let cache_key = format!(
+        "html:{}:{}:{}#crop:0,{},{},{}",
+        g.node_id.0,
+        content_w,
+        proto.as_str(),
+        crop_top,
+        content_w,
+        vis_rows
+    );
+    let kitty_index = 1u32.saturating_add((g.node_id.0 % 60_000) as u32);
+    let memo_idx = payloads
+        .prev
+        .iter()
+        .position(|(k, i, _)| *k == cache_key && *i == kitty_index);
+    let entry = if let Some(idx) = memo_idx {
+        payloads.prev.swap_remove(idx)
     } else {
-        raw_payload
+        let (raw_payload, _, _) = cached
+            .rendered
+            .viewport_pixel_payload(0, crop_top, content_w, vis_rows)?;
+        let payload = if proto == TerminalImageProtocol::Kitty {
+            match rewrite_kitty_image_id(Cow::Borrowed(&raw_payload), kitty_index) {
+                Cow::Owned(rewritten) => Arc::from(rewritten),
+                Cow::Borrowed(_) => raw_payload,
+            }
+        } else {
+            raw_payload
+        };
+        (cache_key.clone(), kitty_index, payload)
     };
-    let g_rect = Rect::new(body_rect.x, screen_y, actual_cols, actual_rows);
-    ui.pending_pixel_graphics.push(PendingPixelGraphic {
-        cache_key: format!(
-            "html:{}:{}:{}#crop:0,{},{},{}",
-            g.node_id.0,
-            content_w,
-            proto.as_str(),
-            crop_top,
-            content_w,
-            vis_rows
-        ),
-        rect: g_rect,
+    let payload = Arc::clone(&entry.2);
+    payloads.next.push(entry);
+    Some(PendingPixelGraphic {
+        cache_key,
+        rect: Rect::new(body_rect.x, screen_y, actual_cols, actual_rows),
         protocol: proto,
         payload: Some(payload),
-    });
-    Some(g_rect)
+    })
 }
