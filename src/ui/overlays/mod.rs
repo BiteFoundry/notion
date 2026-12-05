@@ -17,6 +17,8 @@ pub mod workspace_switcher;
 #[cfg(test)]
 mod tests;
 
+use std::cell::{Ref, RefCell};
+
 use bitefoundry_theme::{ThemePickerOutcome, ThemePickerState};
 use bitefoundry_tui_chrome::{render_help_modal, HelpModalConfig};
 use ratatui::{
@@ -589,6 +591,31 @@ pub fn centered_rect(area: Rect, width: u16, height: u16) -> Rect {
         ])
         .split(vert[1]);
     horiz[1]
+}
+
+/// Quick Find / Search rows plus the `(query, pages_gen, dbs_gen, workspace_id)` they were built from.
+type QueryCache<T> = RefCell<Option<((String, u64, u64, String), Vec<T>)>>;
+
+/// Returns the cached rows, running `compute` only when the query, the page/database tree or the
+/// workspace changed since they were built.
+fn cached_query_rows<'a, T>(
+    cache: &'a QueryCache<T>,
+    query: &str,
+    app: &AppState,
+    compute: impl FnOnce() -> Vec<T>,
+) -> Ref<'a, [T]> {
+    let key = (
+        query.to_string(),
+        app.pages_gen,
+        app.dbs_gen,
+        app.workspace_id.clone(),
+    );
+    if cache.borrow().as_ref().is_none_or(|(k, _)| *k != key) {
+        cache.replace(Some((key, compute())));
+    }
+    Ref::map(cache.borrow(), |c| {
+        c.as_ref().map_or(&[][..], |(_, rows)| rows.as_slice())
+    })
 }
 
 /// Moves a list selection by `delta` rows, clamping cleanly to `0..len.saturating_sub(1)`

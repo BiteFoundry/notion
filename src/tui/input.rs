@@ -11,6 +11,7 @@ use crate::{
         action::{self, Action},
         app::{AppState, CanvasView, UiState},
         event,
+        hitmap::HitTarget,
     },
 };
 
@@ -169,12 +170,24 @@ fn handle_terminal_event(
                 }
             }
             MouseEventKind::Moved => {
-                let prev = (ui.hover.pos, ui.theme_picker_hover);
+                let prev_pos = ui.hover.pos;
+                let prev_hit = prev_pos.and_then(|p| ui.hitmap.hit(p.y, p.x));
+                let prev_picker = ui.theme_picker_hover;
                 if let Some(act) = event::mouse_to_action(mouse, &ui.hitmap) {
                     if action::dispatch(act, app, ui) {
                         return LoopStep::Quit;
                     }
-                    if (ui.hover.pos, ui.theme_picker_hover) != prev {
+                    let hover_changed = if ui.overlays.is_empty() {
+                        // Without an overlay only the pane dividers draw a hover state.
+                        let cur_hit = ui.hitmap.hit(mouse.row, mouse.column);
+                        let divider = |hit| matches!(hit, Some(HitTarget::PaneDivider(_)));
+                        (divider(prev_hit) || divider(cur_hit)) && prev_hit != cur_hit
+                    } else {
+                        // Image-preview pills, and dividers still drawn under the backdrop that
+                        // replaced their hit targets: repaint on every move, as before.
+                        ui.hover.pos != prev_pos
+                    };
+                    if hover_changed || ui.theme_picker_hover != prev_picker {
                         loop_state.dirty = true;
                     }
                 }

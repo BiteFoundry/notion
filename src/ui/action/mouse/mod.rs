@@ -300,7 +300,7 @@ pub(super) fn handle_mouse_scroll(
             }
             CanvasView::Database => match ui.db_view_mode {
                 DatabaseViewMode::Table | DatabaseViewMode::List => {
-                    let len = app.filtered_sorted_db_rows(ui).len();
+                    let len = app.filtered_sorted_db_row_refs(ui).len();
                     let max_idx = len.saturating_sub(1);
                     let steps = delta.unsigned_abs() as usize;
                     if delta < 0 {

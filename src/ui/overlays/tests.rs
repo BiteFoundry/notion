@@ -467,3 +467,28 @@ fn test_theme_picker_live_preview_filter_apply_and_esc_revert() {
         "expected Theme saved toast"
     );
 }
+
+#[test]
+fn quick_find_and_search_rebuild_cached_lists_when_their_inputs_change() {
+    let (mut app, ui) = test_app_and_ui();
+    let mut palette = CommandPalette::new();
+    let mut search = SearchOverlay::default();
+    let open = |id: &str| OverlayOutcome::CloseAndDispatch(Action::OpenPageById(id.into()));
+    assert_eq!(palette.handle(&Action::Activate, &app, &ui), open("page-0"));
+    assert_eq!(search.handle(&Action::Activate, &app), open("page-0"));
+
+    app.pages[0].id = "page-renamed".into();
+    app.bump_pages_gen();
+    assert_eq!(
+        palette.handle(&Action::Activate, &app, &ui),
+        open("page-renamed")
+    );
+    assert_eq!(search.handle(&Action::Activate, &app), open("page-renamed"));
+
+    // A typed query swaps the recent-pages list for (empty) local search results.
+    search.handle(&Action::Input('z'), &app);
+    assert_eq!(
+        search.handle(&Action::Activate, &app),
+        OverlayOutcome::Close
+    );
+}
