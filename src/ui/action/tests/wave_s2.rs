@@ -513,7 +513,7 @@ fn s2_4_action_registry_and_which_key_leader_chords_g_and_y_including_korean_ime
     assert!(wk_g.contains("g · Go"), "which-key g:\n{wk_g}");
     assert!(wk_g.contains("Go to Sidebar"), "which-key g:\n{wk_g}");
     assert!(wk_g.contains("Go to Database view"), "which-key g:\n{wk_g}");
-    assert!(wk_g.contains("[Esc] Cancel"), "which-key g:\n{wk_g}");
+    assert!(wk_g.contains("Esc Cancel"), "which-key g:\n{wk_g}");
 
     // 2. `Esc` cancels active leader without unzooming.
     ui.zoomed_pane = Some(Focus::Canvas);
