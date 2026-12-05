@@ -155,11 +155,24 @@ async fn query_daemon_status_at(paths: &DaemonPaths) -> Result<DaemonStatus> {
 
 /// Ensures the background daemon process is running, spawning `<current_exe> daemon run` detached if needed.
 pub async fn ensure_daemon_started(cfg: &AppConfig) -> Result<DaemonStatus> {
-    ensure_daemon_started_at(cfg, &current_paths()).await
+    ensure_daemon_started_at(cfg, &current_paths(), false).await
 }
 
-async fn ensure_daemon_started_at(cfg: &AppConfig, paths: &DaemonPaths) -> Result<DaemonStatus> {
-    let start_cfg = DaemonStartConfig::new().with_expected_version(env!("CARGO_PKG_VERSION"));
+/// Like [`ensure_daemon_started`] for a daemon the TUI starts on the user's behalf: that daemon
+/// exits after [`rt::AUTO_SPAWN_IDLE_SHUTDOWN`] without attached clients.
+pub async fn ensure_daemon_auto_started(cfg: &AppConfig) -> Result<DaemonStatus> {
+    ensure_daemon_started_at(cfg, &current_paths(), true).await
+}
+
+async fn ensure_daemon_started_at(
+    cfg: &AppConfig,
+    paths: &DaemonPaths,
+    auto: bool,
+) -> Result<DaemonStatus> {
+    let mut start_cfg = DaemonStartConfig::new().with_expected_version(env!("CARGO_PKG_VERSION"));
+    if auto {
+        start_cfg = start_cfg.auto_spawned();
+    }
     let cfg_clone = cfg.clone();
     let status = rt::ensure_daemon_started_with_exit_handler(
         paths,
@@ -314,7 +327,8 @@ async fn run_daemon_with_engine(
     let workspace_id = user_id.clone().unwrap_or_else(|| "default".into());
     let host_cfg = DaemonHostConfig::new(paths, ipc_config(), env!("CARGO_PKG_VERSION"))
         .with_scope(user_id)
-        .with_signals(enable_signals);
+        .with_signals(enable_signals)
+        .with_idle_shutdown_after(rt::auto_spawn_idle_shutdown());
     let backend = NotionDaemonBackend {
         storage,
         sync_ctrl: sync_ctrl.clone(),

@@ -18,7 +18,7 @@ use crate::{
 
 use super::{
     format::print_json,
-    open_runtime,
+    open_client, open_runtime,
     workspace::{op_search, op_whoami},
 };
 
@@ -134,7 +134,7 @@ pub(super) async fn handle_whoami_cmd(
     workspace_override: Option<String>,
     as_json: bool,
 ) -> Result<()> {
-    let (auth, client, _storage) = open_runtime(config, workspace_override).await?;
+    let (auth, client) = open_client(config, workspace_override)?;
     let val = op_whoami(config, &auth, &client).await?;
     if as_json {
         print_json(&val)?;
@@ -198,7 +198,7 @@ pub(super) async fn handle_download_cmd(
     out_dir: Option<PathBuf>,
     as_json: bool,
 ) -> Result<()> {
-    let (_auth, client, _storage) = open_runtime(config, workspace_override).await?;
+    let (_auth, client) = open_client(config, workspace_override)?;
     let res = media::download_media_target(config, &client, &target, out_dir.as_deref()).await?;
     if as_json {
         print_json(&res)?;

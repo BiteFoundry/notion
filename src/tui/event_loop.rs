@@ -159,8 +159,7 @@ impl TuiLoop {
             ui.leader.map(|l| l.expiry(WHICH_KEY_TIMEOUT)),
             loop_state
                 .dirty
-                .then(|| pacer.next_render_deadline(now))
-                .flatten(),
+                .then(|| pacer.next_render_deadline(now).unwrap_or(now)),
             *next_spinner_at,
             now,
         );

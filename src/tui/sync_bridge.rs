@@ -61,7 +61,7 @@ pub(super) fn spawn_sync_supervisor(
             return;
         }
         if config.auto_daemon && auth.current_credential().await.is_some() {
-            let _ = crate::daemon::ensure_daemon_started(&config).await;
+            let _ = crate::daemon::ensure_daemon_auto_started(&config).await;
         }
         if core_tx.is_closed() {
             return;
@@ -114,7 +114,7 @@ async fn run_sync_binding(
                     Some(SyncCommand::RefreshAll | SyncCommand::RefreshTree) => {
                         if auth.current_credential().await.is_some() {
                             if config.auto_daemon {
-                                let _ = crate::daemon::ensure_daemon_started(config).await;
+                                let _ = crate::daemon::ensure_daemon_auto_started(config).await;
                             }
                             return BindingEnd::Switch(auth.active_workspace_id().await);
                         } else {

@@ -191,7 +191,7 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
             handle_comments_cmd(&client, &storage, action).await
         }
         Command::Users { action } => {
-            let (_auth, client, _storage) = open_runtime(&config, workspace_override).await?;
+            let (_auth, client) = open_client(&config, workspace_override)?;
             handle_users_cmd(&client, action).await
         }
         Command::Download {
@@ -225,8 +225,7 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
             read_only,
             max_output_chars,
         } => {
-            let (auth, client, storage) = open_runtime(&config, workspace_override).await?;
-            crate::mcp::run_with_options(config, auth, client, storage, read_only, max_output_chars)
+            crate::mcp::run_with_options(config, workspace_override, read_only, max_output_chars)
                 .await
         }
         Command::Doctor {
@@ -254,9 +253,18 @@ pub(super) async fn open_runtime(
     config: &AppConfig,
     workspace_override: Option<String>,
 ) -> Result<(AuthManager, NotionClient, Storage)> {
-    let auth = AuthManager::new(config.clone(), workspace_override)?;
+    let (auth, client) = open_client(config, workspace_override)?;
     let ws_id = auth.active_workspace_id().await;
     let storage = Storage::open(&config::db_path(Some(&ws_id)))?;
-    let client = NotionClient::new(config, auth.clone())?;
     Ok((auth, client, storage))
+}
+
+/// Auth and API client for commands that never read the local cache.
+pub(super) fn open_client(
+    config: &AppConfig,
+    workspace_override: Option<String>,
+) -> Result<(AuthManager, NotionClient)> {
+    let auth = AuthManager::new(config.clone(), workspace_override)?;
+    let client = NotionClient::new(config, auth.clone())?;
+    Ok((auth, client))
 }

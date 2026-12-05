@@ -59,6 +59,8 @@ pub(super) struct SyncEngine {
     pub(super) in_flight_prefetch: Option<tokio::task::JoinHandle<()>>,
     pub(super) loud_active_busy: bool,
     pub(super) loud_tree_busy: bool,
+    /// Set by an explicit `RefreshAll`; the loud tree run that completes it shrinks SQLite memory.
+    pub(super) shrink_after_refresh_all: bool,
     pub(super) retry_active: bool,
     pub(super) profile_loaded: bool,
     pub(super) last_tree_digest: Option<TreeDigest>,
@@ -100,6 +102,7 @@ impl SyncEngine {
             in_flight_prefetch: None,
             loud_active_busy: false,
             loud_tree_busy: false,
+            shrink_after_refresh_all: false,
             retry_active: false,
             profile_loaded: false,
             last_tree_digest: None,
@@ -282,6 +285,7 @@ impl SyncEngine {
     }
 
     fn start_refresh_all(&mut self) {
+        self.shrink_after_refresh_all = true;
         self.start_tree(true, true, None);
         // Consume any pending focus change so RefreshAll fetches the
         // active page/database exactly once with full explicit DB limit.
