@@ -133,11 +133,12 @@ fn test_mark_rects_always_update_forces_diff_only_on_erased_rects_and_cjk_edge()
     mark_always_update_rects(&mut next, &[Rect::new(3, 0, 4, 2)]);
 
     let updated: Vec<(u16, u16)> = prev.diff_iter(&next).map(|(x, y, _)| (x, y)).collect();
-    for x in 3..7 {
+    // kit v0.8.0 also covers erase_pixel_rect_sequence's +2 columns right (x = 7, 8).
+    for x in 3..9 {
         assert!(updated.contains(&(x, 0)), "expected ({x}, 0) to repaint");
     }
     assert!(!updated.contains(&(0, 0)));
-    assert!(!updated.contains(&(7, 0)));
+    assert!(!updated.contains(&(9, 0)));
     assert!(updated.contains(&(2, 1)));
     assert!(!updated.contains(&(3, 1)));
     assert!(updated.contains(&(4, 1)));
