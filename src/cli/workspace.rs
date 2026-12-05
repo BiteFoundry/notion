@@ -1,6 +1,7 @@
 //! Workspace, comments, users, daemon, doctor CLI handlers and shared operations.
 
 use anyhow::{bail, Result};
+use bitefoundry_runtime::cli::read_required_text_input;
 use serde_json::{json, Value};
 
 use crate::{
@@ -83,14 +84,22 @@ pub(super) async fn handle_workspaces_cmd(
         WorkspacesCommand::Add {
             name,
             token,
+            no_activate,
             json: as_json,
         } => {
+            let previous = config.effective_workspace_name(None);
             let auth = AuthManager::new(config, Some(name.clone()))?;
-            let (cred, user) = auth.login_with_token(&token, Some(&name)).await?;
+            let (cred, user) = auth
+                .login_with_token(&token, Some(&name), !no_activate)
+                .await?;
+            let active = auth.config_active_workspace().await;
             if as_json {
-                print_json(
-                    &json!({ "ok": true, "workspace": cred.workspace_profile, "bot": user }),
-                )?;
+                print_json(&json!({
+                    "ok": true,
+                    "workspace": cred.workspace_profile,
+                    "bot": user,
+                    "active_workspace": active,
+                }))?;
             } else {
                 println!(
                     "Added workspace '{}' ({}) authenticated as '{}'.",
@@ -98,6 +107,7 @@ pub(super) async fn handle_workspaces_cmd(
                     sanitize_terminal_inline(&cred.workspace_name),
                     sanitize_terminal_inline(&user.name)
                 );
+                announce_active_workspace(&previous, &active, &cred.workspace_profile);
             }
             Ok(())
         }
@@ -114,6 +124,22 @@ pub(super) async fn handle_workspaces_cmd(
             }
             Ok(())
         }
+    }
+}
+
+/// Says which workspace a login left active: a new profile takes over unless `--no-activate`.
+pub(super) fn announce_active_workspace(previous: &str, active: &str, profile: &str) {
+    if !active.eq_ignore_ascii_case(profile) {
+        println!(
+            "Active workspace stays '{}'. Switch with: notion workspaces use {}",
+            sanitize_terminal_inline(active),
+            sanitize_terminal_inline(profile)
+        );
+    } else if !previous.eq_ignore_ascii_case(active) {
+        println!(
+            "Active workspace is now '{}'.",
+            sanitize_terminal_inline(active)
+        );
     }
 }
 
@@ -161,9 +187,11 @@ pub(super) async fn handle_comments_cmd(
         CommentsCommand::Add {
             page,
             text,
+            file,
             discussion,
             json: as_json,
         } => {
+            let text = read_required_text_input(text.as_deref(), file.as_deref(), "Comment text")?;
             let comment =
                 op_add_comment(client, storage, &page, discussion.as_deref(), &text).await?;
             if as_json {
@@ -289,6 +317,8 @@ pub(super) async fn handle_doctor_cmd(
     };
     let db_on_network_fs = bitefoundry_sqlite::is_network_filesystem(&db_file);
     let caps = img_preview::detect_graphics_caps(config.image_protocol);
+    let config_error =
+        AppConfig::file_error(&config::config_file_path()).map(|err| format!("{err:#}"));
 
     let online_probe = if online {
         let client = NotionClient::new(config, auth.clone())?;
@@ -305,6 +335,8 @@ pub(super) async fn handle_doctor_cmd(
     let report = json!({
         "version": env!("CARGO_PKG_VERSION"),
         "config_file": config::config_file_path(),
+        "config_ok": config_error.is_none(),
+        "config_error": config_error,
         "data_dir": config::data_dir(),
         "db_path": db_file,
         "sqlite_ok": sqlite_error.is_none(),
@@ -328,6 +360,9 @@ pub(super) async fn handle_doctor_cmd(
     } else {
         println!("@bitefoundry/notion v{}", env!("CARGO_PKG_VERSION"));
         println!("  Config:         {}", config::config_file_path().display());
+        if let Some(err) = &config_error {
+            println!("  Config error:   {}", sanitize_terminal_inline(err));
+        }
         println!(
             "  SQLite DB:      {} (ok: {})",
             db_file.display(),
@@ -399,15 +434,42 @@ pub async fn op_whoami(
     }))
 }
 
+/// Reads only the Notion pages `limit` needs and returns Notion's own continuation cursor.
+/// A decimal cursor is the offset earlier releases returned; it still resumes from that row.
 pub async fn op_list_users(
     client: &NotionClient,
     limit: usize,
     cursor: Option<&str>,
 ) -> Result<ListPage<NotionUser>> {
     require_limit(limit)?;
-    let _ = parse_offset_cursor(cursor)?;
-    let users = client.list_users().await?;
-    offset_page(users, limit, cursor)
+    let (mut skip, mut next) = match cursor {
+        Some(raw) if raw.bytes().all(|b| b.is_ascii_digit()) => {
+            (parse_offset_cursor(cursor)?, None)
+        }
+        other => (0, other.map(str::to_owned)),
+    };
+    let mut items = Vec::new();
+    loop {
+        // Ask for exactly what is still needed so every fetched page is fully consumed.
+        let want = skip.saturating_add(limit - items.len()).min(100);
+        let (users, more) = client.list_users_page(next.as_deref(), want).await?;
+        if more.is_some() && more == next {
+            bail!("Notion users response repeated its pagination cursor");
+        }
+        let dropped = skip.min(users.len());
+        skip -= dropped;
+        items.extend(users.into_iter().skip(dropped));
+        next = more;
+        if next.is_none() || items.len() >= limit {
+            break;
+        }
+    }
+    Ok(ListPage {
+        items,
+        has_more: next.is_some(),
+        next_cursor: next,
+        hint: None,
+    })
 }
 
 pub fn op_list_workspaces(config: &AppConfig) -> Value {

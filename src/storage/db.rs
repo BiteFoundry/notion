@@ -7,8 +7,10 @@ use bitefoundry_sqlite::{
 };
 use rusqlite::{Connection, Transaction};
 
-const SCHEMA_USER_VERSION_UNICODE61: i64 = 24;
-const SCHEMA_USER_VERSION_TRIGRAM: i64 = 25;
+const SCHEMA_USER_VERSION_UNICODE61: i64 = 26;
+const SCHEMA_USER_VERSION_TRIGRAM: i64 = 27;
+/// Caches below this version predate the rowid-mirrored `pages_fts` layout.
+const FTS_ROWID_USER_VERSION: i64 = 24;
 
 const REQUIRED_TABLES: &[&str] = &[
     "pages_fts",
@@ -99,11 +101,8 @@ pub fn init_schema(conn: &mut Connection, is_memory: bool) -> Result<FtsTokenize
         .context("Failed to create pages_fts FTS5 virtual table")?;
 
     if !is_memory {
-        if prev_user_version < SCHEMA_USER_VERSION_UNICODE61 {
-            run_migrations(
-                conn,
-                &[(SCHEMA_USER_VERSION_UNICODE61, migrate_v24_fts_rowid)],
-            )?;
+        if prev_user_version < FTS_ROWID_USER_VERSION {
+            run_migrations(conn, &[(FTS_ROWID_USER_VERSION, migrate_v24_fts_rowid)])?;
         }
         let target_version = match tokenizer {
             FtsTokenizer::Trigram => SCHEMA_USER_VERSION_TRIGRAM,
@@ -199,6 +198,8 @@ CREATE INDEX IF NOT EXISTS idx_pages_ws_parent
     ON pages(workspace_id, parent_type, parent_id);
 CREATE INDEX IF NOT EXISTS idx_pages_ws_edited
     ON pages(workspace_id, last_edited_time DESC);
+CREATE INDEX IF NOT EXISTS idx_pages_ws_title
+    ON pages(workspace_id, title COLLATE NOCASE);
 
 CREATE TABLE IF NOT EXISTS databases (
     id TEXT NOT NULL,
@@ -235,6 +236,10 @@ CREATE TABLE IF NOT EXISTS blocks (
 
 CREATE INDEX IF NOT EXISTS idx_blocks_page_pos
     ON blocks(workspace_id, page_id, position ASC);
+CREATE INDEX IF NOT EXISTS idx_blocks_ws_parent
+    ON blocks(workspace_id, parent_block_id);
+CREATE INDEX IF NOT EXISTS idx_blocks_ws_type
+    ON blocks(workspace_id, block_type);
 
 CREATE TABLE IF NOT EXISTS block_children_fetched (
     workspace_id TEXT NOT NULL,

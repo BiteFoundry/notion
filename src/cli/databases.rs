@@ -1,8 +1,9 @@
 //! Notion database CLI subcommands and shared database domain operations.
 
-use std::collections::HashSet;
+use std::{collections::HashSet, path::Path};
 
 use anyhow::{bail, Context, Result};
+use bitefoundry_runtime::cli::read_text_input;
 use serde_json::{json, Value};
 
 use crate::{
@@ -153,9 +154,17 @@ pub(super) async fn handle_db_cmd(
             title,
             status,
             properties,
+            properties_file,
             body,
+            body_file,
             json: as_json,
         } => {
+            let stdin = Some(Path::new("-"));
+            if properties_file.as_deref() == stdin && body_file.as_deref() == stdin {
+                bail!("--properties-file and --body-file cannot both read stdin (`-`)");
+            }
+            let properties = read_text_input(properties.as_deref(), properties_file.as_deref())?;
+            let body = read_text_input(body.as_deref(), body_file.as_deref())?;
             let extra_props = properties
                 .as_deref()
                 .map(serde_json::from_str::<Value>)
@@ -187,8 +196,10 @@ pub(super) async fn handle_db_cmd(
             title,
             status,
             properties,
+            properties_file,
             json: as_json,
         } => {
+            let properties = read_text_input(properties.as_deref(), properties_file.as_deref())?;
             let extra_props = properties
                 .as_deref()
                 .map(serde_json::from_str::<Value>)

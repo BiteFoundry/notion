@@ -21,41 +21,29 @@ impl NotionClient {
         Ok(parse_notion_user(&val))
     }
 
-    /// `GET /v1/users` (paginated)
-    pub async fn list_users(&self) -> Result<Vec<NotionUser>> {
-        let mut out = Vec::new();
-        let mut cursor: Option<String> = None;
-        for _ in 0..20 {
-            let path = match cursor.as_deref() {
-                Some(c) => format!(
-                    "/users?page_size=100&start_cursor={}",
-                    urlencoding::encode(c)
-                ),
-                None => "/users?page_size=100".to_string(),
-            };
-            let val = self.request_json(Method::GET, &path, None).await?;
-            if let Some(results) = val.get("results").and_then(Value::as_array) {
-                for item in results {
-                    out.push(parse_notion_user(item));
-                }
-            }
-            if val
-                .get("has_more")
-                .and_then(Value::as_bool)
-                .unwrap_or(false)
-            {
-                cursor = val
-                    .get("next_cursor")
-                    .and_then(Value::as_str)
-                    .map(str::to_string);
-                if cursor.is_none() {
-                    break;
-                }
-            } else {
-                break;
-            }
+    /// `GET /v1/users`: one page of at most `page_size` users and the cursor of the next page.
+    pub async fn list_users_page(
+        &self,
+        start_cursor: Option<&str>,
+        page_size: usize,
+    ) -> Result<(Vec<NotionUser>, Option<String>)> {
+        let mut path = format!("/users?page_size={}", page_size.clamp(1, 100));
+        if let Some(c) = start_cursor {
+            path.push_str(&format!("&start_cursor={}", urlencoding::encode(c)));
         }
-        Ok(out)
+        let val = self.request_json(Method::GET, &path, None).await?;
+        let users = val
+            .get("results")
+            .and_then(Value::as_array)
+            .map(|items| items.iter().map(parse_notion_user).collect())
+            .unwrap_or_default();
+        let has_more = val.get("has_more").and_then(Value::as_bool) == Some(true);
+        let next = val
+            .get("next_cursor")
+            .and_then(Value::as_str)
+            .filter(|_| has_more)
+            .map(str::to_string);
+        Ok((users, next))
     }
 
     /// `POST /v1/search` (single page)

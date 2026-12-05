@@ -121,6 +121,36 @@ pub(super) async fn dispatch_tool(
             let updated = cli::op_toggle_todo(client, storage, &block_id, checked).await?;
             Ok(serde_json::to_value(updated)?)
         }
+        "replace_page_markdown" => {
+            args.required_true("confirm")?;
+            let page = args.required_str("page")?;
+            let markdown = args
+                .optional_text("markdown")?
+                .ok_or_else(|| anyhow::anyhow!("Missing required string argument `markdown`"))?;
+            let expected = args.optional_str("if_last_edited_time")?;
+            let detail = cli::op_replace_page_markdown(
+                client,
+                storage,
+                &page,
+                &markdown,
+                expected.as_deref(),
+            )
+            .await?;
+            Ok(json!({
+                "ok": true,
+                "page_id": detail.page.id,
+                "last_edited_time": detail.page.last_edited_time,
+                "block_count": detail.blocks.len(),
+            }))
+        }
+        "delete_block" => {
+            args.required_true("confirm")?;
+            let block_id = args.required_str("block_id")?;
+            let expected = args.optional_str("if_last_edited_time")?;
+            let resp =
+                cli::op_delete_block(client, storage, &block_id, expected.as_deref()).await?;
+            Ok(json!({ "ok": true, "deleted": block_id, "response": resp }))
+        }
         "archive_page" => {
             args.required_true("confirm")?;
             let page = args.required_str("page")?;

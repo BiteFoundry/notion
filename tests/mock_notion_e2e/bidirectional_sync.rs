@@ -699,7 +699,7 @@ async fn e2e_bidirectional_sync_versions_forced_refresh_block_writes_and_section
         "Patched paragraph text"
     );
 
-    cli::op_delete_block(&client, &storage, "blk-del")
+    cli::op_delete_block(&client, &storage, "blk-del", None)
         .await
         .unwrap();
     let after_del_online = cli::op_get_page(&client, &storage, "page-a", false)

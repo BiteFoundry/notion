@@ -7,9 +7,9 @@ use tokio::io::BufReader;
 use super::*;
 
 #[test]
-fn test_mcp_exposes_20_english_tools() {
+fn test_mcp_exposes_22_english_tools() {
     let tools = tool_definitions();
-    assert_eq!(tools.len(), 20);
+    assert_eq!(tools.len(), 22);
     let names: Vec<&str> = tools
         .iter()
         .filter_map(|t| t.get("name").and_then(Value::as_str))
@@ -26,6 +26,8 @@ fn test_mcp_exposes_20_english_tools() {
         "append_blocks",
         "update_block",
         "toggle_todo",
+        "replace_page_markdown",
+        "delete_block",
         "archive_page",
         "list_databases",
         "query_database",
@@ -49,6 +51,7 @@ fn test_mcp_exposes_20_english_tools() {
         "list_comments",
         "create_page",
         "append_blocks",
+        "replace_page_markdown",
         "download_media",
     ] {
         let tool = tools.iter().find(|t| t["name"] == costed).unwrap();
@@ -114,7 +117,7 @@ fn test_mcp_every_tool_property_has_description() {
 #[test]
 fn test_mcp_every_tool_has_valid_annotations_and_strict_schema() {
     let tools = tool_definitions();
-    assert_eq!(tools.len(), 20);
+    assert_eq!(tools.len(), 22);
 
     for tool in &tools {
         let tool_name = tool["name"].as_str().unwrap_or("<unknown>");
@@ -173,10 +176,15 @@ fn test_mcp_every_tool_has_valid_annotations_and_strict_schema() {
             .find(|t| t["name"] == name)
             .unwrap_or_else(|| panic!("Missing tool `{name}`"))
     };
-    assert_eq!(
-        by_name("archive_page")["annotations"]["destructiveHint"],
-        json!(true)
-    );
+    for destructive in ["archive_page", "replace_page_markdown", "delete_block"] {
+        let tool = by_name(destructive);
+        assert_eq!(tool["annotations"]["destructiveHint"], json!(true));
+        let schema = &tool["inputSchema"];
+        assert!(schema["required"]
+            .as_array()
+            .is_some_and(|req| req.contains(&json!("confirm"))));
+        assert_eq!(schema["properties"]["confirm"]["type"], "boolean");
+    }
     assert_eq!(
         by_name("list_workspaces")["annotations"]["openWorldHint"],
         json!(false)
@@ -204,6 +212,8 @@ fn test_mcp_every_tool_has_valid_annotations_and_strict_schema() {
         "append_blocks",
         "update_block",
         "toggle_todo",
+        "replace_page_markdown",
+        "delete_block",
         "archive_page",
         "create_database_item",
         "update_database_item",

@@ -66,6 +66,9 @@ pub enum Command {
         /// Do not print a terminal QR code during login
         #[arg(long)]
         no_qr: bool,
+        /// Keep the current active workspace instead of switching to the new profile
+        #[arg(long)]
+        no_activate: bool,
         #[arg(long)]
         json: bool,
     },
@@ -163,6 +166,12 @@ pub enum Command {
         /// Exact browser origin allowed to call the API with CORS, e.g. `https://app.example.com` (repeatable)
         #[arg(long, alias = "allowed-origin", value_name = "ORIGIN")]
         cors_origin: Vec<String>,
+        /// List and run write tools on `POST /mcp` (read-only by default)
+        #[arg(long)]
+        mcp_allow_write: bool,
+        /// Character budget for one `POST /mcp` tool result before truncation
+        #[arg(long, default_value_t = bitefoundry_mcp::DEFAULT_MAX_OUTPUT_CHARS)]
+        mcp_max_output_chars: usize,
     },
     /// Run stdio JSON-RPC 2.0 MCP server
     #[command(visible_alias = "mcp-server")]

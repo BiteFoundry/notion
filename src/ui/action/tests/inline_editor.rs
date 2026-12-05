@@ -963,7 +963,7 @@ async fn test_diff_sync_single_paragraph_edit_calls_one_patch_and_zero_deletes()
 
     // 1. Change ONLY paragraph 3 (`blk-3`) on a 5-block + child_page page
     let edited_md = "# Title Section\n\nFirst untouched paragraph\n\nMiddle line UPDATED!\n\n- [ ] Untouched todo\n\nLast untouched paragraph";
-    let detail = crate::cli::op_replace_page_markdown(&client, &storage, page_id, edited_md)
+    let detail = crate::cli::op_replace_page_markdown(&client, &storage, page_id, edited_md, None)
         .await
         .unwrap();
 
@@ -998,9 +998,10 @@ async fn test_diff_sync_single_paragraph_edit_calls_one_patch_and_zero_deletes()
     // 2. Pure middle insertion after `blk-3` -> 0 DELETEs, 1 PATCH /children with `"after": "blk-3"`
     patched_ids.lock().unwrap().clear();
     let inserted_md = "# Title Section\n\nFirst untouched paragraph\n\nMiddle line UPDATED!\n\nBrand new inserted line\n\n- [ ] Untouched todo\n\nLast untouched paragraph";
-    let detail2 = crate::cli::op_replace_page_markdown(&client, &storage, page_id, inserted_md)
-        .await
-        .unwrap();
+    let detail2 =
+        crate::cli::op_replace_page_markdown(&client, &storage, page_id, inserted_md, None)
+            .await
+            .unwrap();
     assert_eq!(deleted_ids.lock().unwrap().len(), 0);
     assert_eq!(patched_ids.lock().unwrap().len(), 0);
     {
@@ -1185,7 +1186,7 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
 
     // 1. Edit "Top" -> "Top Updated": 0 deletes on hosted image, 1 PATCH on blk-top!
     let edited_md = format!("Top Updated\n\n![]({hosted_url})\n\nBottom");
-    let detail = crate::cli::op_replace_page_markdown(&client, &storage, page_id, &edited_md)
+    let detail = crate::cli::op_replace_page_markdown(&client, &storage, page_id, &edited_md, None)
         .await
         .unwrap();
     assert!(
@@ -1206,7 +1207,7 @@ async fn test_diff_sync_preserves_hosted_image_and_recovers_from_stale_known_id(
     patched_ids.lock().unwrap().clear();
     let inserted_above_md = format!("Intro\n\nTop Updated\n\n![]({hosted_url})\n\nBottom");
     let detail2 =
-        crate::cli::op_replace_page_markdown(&client, &storage, page_id, &inserted_above_md)
+        crate::cli::op_replace_page_markdown(&client, &storage, page_id, &inserted_above_md, None)
             .await
             .unwrap();
     assert!(

@@ -151,6 +151,30 @@ paths:
       responses:
         "200":
           description: Appended blocks
+  /api/v1/pages/{id}/markdown:
+    put:
+      summary: Replace the whole page body with Markdown
+      description: Unchanged blocks keep their IDs; removed blocks are deleted.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown]
+              properties:
+                markdown: { type: string }
+                if_last_edited_time: { type: string, description: Page last_edited_time the caller read (RFC 3339) }
+      responses:
+        "200":
+          description: Replaced body ({ ok, page_id, last_edited_time, block_count })
+        "409":
+          description: The page was edited after if_last_edited_time; nothing was written
   /api/v1/blocks/{id}:
     patch:
       summary: Update block text or toggle to_do checkbox
@@ -162,6 +186,22 @@ paths:
       responses:
         "200":
           description: Updated block
+    delete:
+      summary: Delete a block and its children
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: if_last_edited_time
+          in: query
+          schema: { type: string }
+          description: Block last_edited_time the caller read (RFC 3339)
+      responses:
+        "200":
+          description: Deleted block ({ ok, deleted, response })
+        "409":
+          description: The block was edited after if_last_edited_time; nothing was deleted
   /api/v1/databases:
     get:
       summary: List Notion databases

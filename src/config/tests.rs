@@ -397,3 +397,25 @@ fn write_atomic_with_mode_hardens_symlinks() {
         "unexpected error: {dir_err}"
     );
 }
+
+#[test]
+fn a_config_that_does_not_parse_is_reported_and_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("config.toml");
+    assert!(
+        AppConfig::file_error(&path).is_none(),
+        "a missing file is fine"
+    );
+    AppConfig::default().save_to(&path).unwrap();
+    assert!(AppConfig::file_error(&path).is_none());
+
+    fs::write(&path, "page_width = [").unwrap();
+    assert!(AppConfig::file_error(&path).is_some());
+    let loaded = AppConfig::load_with(&path, |_| None);
+    let err = loaded.save_to(&path).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("Not overwriting the config file"),
+        "{err:#}"
+    );
+    assert_eq!(fs::read_to_string(&path).unwrap(), "page_width = [");
+}

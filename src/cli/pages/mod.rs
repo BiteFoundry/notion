@@ -6,6 +6,7 @@ mod write;
 use std::{fs, path::PathBuf};
 
 use anyhow::{bail, Context, Result};
+use bitefoundry_runtime::cli::read_text_input;
 use serde_json::{json, Value};
 
 use crate::{
@@ -21,7 +22,7 @@ use crate::{
 
 use super::{
     args::PagesCommand,
-    blocks::{apply_page_edit, op_append_blocks},
+    blocks::{apply_page_edit, op_append_blocks, op_replace_page_markdown},
     format::{
         list_envelope, print_json, print_page_ansi, read_body_or_file, warn_incomplete_blocks,
         warn_more_results,
@@ -176,8 +177,9 @@ pub(super) async fn handle_pages_cmd(
             title,
             icon,
             editor,
+            file,
             json: as_json,
-        } => handle_edit(&ctx, page, title, icon, editor, as_json).await,
+        } => handle_edit(&ctx, page, title, icon, editor, file, as_json).await,
         PagesCommand::Export {
             page,
             out,
@@ -392,13 +394,20 @@ async fn handle_edit(
     title: Option<String>,
     icon: Option<String>,
     editor: bool,
+    file: Option<PathBuf>,
     as_json: bool,
 ) -> Result<()> {
+    // Read the new body before any write; `-` reads stdin.
+    let markdown = read_text_input(None, file.as_deref())?;
     let ws_id = ctx.client.auth().active_workspace_id().await;
     let page_id =
         resolver::resolve_page_id_for_write(ctx.storage, ctx.client, &ws_id, &page, false).await?;
     let edited_page = if editor {
         Some(edit_page_in_editor(ctx.client, ctx.storage, &page_id).await?)
+    } else if let Some(markdown) = markdown {
+        let detail =
+            op_replace_page_markdown(ctx.client, ctx.storage, &page_id, &markdown, None).await?;
+        Some(detail.page)
     } else {
         None
     };
@@ -421,7 +430,7 @@ async fn handle_edit(
     } else {
         return Err(coded(
             "invalid_input",
-            "Provide --title, --icon, or --editor",
+            "Provide --title, --icon, --editor, or --file",
         ));
     };
     if as_json {

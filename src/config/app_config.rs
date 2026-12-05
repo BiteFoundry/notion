@@ -148,9 +148,15 @@ impl AppConfig {
     }
 
     /// [`AppConfig::load`] with the file and the environment reader given. A file that is
-    /// missing or does not parse counts as empty; the overrides apply either way.
+    /// missing or does not parse counts as empty; the overrides apply either way. A file that
+    /// does not parse is reported on stderr and [`AppConfig::save_to`] will not replace it.
     pub fn load_with(path: &Path, env: impl Fn(&str) -> Option<String>) -> Self {
-        let mut cfg = Self::load_from(path).unwrap_or_else(|_| Self::file_defaults());
+        let mut cfg = Self::load_from(path).unwrap_or_else(|err| {
+            if path.exists() {
+                eprintln!("Warning: {err:#}. Using defaults until the file is fixed.");
+            }
+            Self::file_defaults()
+        });
         cfg.apply_env(&env);
         cfg
     }
@@ -305,7 +311,17 @@ impl AppConfig {
         self.save_to(&config_file_path())
     }
 
+    /// Why an existing config file cannot be loaded; `None` when it parses or is absent.
+    pub fn file_error(path: &Path) -> Option<anyhow::Error> {
+        path.exists().then(|| Self::load_from(path).err()).flatten()
+    }
+
+    /// Writes the config, but never over a file that does not parse: that would replace the
+    /// user's profiles and settings with defaults.
     pub fn save_to(&self, path: &Path) -> Result<()> {
+        if let Some(err) = Self::file_error(path) {
+            return Err(err.context("Not overwriting the config file; fix or move it first"));
+        }
         let raw =
             toml::to_string_pretty(&self.persisted()).context("Failed to serialize config")?;
         write_atomic_config(path, raw.as_bytes())

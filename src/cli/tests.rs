@@ -121,10 +121,11 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
                     block_id,
                     text,
                     json,
+                    ..
                 },
         }) => {
             assert_eq!(block_id, "block");
-            assert_eq!(text, KO_ITEM);
+            assert_eq!(text.as_deref(), Some(KO_ITEM));
             assert!(json);
         }
         other => panic!("unexpected command: {other:?}"),
@@ -150,10 +151,11 @@ fn parses_hyphen_text_for_all_audited_notion_commands() {
                     text,
                     discussion,
                     json,
+                    ..
                 },
         }) => {
             assert_eq!(page, "page");
-            assert_eq!(text, KO_ITEM);
+            assert_eq!(text.as_deref(), Some(KO_ITEM));
             assert_eq!(discussion.as_deref(), Some("disc-1"));
             assert!(json);
         }
@@ -276,7 +278,7 @@ fn preserves_flags_missing_values_equals_separator_and_help() {
         Some(Command::Blocks {
             action: BlocksCommand::Edit { text, json, .. },
         }) => {
-            assert_eq!(text, "--dry-run");
+            assert_eq!(text.as_deref(), Some("--dry-run"));
             assert!(json);
         }
         other => panic!("unexpected command: {other:?}"),

@@ -68,6 +68,8 @@ pub struct OAuthLoginOptions {
     pub redirect_uri: Option<String>,
     pub no_browser: bool,
     pub no_qr: bool,
+    /// Make the new profile the active workspace (`false` for `--no-activate`).
+    pub activate: bool,
 }
 
 #[derive(Clone)]
@@ -251,6 +253,7 @@ impl AuthManager {
         &self,
         token: &str,
         workspace_alias: Option<&str>,
+        activate: bool,
     ) -> Result<(StoredCredential, NotionUser)> {
         let clean_token = token.trim();
         if clean_token.is_empty() {
@@ -305,7 +308,7 @@ impl AuthManager {
             auth_mode: "integration".to_string(),
         };
 
-        self.persist_workspace_login(&cred, true).await?;
+        self.persist_workspace_login(&cred, activate).await?;
         Ok((cred, me))
     }
 
@@ -362,7 +365,7 @@ impl AuthManager {
         )
         .await?;
 
-        self.persist_workspace_login(&cred, true).await?;
+        self.persist_workspace_login(&cred, opts.activate).await?;
         Ok(cred)
     }
 
@@ -372,8 +375,14 @@ impl AuthManager {
         make_active: bool,
     ) -> Result<()> {
         if !self.ephemeral {
+            // A config that cannot be saved must stop the login before the credential is stored.
+            if let Some(err) = AppConfig::file_error(&crate::config::config_file_path()) {
+                return Err(err.context("Login not saved"));
+            }
             save_credential(cred)?;
             let mut cfg = self.config.write().await;
+            // The first profile is active even with `--no-activate`: there is none to keep.
+            let make_active = make_active || cfg.workspaces.is_empty();
             cfg.upsert_workspace(
                 WorkspaceProfile {
                     name: cred.workspace_profile.clone(),
@@ -391,6 +400,11 @@ impl AuthManager {
         }
         *self.cached_cred.write().await = Some(cred.clone());
         Ok(())
+    }
+
+    /// The active profile the config names, ignoring this run's `--workspace` override.
+    pub async fn config_active_workspace(&self) -> String {
+        self.config.read().await.effective_workspace_name(None)
     }
 
     /// Removes stored credentials for the active (or specified) workspace profile.

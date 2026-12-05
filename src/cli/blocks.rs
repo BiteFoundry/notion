@@ -1,10 +1,14 @@
 //! Notion block CLI subcommands and shared block/page-edit domain operations.
 
 use anyhow::{bail, Result};
+use bitefoundry_runtime::cli::read_required_text_input;
 use serde_json::{json, Value};
 
 use crate::{
-    models::{coded, normalize_notion_id, NotionBlock, NotionBlockKind, NotionPageDetail},
+    models::{
+        coded, coded_with_details, normalize_notion_id, NotionBlock, NotionBlockKind,
+        NotionPageDetail,
+    },
     notion::NotionClient,
     parser::{
         blocks_to_markdown, incomplete_block_ids, notion::rich_text_to_markdown,
@@ -95,8 +99,10 @@ pub(super) async fn handle_blocks_cmd(
         BlocksCommand::Edit {
             block_id,
             text,
+            text_file,
             json: as_json,
         } => {
+            let text = read_required_text_input(text.as_deref(), text_file.as_deref(), "--text")?;
             let block = op_update_block_text(client, storage, &block_id, None, &text, None).await?;
             if as_json {
                 print_json(&block)?;
@@ -136,7 +142,7 @@ pub(super) async fn handle_blocks_cmd(
             block_id,
             json: as_json,
         } => {
-            let resp = op_delete_block(client, storage, &block_id).await?;
+            let resp = op_delete_block(client, storage, &block_id, None).await?;
             if as_json {
                 print_json(&json!({ "ok": true, "deleted": block_id, "response": resp }))?;
             } else {
@@ -263,13 +269,50 @@ pub async fn op_append_blocks(
 }
 
 /// Apply a Markdown edit using the hierarchy and rendered ranges of the original blocks.
+/// With `if_last_edited_time`, the remote page must still carry that time before any write.
 pub async fn op_replace_page_markdown(
     client: &NotionClient,
     storage: &Storage,
     page: &str,
     edited_markdown: &str,
+    if_last_edited_time: Option<&str>,
 ) -> Result<NotionPageDetail> {
-    op_diff_sync_page_markdown(client, storage, page, edited_markdown, None).await
+    let Some(expected) = if_last_edited_time else {
+        return op_diff_sync_page_markdown(client, storage, page, edited_markdown, None).await;
+    };
+    let ws_id = client.auth().active_workspace_id().await;
+    let id = resolver::resolve_page_id_for_write(storage, client, &ws_id, page, false).await?;
+    let remote = client.get_page(&id).await?;
+    ensure_unedited_since(
+        &format!("Page {id}"),
+        expected,
+        remote.last_edited_time.as_deref(),
+    )?;
+    op_diff_sync_page_markdown(client, storage, &id, edited_markdown, None).await
+}
+
+/// Preflight for conditional writes: a `conflict` error unless the remote `last_edited_time`
+/// is the instant the caller read. A missing remote time fails too. Notion offers no
+/// compare-and-set, so a change landing between this read and the write is not detected.
+fn ensure_unedited_since(target: &str, expected: &str, remote: Option<&str>) -> Result<()> {
+    let parse = |raw: &str| chrono::DateTime::parse_from_rfc3339(raw.trim()).ok();
+    let Some(want) = parse(expected) else {
+        return Err(coded(
+            "invalid_input",
+            format!("Invalid if_last_edited_time '{expected}': expected an RFC 3339 timestamp"),
+        ));
+    };
+    if remote.and_then(parse) == Some(want) {
+        return Ok(());
+    }
+    Err(coded_with_details(
+        "conflict",
+        format!(
+            "{target} was edited after {expected} (now {}); read it again before writing",
+            remote.unwrap_or("unknown")
+        ),
+        json!({ "last_edited_time": remote }),
+    ))
 }
 
 pub async fn op_diff_sync_page_markdown(
@@ -468,13 +511,20 @@ pub async fn op_toggle_todo(
     Ok(updated)
 }
 
+/// Deletes a block; with `if_last_edited_time`, only while the raw block still carries that time.
 pub async fn op_delete_block(
     client: &NotionClient,
     storage: &Storage,
     block_id: &str,
+    if_last_edited_time: Option<&str>,
 ) -> Result<Value> {
     let ws_id = client.auth().active_workspace_id().await;
     let norm_id = normalize_notion_id(block_id);
+    if let Some(expected) = if_last_edited_time {
+        let raw = client.get_block_json(&norm_id).await?;
+        let remote = raw.get("last_edited_time").and_then(Value::as_str);
+        ensure_unedited_since(&format!("Block {norm_id}"), expected, remote)?;
+    }
     let resp = client.delete_block(&norm_id).await?;
     let ws_c = ws_id.clone();
     let norm_c = norm_id.clone();

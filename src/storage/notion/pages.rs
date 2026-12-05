@@ -213,6 +213,31 @@ impl Storage {
         Ok(out)
     }
 
+    /// Cached pages whose ID equals `query` or whose title matches it ignoring ASCII case
+    /// (whole title, or any substring when `partial`), in [`Self::list_pages`] order.
+    pub fn find_cached_pages(
+        &self,
+        workspace_id: &str,
+        query: &str,
+        partial: bool,
+    ) -> Result<Vec<NotionPage>> {
+        let conn = self.reader();
+        let title_match = if partial {
+            "instr(lower(title), lower(?2)) > 0"
+        } else {
+            "title = ?2 COLLATE NOCASE"
+        };
+        let mut stmt = conn.prepare_cached(&format!(
+            "SELECT id, workspace_id, parent_type, parent_id, title, icon, cover_url, url,
+                    archived, is_favorite, properties_json, plain_text, created_time, last_edited_time, synced_at,
+                    created_by, last_edited_by
+             FROM pages WHERE workspace_id = ?1 AND ({title_match} OR id = ?2)
+             ORDER BY is_favorite DESC, last_edited_time DESC, title ASC"
+        ))?;
+        let rows = stmt.query_map(params![workspace_id, query], map_page_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub(crate) fn list_page_summaries(&self, workspace_id: &str) -> Result<Vec<NotionPageSummary>> {
         let conn = self.reader();
         let mut stmt = conn.prepare_cached(

@@ -13,9 +13,9 @@ use crate::{cli, sync};
 use super::{
     map_anyhow_error,
     types::{
-        AddCommentBody, AppendBlocksBody, CreateDbItemBody, CreatePageBody, OfflineParams,
-        PageGetParams, PagesListParams, PatchBlockBody, PatchPageBody, QueryDbBody, SearchParams,
-        SyncParams,
+        AddCommentBody, AppendBlocksBody, CreateDbItemBody, CreatePageBody, DeleteBlockParams,
+        OfflineParams, PageGetParams, PagesListParams, PatchBlockBody, PatchPageBody, QueryDbBody,
+        ReplaceMarkdownBody, SearchParams, SyncParams,
     },
     ApiError, ApiState,
 };
@@ -212,6 +212,44 @@ pub(super) async fn patch_block_handler(
             .map_err(map_anyhow_error)?
     };
     Ok(Json(json!({ "ok": true, "block": updated })))
+}
+
+pub(super) async fn replace_page_markdown_handler(
+    State(state): State<Arc<ApiState>>,
+    AxumPath(id): AxumPath<String>,
+    Json(body): Json<ReplaceMarkdownBody>,
+) -> Result<Json<Value>, ApiError> {
+    let detail = cli::op_replace_page_markdown(
+        &state.client,
+        &state.storage,
+        &id,
+        &body.markdown,
+        body.if_last_edited_time.as_deref(),
+    )
+    .await
+    .map_err(map_anyhow_error)?;
+    Ok(Json(json!({
+        "ok": true,
+        "page_id": detail.page.id,
+        "last_edited_time": detail.page.last_edited_time,
+        "block_count": detail.blocks.len(),
+    })))
+}
+
+pub(super) async fn delete_block_handler(
+    State(state): State<Arc<ApiState>>,
+    AxumPath(id): AxumPath<String>,
+    Query(q): Query<DeleteBlockParams>,
+) -> Result<Json<Value>, ApiError> {
+    let resp = cli::op_delete_block(
+        &state.client,
+        &state.storage,
+        &id,
+        q.if_last_edited_time.as_deref(),
+    )
+    .await
+    .map_err(map_anyhow_error)?;
+    Ok(Json(json!({ "ok": true, "deleted": id, "response": resp })))
 }
 
 pub(super) async fn list_databases_handler(

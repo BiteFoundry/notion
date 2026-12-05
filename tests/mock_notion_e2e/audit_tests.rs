@@ -162,6 +162,7 @@ async fn regression_s01_serve_rejects_cross_origin_and_foreign_host() {
             allowed_hosts: vec!["notion.internal".into()],
             cors_origins: vec!["https://app.example.com".into()],
             enforce_host: true,
+            ..Default::default()
         },
     )
     .await;
