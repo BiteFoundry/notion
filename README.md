@@ -218,6 +218,21 @@ Full tool catalog and argument schemas: **[docs/MCP.md](https://github.com/BiteF
 - Run `notion mcp --read-only` to hide write tools and reject calls to them. Tool output uses a 120,000-character truncation budget by default. Set `--max-output-chars <usize>` to change it.
 - The HTTP API binds to loopback by default and requires an API key for `/api/v1/*`. Pass `--allow-keyless` only for trusted local clients.
 
+### Verifying Release Binaries
+
+Download the asset and its matching `SHA256SUMS.txt` from the same GitHub Release. Current releases provide GitHub build-provenance attestations for the archives (`.tar.gz` and `.zip`), the standalone Windows x64 executable `notion.exe`, and `SHA256SUMS.txt`. npm packages publish with `--provenance`.
+
+```sh
+# For an archive, replace notion.exe with the downloaded archive filename.
+gh attestation verify notion.exe --repo BiteFoundry/notion
+gh attestation verify SHA256SUMS.txt --repo BiteFoundry/notion
+
+# Run in the download directory and confirm the asset filename prints OK.
+sha256sum -c SHA256SUMS.txt --ignore-missing
+```
+
+The Windows executable ships without an Authenticode signature. Verify it before running.
+
 ## `@bitefoundry` Enterprise Terminal Suite
 
 | Package | Commands | Workspace | Interfaces |
