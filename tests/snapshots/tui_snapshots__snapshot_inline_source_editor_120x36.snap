@@ -2,39 +2,39 @@
 source: tests/tui_snapshots.rs
 expression: rendered
 ---
- [☰] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan          [/ Find]  [⌘]  [Width: Centered]  [Sync]  [? Help]
-  ★ FAVORITES               │   ✎ EDITING · ✓ Saved         [Render] [Ctrl+S Save] [✓ Done] [Ext $EDITOR] Ln 1, Col 1
-   ▸ Q4 Launch Plan ★       │  > ● **Launch Gate: **All P0 milestones must pass <35ms p99 latency & zero-warning CI.
-   ■ Q4 Roadmap ★           │
-  WORKSPACE                 │  ## Release Readiness Checklist
-   ▪ Design System          │
- ▾ ▪ Product Specs          │  - [x] Ship SQLite WAL + FTS5 incremental workspace sync
-   └ ▪ API Architecture     │  - [ ] Finalize multi-region Canary SLO dashboards & alerts
-   └ ▸ Q4 Launch Plan ★     │  - [ ] Publish cross-platform npm binaries & MCP docs
-   ▪ Weekly Sync Notes      │  > ▸ **Rollout Sequence & Automated Rollback Steps**
-  DATABASES                 │    - Stage 1: Route `25%` canary traffic to `eu-west-1` for 2 hours.
-   ■ Q4 Roadmap ★           │    - Stage 2: Verify zero 5xx spikes & auto-revert if error rate > **0.1%**.
-   ■ Customer Feedback      │
-                            │  ```bash
-                            │  notion db query "Q4 Roadmap" --status "In Progress" --json
-                            │  notion pages append "Q4 Launch Plan" "/todo Tag v1.0 release"
-                            │  ```
-                            │
-                            │  | Milestone | Target | Owner |
-                            │  | --- | --- | --- |
-                            │  | Canary Ramp (25%) | Nov 20 · <35ms p99 | Maya Chen |
-                            │  | v1.0 General Release | Nov 24 · 6 npm targets | Alex Rivera |
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
- [Editing] Ctrl+M Render · Ctrl+S Save · Esc Done/Discard · Ctrl+Z/Y Undo/Redo        Ctrl+K Cmd  Ctrl+S WS  , Settings
+ ☰  Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan                     / Find  ⌘  Width: Centered  Sync  ? Help
+  ★ FAVORITES                   ✎ EDITING · ✓ Saved         [Render] [Ctrl+S Save] [✓ Done] [Ext $EDITOR] Ln 1, Col 1
+   ▸ Q4 Launch Plan ★          > ● **Launch Gate: **All P0 milestones must pass <35ms p99 latency & zero-warning CI.
+   ■ Q4 Roadmap ★
+  WORKSPACE                    ## Release Readiness Checklist
+   ▪ Design System
+ ▾ ▪ Product Specs             - [x] Ship SQLite WAL + FTS5 incremental workspace sync
+   └ ▪ API Architecture        - [ ] Finalize multi-region Canary SLO dashboards & alerts
+   └ ▸ Q4 Launch Plan ★        - [ ] Publish cross-platform npm binaries & MCP docs
+   ▪ Weekly Sync Notes         > ▸ **Rollout Sequence & Automated Rollback Steps**
+  DATABASES                      - Stage 1: Route `25%` canary traffic to `eu-west-1` for 2 hours.
+   ■ Q4 Roadmap ★                - Stage 2: Verify zero 5xx spikes & auto-revert if error rate > **0.1%**.
+   ■ Customer Feedback
+                               ```bash
+                               notion db query "Q4 Roadmap" --status "In Progress" --json
+                               notion pages append "Q4 Launch Plan" "/todo Tag v1.0 release"
+                               ```
+
+                               | Milestone | Target | Owner |
+                               | --- | --- | --- |
+                               | Canary Ramp (25%) | Nov 20 · <35ms p99 | Maya Chen |
+                               | v1.0 General Release | Nov 24 · 6 npm targets | Alex Rivera |
+
+
+
+
+
+
+
+
+
+
+
+
+
+ Editing  Ctrl+M Render · Ctrl+S Save · Esc Done/Discard · Ctrl+Z/Y Undo/Redo         Ctrl+K Cmd  Ctrl+S WS  , Settings

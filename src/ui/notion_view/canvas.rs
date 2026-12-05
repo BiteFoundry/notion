@@ -65,20 +65,22 @@ pub(super) fn draw_page_workspace(
             divider_hit.x = divider_hit.x.saturating_add(1);
             divider_hit.width = divider_hit.width.saturating_sub(1);
         }
-        let div_fg = if ui.divider_drag.active_id() == Some(DividerId::Comments)
-            || ui.hover.is_hovered(divider_hit)
-        {
-            ui.theme.accent
-        } else {
-            ui.theme.border
-        };
-        let div_lines: Vec<Line<'static>> = (0..split[1].height)
-            .map(|_| Line::from(Span::styled("│", Style::default().fg(div_fg))))
-            .collect();
-        frame.render_widget(
-            Paragraph::new(div_lines).style(Style::default().bg(ui.theme.bg_canvas)),
-            split[1],
-        );
+        let div_active = ui.divider_drag.active_id() == Some(DividerId::Comments)
+            || ui.hover.is_hovered(divider_hit);
+        if div_active || !ui.theme.supports_tonal_surfaces() || ui.icons.is_ascii() {
+            let div_fg = if div_active {
+                ui.theme.accent
+            } else {
+                ui.theme.border
+            };
+            let div_lines: Vec<Line<'static>> = (0..split[1].height)
+                .map(|_| Line::from(Span::styled("│", Style::default().fg(div_fg))))
+                .collect();
+            frame.render_widget(
+                Paragraph::new(div_lines).style(Style::default().bg(ui.theme.bg_canvas)),
+                split[1],
+            );
+        }
         draw_comments_drawer(frame, split[2], app, ui, hitmap);
         hitmap.add(divider_hit, HitTarget::PaneDivider(DividerId::Comments));
     } else {

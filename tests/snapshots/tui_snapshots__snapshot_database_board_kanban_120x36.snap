@@ -2,7 +2,7 @@
 source: tests/tui_snapshots.rs
 expression: rendered
 ---
- [☰+] Acme Product HQ ▾ / ■ Q4 Roadmap                               [/ Find]  [⌘]  [Width: Centered]  [Sync]  [? Help]
+ ☰+  Acme Product HQ ▾ / ■ Q4 Roadmap                                          / Find  ⌘  Width: Centered  Sync  ? Help
 
   ■  Q4 Roadmap
   Acme Product HQ milestones — press 1 Table · 2 Board · 3 List
@@ -37,4 +37,4 @@ expression: rendered
 
 
 
- [Database] 1 Table · 2 Board · 3 List · f Filter · s Sort · m Move · n New           Ctrl+K Cmd  Ctrl+S WS  , Settings
+ Database  1 Table · 2 Board · 3 List · f Filter · s Sort · m Move · n New            Ctrl+K Cmd  Ctrl+S WS  , Settings

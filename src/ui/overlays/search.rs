@@ -4,7 +4,7 @@ use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, BorderType, Borders, Paragraph},
+    widgets::Paragraph,
     Frame,
 };
 
@@ -14,7 +14,7 @@ use crate::{
         action::Action,
         app::{AppState, UiState},
         hitmap::{HitMap, HitTarget},
-        overlays::{centered_rect, scroll_selection_clamped, OverlayOutcome},
+        overlays::{centered_rect, draw_modal_card, scroll_selection_clamped, OverlayOutcome},
     },
 };
 
@@ -139,17 +139,12 @@ impl SearchOverlay {
         bitefoundry_tui_chrome::clear_box_area(frame.buffer_mut(), rect);
         hitmap.add(rect, HitTarget::OverlayBody);
 
-        let block = Block::default()
-            .borders(Borders::ALL)
-            .border_type(BorderType::Rounded)
-            .style(Style::default().bg(theme.bg_elevated).fg(theme.fg))
-            .title(Line::from(Span::styled(
-                " Search Notion (FTS5) · Enter Open · Esc Close ",
-                theme.title(true),
-            )))
-            .border_style(theme.border_style(true));
-        let inner = block.inner(rect);
-        frame.render_widget(block, rect);
+        let inner = draw_modal_card(
+            frame,
+            rect,
+            "Search Notion (FTS5) · Enter Open · Esc Close",
+            ui,
+        );
         if inner.width < 10 || inner.height < 3 {
             return;
         }

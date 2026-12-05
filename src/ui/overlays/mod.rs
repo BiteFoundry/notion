@@ -563,6 +563,12 @@ impl HelpOverlay {
     }
 }
 
+pub(crate) fn draw_modal_card(frame: &mut Frame, rect: Rect, title: &str, ui: &UiState) -> Rect {
+    let mut fs = bitefoundry_tui_chrome::FrameStyles::from_semantic(&ui.theme.styles);
+    fs.ascii = ui.icons.is_ascii();
+    bitefoundry_tui_chrome::draw_elevated_card(frame.buffer_mut(), rect, title, None, &fs)
+}
+
 pub fn centered_rect(area: Rect, width: u16, height: u16) -> Rect {
     let w = width.min(area.width);
     let h = height.min(area.height);

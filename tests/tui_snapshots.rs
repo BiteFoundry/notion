@@ -851,7 +851,7 @@ fn status_bar_keeps_settings_and_whole_hints_at_supported_widths() {
     let mut fx = SnapshotFixture::new();
     fx.ui.icons = bitefoundry_tui_chrome::IconSet::unicode();
     fx.ui.hover.capture_enabled = true;
-    let short_hints = "[Page] Click/Enter Edit Block · Ctrl+M Src · a Append";
+    let short_hints = "Page  Click/Enter Edit Block · Ctrl+M Src · a Append";
     let long_hints = format!("{short_hints} · e Full Edit · n New");
     let wide_pills = " Ctrl+K Cmd  Ctrl+S WS  , Settings";
 

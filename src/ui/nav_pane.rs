@@ -37,10 +37,11 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &mut UiState, hit
 
     hitmap.add(area, HitTarget::Pane(Focus::Sidebar));
 
+    let sidebar_bg = theme.sidebar_surface_bg();
     frame.render_widget(
         Block::default()
             .borders(Borders::NONE)
-            .style(Style::default().bg(theme.bg_sidebar).fg(theme.fg_primary)),
+            .style(Style::default().bg(sidebar_bg).fg(theme.fg_primary)),
         area,
     );
 
@@ -59,7 +60,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &AppState, ui: &mut UiState, hit
         };
         frame.render_widget(
             Paragraph::new(Span::styled(message, theme.muted_style()))
-                .style(Style::default().bg(theme.bg_sidebar)),
+                .style(Style::default().bg(sidebar_bg)),
             Rect::new(area.x, area.y + 1, area.width, 1),
         );
         return;

@@ -2,39 +2,39 @@
 source: tests/tui_snapshots.rs
 expression: rendered
 ---
- [☰] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan          [/ Find]  [⌘]  [Width: Centered]  [Sync]  [? Help]
-  ★ FAVORITES               │
-   ▸ Q4 Launch Plan ★       │  ▸  Q4 Launch Plan ★
-   ■ Q4 Roadmap ★           │  Edited 2025-11-19 14:25  ·  💬  3
-  WORKSPACE                 │  [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web] [🔗  Links] [hrefs] [📎  Files]
-   ▪ Design System          │
- ▾ ▪ Product Specs          │  Owner: Alex Rivera   Priority:  P0    Status:  In Progress    Tags:  Core   Q4
-   └ ▪ API Architecture     │  ───────────────────────────────────────────────────────────────────────────────────────
-   └ ▸ Q4 Launch Plan ★     │
-   ▪ Weekly Sync Notes      │    ┃ ●  Launch Gate: All P0 milestones must pass <35ms p99 latency & zero-warning CI.
-  DATABASES                 │    Release Readiness Checklist
-   ■ Q4 Roadmap ★           ╭ Switch Notion Workspace (Ctrl+S) · Enter Switch · Esc Close ─╮
-   ■ Customer Feedback      │ ▪ Acme Product HQ (acme-hq) [integration]  ● active          │
-                            │ ▪ Acme Engineering (acme-eng) [oauth]                        │
-                            │ ▪ Acme Design Lab (acme-design) [integration]                │
-                            │                                                              │
-                            │                                                              │n
-                            │                                                              │ase"
-                            │                                                              │
-                            │                                                              │───┐
-                            │                                                              │   │
-                            │                                                              │───┤
-                            │                                                              │   │
-                            │                                                              │ra │
-                            ╰──────────────────────────────────────────────────────────────╯───┘
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
-                            │
- [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New          Ctrl+K Cmd  Ctrl+S WS  , Settings
+ ☰  Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan                     / Find  ⌘  Width: Centered  Sync  ? Help
+  ★ FAVORITES
+   ▸ Q4 Launch Plan ★          ▸  Q4 Launch Plan ★
+   ■ Q4 Roadmap ★              Edited 2025-11-19 14:25  ·  💬  3
+  WORKSPACE                    [★ Fav] [+ Append] [+ Child] [✎ Edit] [Src] [↗ Web] [🔗  Links] [hrefs] [📎  Files]
+   ▪ Design System
+ ▾ ▪ Product Specs             Owner: Alex Rivera   Priority:  P0    Status:  In Progress    Tags:  Core   Q4
+   └ ▪ API Architecture        ───────────────────────────────────────────────────────────────────────────────────────
+   └ ▸ Q4 Launch Plan ★
+   ▪ Weekly Sync Notes           ┃ ●  Launch Gate: All P0 milestones must pass <35ms p99 latency & zero-warning CI.
+  DATABASES                      Release Readiness Checklist
+   ■ Q4 Roadmap ★           ▎ Switch Notion Workspace (Ctrl+S) · Enter Switch · Esc C… Esc
+   ■ Customer Feedback        ▪ Acme Product HQ (acme-hq) [integration]  ● active
+                              ▪ Acme Engineering (acme-eng) [oauth]
+                              ▪ Acme Design Lab (acme-design) [integration]
+
+                                                                                            n
+                                                                                            ase"
+
+                                                                                            ───┐
+                                                                                               │
+                                                                                            ───┤
+                                                                                               │
+                                                                                            ra │
+                                                                                            ───┘
+
+
+
+
+
+
+
+
+
+
+ Page  Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New           Ctrl+K Cmd  Ctrl+S WS  , Settings

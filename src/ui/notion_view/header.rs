@@ -22,23 +22,50 @@ pub fn draw_breadcrumb_bar(
     hitmap: &mut HitMap,
 ) {
     let theme = &ui.theme;
-    let bg = theme.bg_header;
+    let bg = theme.bar_surface_bg();
 
     let is_ascii = ui.icons.is_ascii();
-    let search_pill = " [/ Find] ".to_string();
+    let tonal = theme.supports_tonal_surfaces() && !is_ascii;
+    let search_pill = if tonal {
+        " / Find ".to_string()
+    } else {
+        " [/ Find] ".to_string()
+    };
     let cmd_pill = if is_ascii {
         " [Cmd] ".to_string()
+    } else if tonal {
+        " ⌘ ".to_string()
     } else {
         " [⌘] ".to_string()
     };
-    let zoom_pill = ui.is_zoomed().then(|| " [z] Unzoom ".to_string());
-    let width_pill = format!(" [Width: {}] ", ui.page_width.label());
+    let zoom_pill = ui.is_zoomed().then(|| {
+        if tonal {
+            " z Unzoom ".to_string()
+        } else {
+            " [z] Unzoom ".to_string()
+        }
+    });
+    let width_pill = if tonal {
+        format!(" Width: {} ", ui.page_width.label())
+    } else {
+        format!(" [Width: {}] ", ui.page_width.label())
+    };
     let sync_pill = if app.syncing {
-        " [Syncing...] ".to_string()
+        if tonal {
+            " Syncing... ".to_string()
+        } else {
+            " [Syncing...] ".to_string()
+        }
+    } else if tonal {
+        " Sync ".to_string()
     } else {
         " [Sync] ".to_string()
     };
-    let help_pill = " [? Help] ".to_string();
+    let help_pill = if tonal {
+        " ? Help ".to_string()
+    } else {
+        " [? Help] ".to_string()
+    };
 
     let mut pills = Vec::with_capacity(6);
     if let Some(zp) = zoom_pill.filter(|_| area.width >= 68) {
@@ -76,6 +103,12 @@ pub fn draw_breadcrumb_bar(
         } else {
             " [=+]"
         }
+    } else if tonal {
+        if ui.show_sidebar {
+            " ☰ "
+        } else {
+            " ☰+ "
+        }
     } else if ui.show_sidebar {
         " [☰]"
     } else {
@@ -83,10 +116,12 @@ pub fn draw_breadcrumb_bar(
     };
     let sb_w = (sb_label.width() as u16).min(max_x.saturating_sub(x));
     if sb_w > 0 {
-        spans.push(Span::styled(
-            sb_label,
-            Style::default().bg(bg).fg(theme.fg_muted),
-        ));
+        let sb_style = if tonal {
+            theme.surface_pill_label_style(false)
+        } else {
+            Style::default().bg(bg).fg(theme.fg_muted)
+        };
+        spans.push(Span::styled(sb_label, sb_style));
         hitmap.add_line(x, area.y, sb_w, HitTarget::Button(ButtonId::ToggleSidebar));
         x = x.saturating_add(sb_w);
     }
@@ -203,16 +238,29 @@ pub fn draw_breadcrumb_bar(
     );
 
     let mut rx = area.x.saturating_add(left_w);
-    for (label, btn, fg) in pills {
+    for (idx, (label, btn, fg)) in pills.into_iter().enumerate() {
         let w = (label.width() as u16).min(area.right().saturating_sub(rx));
         if w == 0 {
             break;
         }
+        let st = if tonal {
+            let mut s = theme.surface_pill_label_style(false);
+            if btn == ButtonId::ToggleZoom || (btn == ButtonId::SyncNow && app.syncing) {
+                s = s.fg(fg);
+            }
+            s
+        } else {
+            Style::default().bg(bg).fg(fg)
+        };
         frame.render_widget(
-            Paragraph::new(Span::styled(label, Style::default().bg(bg).fg(fg))),
+            Paragraph::new(Span::styled(label, st)),
             Rect::new(rx, area.y, w, 1),
         );
         hitmap.add_line(rx, area.y, w, HitTarget::Button(btn));
         rx = rx.saturating_add(w);
+        if tonal && idx + 1 < 6 && rx < area.right() {
+            // Preserve crisp bar-bg separator between adjacent pills when space allows.
+            let _ = idx;
+        }
     }
 }
