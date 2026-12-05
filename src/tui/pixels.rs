@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::io;
+use std::sync::Arc;
 
 use anyhow::Result;
 use bitefoundry_media::pixel_layer::{
@@ -35,7 +36,7 @@ pub(super) fn pixel_graphics_allowed_for_overlays(overlays: &[Overlay], cache_ke
 fn collect_desired_pixels(
     app: &AppState,
     ui: &mut UiState,
-) -> (Vec<ActivePixelGraphic>, Vec<Option<String>>) {
+) -> (Vec<ActivePixelGraphic>, Vec<Option<Arc<str>>>) {
     let pending = std::mem::take(&mut ui.pending_pixel_graphics);
     let mut desired = Vec::new();
     let mut payloads = Vec::new();
@@ -101,8 +102,8 @@ fn resolve_app_pixel_payload<'a>(
     let rendered = cache.get(parsed.base_key)?;
     if let Some((sx, sy, vw, vh)) = parsed.crop {
         rendered
-            .viewport_pixel_payload(sx, sy, vw.min(fit_w), vh.min(fit_h))
-            .map(|(p, _, _)| Cow::Owned(p))
+            .viewport_pixel_payload_cow(sx, sy, vw.min(fit_w), vh.min(fit_h))
+            .map(|(p, _, _)| p)
             .or_else(|| {
                 (rendered.cols <= fit_w && rendered.rows <= fit_h)
                     .then(|| rendered.pixel_payload.as_deref().map(Cow::Borrowed))
@@ -112,8 +113,8 @@ fn resolve_app_pixel_payload<'a>(
         rendered.pixel_payload.as_deref().map(Cow::Borrowed)
     } else {
         rendered
-            .viewport_pixel_payload(0, 0, fit_w, fit_h)
-            .map(|(p, _, _)| Cow::Owned(p))
+            .viewport_pixel_payload_cow(0, 0, fit_w, fit_h)
+            .map(|(p, _, _)| p)
     }
 }
 
@@ -157,8 +158,8 @@ pub(super) fn draw_frame(
             terminal.backend_mut().flush()
         },
         |idx, graphic| {
-            if let Some(prebuilt) = desired_payloads[idx].as_deref() {
-                Some(Cow::Borrowed(prebuilt))
+            if let Some(prebuilt) = &desired_payloads[idx] {
+                Some(Cow::Borrowed(&**prebuilt))
             } else {
                 resolve_app_pixel_payload(
                     &app.image_cache,

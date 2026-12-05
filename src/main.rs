@@ -46,7 +46,7 @@ mod tests {
     use super::needs_multi_thread_runtime;
 
     #[test]
-    fn detects_multi_thread_commands_only_for_tui_serve_mcp_and_daemon_run() {
+    fn detects_multi_thread_commands_only_for_tui_serve_api_and_daemon_run() {
         assert!(needs_multi_thread_runtime(["notion"]));
         assert!(needs_multi_thread_runtime([
             "notion",
@@ -83,7 +83,7 @@ mod tests {
         assert!(needs_multi_thread_runtime(["notion", "tui"]));
         assert!(needs_multi_thread_runtime(["notion", "serve"]));
         assert!(needs_multi_thread_runtime(["notion", "api"]));
-        assert!(needs_multi_thread_runtime(["notion", "mcp"]));
+        assert!(!needs_multi_thread_runtime(["notion", "mcp"]));
         assert!(needs_multi_thread_runtime(["notion", "daemon", "run"]));
 
         for sub in ["status", "stop", "start", "restart"] {
