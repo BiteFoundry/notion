@@ -195,7 +195,7 @@ async fn test_integration_token_and_oauth_exchange_against_mock_server() {
     let auth = AuthManager::new(cfg.clone(), None).unwrap();
 
     let (cred, user) = auth
-        .login_with_token("ntn_test_secret", Some("eng"))
+        .login_with_token("ntn_test_secret", Some("eng"), true)
         .await
         .unwrap();
     assert_eq!(cred.workspace_profile, "eng");

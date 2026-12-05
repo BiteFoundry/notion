@@ -63,6 +63,15 @@ pub(crate) struct ReadContractMock {
     /// 1-based request number on which POST /v1/search returns HTTP 400 once (0 = disabled).
     pub(crate) fail_search_on_req: Arc<AtomicUsize>,
     pub(crate) search_cursor_fault: Arc<Mutex<CursorFault>>,
+    /// `page_size` of each `GET /v1/users` request, in order.
+    pub(crate) user_page_sizes: Arc<Mutex<Vec<usize>>>,
+    /// When true, `GET /v1/users` answers with the cursor it was given (`cur-0` at first).
+    pub(crate) users_repeat_cursor: Arc<std::sync::atomic::AtomicBool>,
+    /// `(method, block_id, body)` of each `PATCH` / `DELETE /v1/blocks/{id}`.
+    pub(crate) block_writes: Arc<Mutex<Vec<(String, String, Value)>>>,
+    /// Files served at `GET /media/{name}`; `media_reqs` counts the requests.
+    pub(crate) media: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    pub(crate) media_reqs: Arc<AtomicUsize>,
 }
 
 impl Default for ReadContractMock {
@@ -91,6 +100,11 @@ impl Default for ReadContractMock {
             filter_search: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             fail_search_on_req: Arc::new(AtomicUsize::new(0)),
             search_cursor_fault: Arc::new(Mutex::new(CursorFault::None)),
+            user_page_sizes: Arc::new(Mutex::new(Vec::new())),
+            users_repeat_cursor: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            block_writes: Arc::new(Mutex::new(Vec::new())),
+            media: Arc::new(Mutex::new(HashMap::new())),
+            media_reqs: Arc::new(AtomicUsize::new(0)),
         }
     }
 }
@@ -383,15 +397,104 @@ pub(crate) async fn start_mock_server(
         )
         .route(
             "/v1/users",
-            get(|State(st): State<ReadContractMock>| async move {
-                let users = st.users.lock().unwrap().clone();
-                Json(json!({
-                    "object": "list",
-                    "results": users,
-                    "has_more": false,
-                    "next_cursor": Value::Null
-                }))
-            }),
+            get(
+                |State(st): State<ReadContractMock>,
+                 AxumQuery(q): AxumQuery<HashMap<String, String>>| async move {
+                    let users = st.users.lock().unwrap().clone();
+                    let page_size = q
+                        .get("page_size")
+                        .and_then(|v| v.parse::<usize>().ok())
+                        .unwrap_or(100)
+                        .clamp(1, 100);
+                    st.user_page_sizes.lock().unwrap().push(page_size);
+                    let offset = parse_cursor_offset(q.get("start_cursor").map(String::as_str));
+                    let end = (offset + page_size).min(users.len());
+                    let next_cursor = if st.users_repeat_cursor.load(Ordering::SeqCst) {
+                        Some(
+                            q.get("start_cursor")
+                                .cloned()
+                                .unwrap_or_else(|| "cur-0".into()),
+                        )
+                    } else {
+                        (end < users.len()).then(|| format!("cur-{end}"))
+                    };
+                    Json(json!({
+                        "object": "list",
+                        "results": users.get(offset..end).unwrap_or_default(),
+                        "has_more": next_cursor.is_some(),
+                        "next_cursor": next_cursor
+                    }))
+                },
+            ),
+        )
+        .route(
+            "/v1/blocks/{id}",
+            get(
+                |State(st): State<ReadContractMock>, AxumPath(id): AxumPath<String>| async move {
+                    let blocks = st.blocks.lock().unwrap();
+                    match blocks.values().flatten().find(|b| b["id"] == id.as_str()) {
+                        Some(block) => Json(block.clone()).into_response(),
+                        None => StatusCode::NOT_FOUND.into_response(),
+                    }
+                },
+            )
+            .patch(
+                |State(st): State<ReadContractMock>,
+                 AxumPath(id): AxumPath<String>,
+                 Json(body): Json<Value>| async move {
+                    st.block_writes.lock().unwrap().push((
+                        "PATCH".into(),
+                        id.clone(),
+                        body.clone(),
+                    ));
+                    let mut blocks = st.blocks.lock().unwrap();
+                    let Some(block) = blocks
+                        .values_mut()
+                        .flatten()
+                        .find(|b| b["id"] == id.as_str())
+                    else {
+                        return StatusCode::NOT_FOUND.into_response();
+                    };
+                    for (key, mut value) in body.as_object().cloned().unwrap_or_default() {
+                        // Notion answers with `plain_text` filled in for every span it stored.
+                        for span in value["rich_text"].as_array_mut().into_iter().flatten() {
+                            span["plain_text"] = span["text"]["content"].clone();
+                        }
+                        block[key.as_str()] = value;
+                    }
+                    Json(block.clone()).into_response()
+                },
+            )
+            .delete(
+                |State(st): State<ReadContractMock>, AxumPath(id): AxumPath<String>| async move {
+                    st.block_writes.lock().unwrap().push((
+                        "DELETE".into(),
+                        id.clone(),
+                        Value::Null,
+                    ));
+                    for list in st.blocks.lock().unwrap().values_mut() {
+                        if let Some(pos) = list.iter().position(|b| b["id"] == id.as_str()) {
+                            let mut block = list.remove(pos);
+                            block["archived"] = json!(true);
+                            block["in_trash"] = json!(true);
+                            return Json(block).into_response();
+                        }
+                    }
+                    StatusCode::NOT_FOUND.into_response()
+                },
+            ),
+        )
+        .route(
+            "/media/{name}",
+            get(
+                |State(st): State<ReadContractMock>, AxumPath(name): AxumPath<String>| async move {
+                    st.media_reqs.fetch_add(1, Ordering::SeqCst);
+                    match st.media.lock().unwrap().get(&name).cloned() {
+                        Some(bytes) => bytes.into_response(),
+                        None => StatusCode::NOT_FOUND.into_response(),
+                    }
+                },
+            ),
         )
         .route(
             "/v1/search",

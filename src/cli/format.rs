@@ -1,8 +1,9 @@
 //! Shared pagination envelopes, formatting helpers, and terminal output warnings.
 
-use std::{fs, path::PathBuf};
+use std::path::PathBuf;
 
-use anyhow::{bail, Context, Result};
+use anyhow::{bail, Result};
+use bitefoundry_runtime::cli::read_text_input;
 use bitefoundry_theme::TerminalColorTier;
 use bitefoundry_tui_chrome::{print_lines_with_pager, IconSet};
 use serde_json::{json, Value};
@@ -139,17 +140,12 @@ pub(super) fn search_hits_from_response(
     hits
 }
 
+/// The positional body, the `--file` text (`-` reads stdin), or both joined by a newline.
 pub(super) fn read_body_or_file(
     body: Option<String>,
     file: Option<PathBuf>,
 ) -> Result<Option<String>> {
-    let file_content = match file {
-        Some(path) => Some(
-            fs::read_to_string(&path)
-                .with_context(|| format!("Failed to read input file: {}", path.display()))?,
-        ),
-        None => None,
-    };
+    let file_content = read_text_input(None, file.as_deref())?;
     match (body, file_content) {
         (Some(b), Some(f)) if !b.is_empty() && !f.is_empty() => {
             Ok(Some(format!("{}\n{}", b.trim_end_matches('\n'), f)))

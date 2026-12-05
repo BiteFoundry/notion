@@ -22,6 +22,9 @@ pub enum WorkspacesCommand {
         name: String,
         #[arg(long)]
         token: String,
+        /// Keep the current active workspace instead of switching to this one
+        #[arg(long)]
+        no_activate: bool,
         #[arg(long)]
         json: bool,
     },
@@ -121,6 +124,9 @@ pub enum PagesCommand {
         icon: Option<String>,
         #[arg(long)]
         editor: bool,
+        /// Replace the page body with this Markdown file (`-` reads stdin)
+        #[arg(long, value_name = "PATH", conflicts_with = "editor")]
+        file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -175,8 +181,11 @@ pub enum BlocksCommand {
     /// Edit the inline Markdown text of one block
     Edit {
         block_id: String,
-        #[arg(long)]
-        text: String,
+        #[arg(long, required_unless_present = "text_file")]
+        text: Option<String>,
+        /// Read the new text from a file (`-` reads stdin)
+        #[arg(long, value_name = "PATH", conflicts_with = "text")]
+        text_file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -255,8 +264,14 @@ pub enum DbCommand {
         status: Option<String>,
         #[arg(long)]
         properties: Option<String>,
+        /// Read the properties JSON from a file (`-` reads stdin)
+        #[arg(long, value_name = "PATH", conflicts_with = "properties")]
+        properties_file: Option<PathBuf>,
         #[arg(long)]
         body: Option<String>,
+        /// Read the Markdown body from a file (`-` reads stdin)
+        #[arg(long, value_name = "PATH", conflicts_with = "body")]
+        body_file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -270,6 +285,9 @@ pub enum DbCommand {
         status: Option<String>,
         #[arg(long)]
         properties: Option<String>,
+        /// Read the properties JSON from a file (`-` reads stdin)
+        #[arg(long, value_name = "PATH", conflicts_with = "properties")]
+        properties_file: Option<PathBuf>,
         #[arg(long)]
         json: bool,
     },
@@ -294,7 +312,11 @@ pub enum CommentsCommand {
     /// Add a comment to a Notion page or discussion thread
     Add {
         page: String,
-        text: String,
+        #[arg(required_unless_present = "file")]
+        text: Option<String>,
+        /// Read the comment from a file (`-` reads stdin)
+        #[arg(long, value_name = "PATH", conflicts_with = "text")]
+        file: Option<PathBuf>,
         #[arg(long)]
         discussion: Option<String>,
         #[arg(long)]

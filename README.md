@@ -31,7 +31,7 @@
 | **Minimal-Chrome TUI** | Authentic Notion editorial aesthetic (`notion`): 1-line **Breadcrumb Bar**, collapsible **Workspace Sidebar (`[`)** with Favorites & nested tree, **Centered (~88 col) / Full Width (`w`) Page Canvas**, 10 canonical Notion pill colors, live interactive **`to_do` checkboxes (`Space`/`x`)** & **`toggle` blocks**, **Database Table (`1`) / Board Kanban (`2`) / List (`3`) views**, **Comments Peek Drawer (`C`)**, **Quick Find (`Ctrl+K`)**, **Multi-Workspace Switcher (`Ctrl+S`)**, and a **Live-Preview Theme Picker (`Ctrl+T` / `T`)** across **14 built-in themes** (including Terminal Inherit `default`) plus drop-in custom `.toml` themes. |
 | **High-Res Terminal Images** | Native inline image previews for Notion-hosted & external media via **Kitty Graphics**, **iTerm2**, **Sixel**, and **24-bit Truecolor Half-Block (`▀`)** fallback (`v` HD modal & `notion download`). |
 | **Local SQLite FTS5 + IPC Daemon** | Workspace-scoped SQLite WAL + FTS5 cache (`pages`, `databases`, `blocks`, `comments`, `pages_fts`) with automatic `<3`-char Korean/CJK `LIKE` fallback, plus single-instance background sync IPC daemon (`notion daemon start`). |
-| **4-in-1 Agent Interface** | Same binary powers the **Interactive TUI**, scriptable **`--json` CLI**, local **HTTP JSON API** (`notion serve`, `:8791`), and **stdio MCP server** (`notion mcp`, **20 typed tools** with `confirm: true` archive guard). |
+| **4-in-1 Agent Interface** | Same binary powers the **Interactive TUI**, scriptable **`--json` CLI**, local **HTTP JSON API** (`notion serve`, `:8791`, with MCP at `POST /mcp`), and **stdio MCP server** (`notion mcp`, **22 typed tools**; archive, page body replace and block delete need `confirm: true`). |
 
 ---
 
@@ -145,6 +145,7 @@ notion pages get "Q4 Launch Plan" --pager          # pipe styled ANSI output thr
 notion pages get "Q4 Launch Plan" --json
 notion pages get "Q4 Launch Plan" --json --full
 notion pages edit "Q4 Launch Plan" --editor
+cat plan.md | notion pages edit "Q4 Launch Plan" --file -   # replace the body from stdin
 notion pages append "Q4 Launch Plan" "/todo Tag v1.0 release"
 notion pages export "Q4 Launch Plan" --out launch-plan.md
 notion blocks edit <block-id> --text "Release **verified**" --json
@@ -163,10 +164,13 @@ notion download <url-or-block-id> --json
 # Multi-workspace profiles, background sync daemon & TUI
 notion workspaces list
 notion workspaces add work --token ntn_...
+notion workspaces add client --token ntn_... --no-activate   # keep the current workspace active
 notion workspaces use work
 notion daemon start
 notion tui
 ```
+
+Long text can come from a file instead of an argument, and a path of `-` reads stdin: `--file` on `pages create`, `pages append`, `pages edit`, `blocks append` and `comments add`, `blocks edit --text-file`, `db create-item --properties-file` / `--body-file`, and `db update-item --properties-file`.
 
 **Identifier resolution & `--json` exit contract:** UUIDs and Notion URLs pass through directly with zero extra lookups. Read commands accept exact or partial titles (preferring active pages), while write commands require a single exact title match among active pages (use `--unarchive` with a page ID or URL if an archived page is not in the local cache; pass a page ID or URL whenever duplicate or newly-created external titles may exist). Runtime failures under `--json` exit `1` and print `{"ok":false,"error":{"code":"...","message":"..."}}` to stdout (with `details.candidates` for ambiguous/missing titles); argument usage errors exit `2` with stderr usage text and empty stdout. On `--json`, treat exit `0` (and not `ok: false`) as success—some commands omit a top-level `ok` field, and `doctor --online --json` reports probe failures inside `online_probe.ok`.
 
@@ -190,11 +194,13 @@ curl -H "Authorization: Bearer $API_TOKEN" "http://127.0.0.1:8791/api/v1/search?
 
 `/api/v1/*` always needs a key: pass `--api-key` or set `NOTION_SERVE_API_KEY`, otherwise a random key is generated for the run and printed once to stderr (`--allow-keyless` turns it off on loopback binds). Browsers are locked out by default: there are no CORS headers unless you pass `--cors-origin <origin>`, and requests with a foreign `Host` header are rejected (`--allowed-host <name>` adds one).
 
+`POST /mcp` serves the MCP tools over HTTP behind the same key. It lists and runs only read-only tools unless you pass `--mcp-allow-write`, and `--mcp-max-output-chars` sets the size budget of one tool result (default 32,000). Over HTTP, `download_media` saves into the configured download directory and returns only the file name.
+
 Full endpoint catalog and OpenAPI schema: **[docs/API.md](https://github.com/BiteFoundry/notion/blob/master/docs/API.md)** · **[docs/openapi.yaml](https://github.com/BiteFoundry/notion/blob/master/docs/openapi.yaml)**.
 
-### MCP Server (`notion mcp` — 20 Tools)
+### MCP Server (`notion mcp` — 22 Tools)
 
-Exposes 20 Notion tools: `whoami`, `list_workspaces`, `list_users`, `search_pages`, `get_page`, `get_page_blocks`, `create_page`, `update_page`, `append_blocks`, `update_block`, `toggle_todo`, `archive_page`, `list_databases`, `query_database`, `create_database_item`, `update_database_item`, `list_comments`, `add_comment`, `download_media`, `sync_now`.
+Exposes 22 Notion tools: `whoami`, `list_workspaces`, `list_users`, `search_pages`, `get_page`, `get_page_blocks`, `create_page`, `update_page`, `append_blocks`, `update_block`, `toggle_todo`, `replace_page_markdown`, `delete_block`, `archive_page`, `list_databases`, `query_database`, `create_database_item`, `update_database_item`, `list_comments`, `add_comment`, `download_media`, `sync_now`.
 
 ```json
 {

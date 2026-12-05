@@ -73,6 +73,21 @@ pub(super) struct AppendBlocksBody {
     pub markdown: String,
 }
 
+#[derive(Debug, Deserialize)]
+pub(super) struct ReplaceMarkdownBody {
+    pub markdown: String,
+    /// Page `last_edited_time` the caller read; a different remote time answers 409.
+    #[serde(default)]
+    pub if_last_edited_time: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(super) struct DeleteBlockParams {
+    /// Block `last_edited_time` the caller read; a different remote time answers 409.
+    #[serde(default)]
+    pub if_last_edited_time: Option<String>,
+}
+
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct PatchBlockBody {
     #[serde(default)]

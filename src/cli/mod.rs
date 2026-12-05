@@ -114,6 +114,7 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
             redirect_uri,
             no_browser,
             no_qr,
+            no_activate,
             json: as_json,
         } => {
             handle_login_cmd(
@@ -128,6 +129,7 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
                     redirect_uri,
                     no_browser,
                     no_qr,
+                    no_activate,
                     as_json,
                 },
             )
@@ -211,6 +213,8 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
             allow_keyless,
             allowed_host,
             cors_origin,
+            mcp_allow_write,
+            mcp_max_output_chars,
         } => {
             let (auth, client, storage) = open_runtime(&config, workspace_override).await?;
             let args = serve::ServeArgs {
@@ -218,6 +222,8 @@ pub async fn run_cli(cli: Cli) -> Result<()> {
                 allow_keyless,
                 allowed_hosts: allowed_host,
                 cors_origins: cors_origin,
+                mcp_allow_write,
+                mcp_max_output_chars,
             };
             serve::run(config, auth, client, storage, &host, port, args).await
         }

@@ -1,10 +1,10 @@
-//! Typed MCP tool definitions and strict JSON Schemas for all 20 Notion MCP tools.
+//! Typed MCP tool definitions and strict JSON Schemas for all 22 Notion MCP tools.
 
 use bitefoundry_mcp::{McpToolDef, ToolAnnotations};
 use serde_json::json;
 
 pub(super) fn tool_defs() -> Vec<McpToolDef> {
-    let mut defs = Vec::with_capacity(20);
+    let mut defs = Vec::with_capacity(22);
     defs.extend(workspace_and_search_tools());
     defs.extend(page_tools());
     defs.extend(block_and_archive_tools());
@@ -37,7 +37,7 @@ fn workspace_and_search_tools() -> Vec<McpToolDef> {
         ),
         McpToolDef::read_only(
             "list_users",
-            "List Notion workspace users with their IDs, names, types, and emails. Cost: reads every user on each call, one request per 100 users.",
+            "List Notion workspace users with their IDs, names, types, and emails. Cost: one request per 100 users returned.",
             json!({
                 "type": "object",
                 "properties": {
@@ -231,6 +231,47 @@ fn block_and_archive_tools() -> Vec<McpToolDef> {
                 .with_open_world(true),
         ),
         McpToolDef::destructive(
+            "replace_page_markdown",
+            "Replace a whole page body with Markdown. Diffs against the current blocks so unchanged blocks keep their IDs; removed blocks are deleted. Requires confirm:true. Pass if_last_edited_time from get_page to refuse the write, before any change, when the page was edited since. Cost: reads the block tree, then one request per changed block.",
+            json!({
+                "type": "object",
+                "required": ["page", "markdown", "confirm"],
+                "properties": {
+                    "page": { "type": "string", "description": "Page ID, URL, or exact title" },
+                    "markdown": { "type": "string", "description": "Complete new page body in Markdown" },
+                    "if_last_edited_time": { "type": "string", "description": "Page last_edited_time the caller read (RFC 3339); a different remote time is a conflict" },
+                    "confirm": { "type": "boolean", "description": "Must be true to execute replace_page_markdown" }
+                },
+                "additionalProperties": false
+            }),
+        )
+        .with_annotations(
+            ToolAnnotations::destructive()
+                .with_title("Replace Page Markdown")
+                .with_idempotent(true)
+                .with_open_world(true),
+        ),
+        McpToolDef::destructive(
+            "delete_block",
+            "Delete one Notion block with its children (moves it to trash). Requires confirm:true. Pass if_last_edited_time to refuse the delete, before any change, when the block was edited since.",
+            json!({
+                "type": "object",
+                "required": ["block_id", "confirm"],
+                "properties": {
+                    "block_id": { "type": "string", "description": "Block ID" },
+                    "if_last_edited_time": { "type": "string", "description": "Block last_edited_time the caller read (RFC 3339); a different remote time is a conflict" },
+                    "confirm": { "type": "boolean", "description": "Must be true to execute delete_block" }
+                },
+                "additionalProperties": false
+            }),
+        )
+        .with_annotations(
+            ToolAnnotations::destructive()
+                .with_title("Delete Block")
+                .with_idempotent(true)
+                .with_open_world(true),
+        ),
+        McpToolDef::destructive(
             "archive_page",
             "Move a Notion page to trash (reversible with archived:false) or restore it. Requires confirm:true.",
             json!({
@@ -392,7 +433,7 @@ fn comment_and_utility_tools() -> Vec<McpToolDef> {
                 "required": ["target"],
                 "properties": {
                     "target": { "type": "string", "description": "Direct media URL or Notion block ID" },
-                    "out_dir": { "type": "string", "description": "Optional destination directory" }
+                    "out_dir": { "type": "string", "description": "Optional destination directory (local MCP only; HTTP downloads use the server's download directory)" }
                 },
                 "additionalProperties": false
             }),

@@ -9,7 +9,8 @@
 //! - `GET /api/v1/pages`, `POST /api/v1/pages`
 //! - `GET /api/v1/pages/{id}`, `PATCH /api/v1/pages/{id}`
 //! - `GET /api/v1/pages/{id}/blocks`, `POST /api/v1/pages/{id}/blocks`
-//! - `PATCH /api/v1/blocks/{id}`
+//! - `PUT /api/v1/pages/{id}/markdown`
+//! - `PATCH /api/v1/blocks/{id}`, `DELETE /api/v1/blocks/{id}`
 //! - `GET /api/v1/databases`
 //! - `POST /api/v1/databases/{id}/query`
 //! - `POST /api/v1/databases/{id}/items`
@@ -27,7 +28,7 @@ use std::sync::Arc;
 use anyhow::{bail, Context, Result};
 use axum::{
     http::StatusCode,
-    routing::{get, patch, post},
+    routing::{get, patch, post, put},
     Router,
 };
 pub use bitefoundry_serve::ApiError;
@@ -62,6 +63,10 @@ pub struct ServeOptions {
     pub cors_origins: Vec<String>,
     /// When false the `Host` header is not checked (non-loopback bind without `--allowed-host`).
     pub enforce_host: bool,
+    /// Lists and runs MCP write tools on `POST /mcp` (`--mcp-allow-write`).
+    pub mcp_allow_write: bool,
+    /// Output budget of one `POST /mcp` tool result (`--mcp-max-output-chars`).
+    pub mcp_max_output_chars: usize,
 }
 
 impl Default for ServeOptions {
@@ -70,6 +75,8 @@ impl Default for ServeOptions {
             allowed_hosts: Vec::new(),
             cors_origins: Vec::new(),
             enforce_host: true,
+            mcp_allow_write: false,
+            mcp_max_output_chars: bitefoundry_mcp::DEFAULT_MAX_OUTPUT_CHARS,
         }
     }
 }
@@ -81,6 +88,8 @@ pub struct ServeArgs {
     pub allow_keyless: bool,
     pub allowed_hosts: Vec<String>,
     pub cors_origins: Vec<String>,
+    pub mcp_allow_write: bool,
+    pub mcp_max_output_chars: usize,
 }
 
 /// How `/api/v1/*` is protected for one `notion serve` run.
@@ -156,10 +165,16 @@ fn is_valid_allowed_host(value: &str) -> bool {
 
 pub(super) fn map_anyhow_error(err: anyhow::Error) -> ApiError {
     let msg = err.to_string();
+    let conflict = err.chain().any(|cause| {
+        cause
+            .downcast_ref::<crate::models::CodedError>()
+            .is_some_and(|coded| coded.code == "conflict")
+    });
     let status = err
         .chain()
         .find_map(|cause| cause.downcast_ref::<crate::notion::NotionApiError>())
         .and_then(|api| StatusCode::from_u16(api.status).ok())
+        .or(conflict.then_some(StatusCode::CONFLICT))
         .unwrap_or_else(|| {
             let lower = msg.to_ascii_lowercase();
             if lower.contains("not found") || lower.contains("404") {
@@ -204,7 +219,14 @@ fn build_inner_router(state: Arc<ApiState>) -> Router {
             "/api/v1/pages/{id}/blocks",
             get(routes::get_page_blocks_handler).post(routes::append_page_blocks_handler),
         )
-        .route("/api/v1/blocks/{id}", patch(routes::patch_block_handler))
+        .route(
+            "/api/v1/pages/{id}/markdown",
+            put(routes::replace_page_markdown_handler),
+        )
+        .route(
+            "/api/v1/blocks/{id}",
+            patch(routes::patch_block_handler).delete(routes::delete_block_handler),
+        )
         .route("/api/v1/databases", get(routes::list_databases_handler))
         .route(
             "/api/v1/databases/{id}/query",
@@ -246,7 +268,15 @@ pub fn build_router_with(state: Arc<ApiState>, options: ServeOptions) -> Router 
     .with_allowed_hosts(options.allowed_hosts);
     let auth_cfg = AuthConfig::new(auth).with_accept_x_api_key(true);
     let hardened_cfg = HardenedServeConfig::new(guard, auth_cfg);
-    harden_router(build_inner_router(state), &hardened_cfg)
+    let mcp = crate::mcp::http_router(
+        state.config.clone(),
+        state.auth.clone(),
+        state.client.clone(),
+        state.storage.clone(),
+        options.mcp_allow_write,
+        options.mcp_max_output_chars,
+    );
+    harden_router(build_inner_router(state).merge(mcp), &hardened_cfg)
 }
 
 pub async fn run(
@@ -293,6 +323,8 @@ pub async fn run(
         enforce_host: addr.ip().is_loopback() || !args.allowed_hosts.is_empty(),
         allowed_hosts,
         cors_origins: args.cors_origins,
+        mcp_allow_write: args.mcp_allow_write,
+        mcp_max_output_chars: args.mcp_max_output_chars,
     };
 
     let state = Arc::new(ApiState {

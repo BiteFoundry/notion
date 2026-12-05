@@ -158,22 +158,31 @@ pub async fn sync_workspace_tree(
     storage: &Storage,
 ) -> Result<(String, Vec<NotionPage>, Vec<NotionDatabase>)> {
     let (workspace_id, pages, databases, _) =
-        sync_workspace_tree_with_options(client, storage, false, |_, _, _| {}).await?;
+        sync_workspace_tree_with_options_for_workspace(client, storage, None, false, |_, _, _| {})
+            .await?;
     Ok((workspace_id, pages, databases))
 }
 
 /// Performs a workspace tree sync with optional full-rescan override and batch progress callback.
+/// Returns page summaries; callers that need full pages use the `_for_workspace` variant.
 pub async fn sync_workspace_tree_with_options<F>(
     client: &NotionClient,
     storage: &Storage,
     full_rescan: bool,
     on_batch: F,
-) -> Result<(String, Vec<NotionPage>, Vec<NotionDatabase>, SyncOutcome)>
+) -> Result<(
+    String,
+    Vec<NotionPageSummary>,
+    Vec<NotionDatabase>,
+    SyncOutcome,
+)>
 where
     F: FnMut(usize, usize, usize),
 {
-    sync_workspace_tree_with_options_for_workspace(client, storage, None, full_rescan, on_batch)
-        .await
+    let ((workspace_id, pages, databases), outcome) =
+        sync_workspace_tree_summaries_with_options(client, storage, None, full_rescan, on_batch)
+            .await?;
+    Ok((workspace_id, pages, databases, outcome))
 }
 
 /// Performs a workspace tree sync bound to `expected_workspace_id` (if provided).

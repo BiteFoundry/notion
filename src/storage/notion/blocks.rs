@@ -1,12 +1,11 @@
+use std::collections::HashMap;
+
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 
 use crate::{models::NotionBlock, parser::blocks_to_plain_text, storage::Storage};
 
-use super::{
-    block_reads::{cached_child_parent, load_page_blocks},
-    page_fts_rowid, refresh_fts_row,
-};
+use super::{block_reads::cached_child_parent, page_fts_rowid, refresh_fts_row};
 
 impl Storage {
     /// Persists the children of a page or block and updates the owning page's search index.
@@ -317,13 +316,50 @@ fn delete_block_subtree_in_tx(tx: &Connection, workspace_id: &str, block_id: &st
     Ok(())
 }
 
+/// Rebuilds the page text from each row's stored own text, matching
+/// `blocks_to_plain_text` over the cached tree without decoding `content_json`.
 fn recompute_page_plain_text_in_tx(
     tx: &Connection,
     workspace_id: &str,
     page_id: &str,
 ) -> Result<()> {
-    let blocks = load_page_blocks(tx, workspace_id, page_id)?;
-    let plain = blocks_to_plain_text(&blocks);
+    let mut stmt = tx.prepare_cached(
+        "SELECT id, parent_block_id, plain_text FROM blocks
+         WHERE workspace_id = ?1 AND page_id = ?2
+         ORDER BY position ASC",
+    )?;
+    let mut children: HashMap<Option<String>, Vec<(String, String)>> = HashMap::new();
+    for row in stmt.query_map(params![workspace_id, page_id], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+    })? {
+        let (id, parent, text): (String, Option<String>, String) = row?;
+        children.entry(parent).or_default().push((id, text));
+    }
+    fn subtree(
+        children: &HashMap<Option<String>, Vec<(String, String)>>,
+        id: &str,
+        own: &str,
+    ) -> String {
+        let mut out = own.to_owned();
+        for (child_id, child_own) in children.get(&Some(id.to_owned())).into_iter().flatten() {
+            let text = subtree(children, child_id, child_own);
+            if !text.trim().is_empty() {
+                if !out.is_empty() {
+                    out.push('\n');
+                }
+                out.push_str(&text);
+            }
+        }
+        out
+    }
+    let plain = children
+        .get(&None)
+        .into_iter()
+        .flatten()
+        .map(|(id, own)| subtree(&children, id, own))
+        .filter(|text| !text.trim().is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
     update_page_plain_text_in_tx(tx, workspace_id, page_id, &plain)
 }
 

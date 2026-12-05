@@ -273,9 +273,9 @@ pub async fn resolve_page_id_for_write(
         return Ok(normalize_notion_id(trimmed));
     }
 
-    let ws_c = workspace_id.to_string();
+    let (ws_c, q) = (workspace_id.to_string(), trimmed.to_string());
     let cached_pages = storage
-        .blocking(move |st| st.list_pages(&ws_c, true))
+        .blocking(move |st| st.find_cached_pages(&ws_c, &q, true))
         .await
         .unwrap_or_default();
     if let Some(found) = cached_pages
@@ -496,17 +496,22 @@ pub async fn resolve_page_id(
         return Ok(normalize_notion_id(trimmed));
     }
 
-    // Check exact ID or exact title in local cache (active before archived).
-    let mut local_partial: Option<String> = None;
-    let ws_c = workspace_id.to_string();
-    if let Ok(pages) = storage.blocking(move |st| st.list_pages(&ws_c, true)).await {
+    // Check exact ID or exact title in local cache (active before archived), then substrings.
+    let (ws_c, q) = (workspace_id.to_string(), trimmed.to_string());
+    if let Ok(pages) = storage
+        .blocking(move |st| st.find_cached_pages(&ws_c, &q, false))
+        .await
+    {
         if let Some(found) = match_page_exact(&pages, trimmed) {
             return Ok(found.id.clone());
         }
-        if let Some(found) = match_page_partial(&pages, trimmed) {
-            local_partial = Some(found.id.clone());
-        }
     }
+    let (ws_c, q) = (workspace_id.to_string(), trimmed.to_string());
+    let local_partial = storage
+        .blocking(move |st| st.find_cached_pages(&ws_c, &q, true))
+        .await
+        .ok()
+        .and_then(|pages| match_page_partial(&pages, trimmed).map(|p| p.id.clone()));
 
     // Remote search fallback when online client is provided.
     if let Some(api) = client {

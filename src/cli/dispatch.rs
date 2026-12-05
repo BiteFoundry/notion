@@ -19,7 +19,7 @@ use crate::{
 use super::{
     format::print_json,
     open_client, open_runtime,
-    workspace::{op_search, op_whoami},
+    workspace::{announce_active_workspace, op_search, op_whoami},
 };
 
 pub(super) struct LoginArgs {
@@ -31,6 +31,7 @@ pub(super) struct LoginArgs {
     pub redirect_uri: Option<String>,
     pub no_browser: bool,
     pub no_qr: bool,
+    pub no_activate: bool,
     pub as_json: bool,
 }
 
@@ -40,6 +41,7 @@ pub(super) async fn handle_login_cmd(
     args: LoginArgs,
 ) -> Result<()> {
     let auth = AuthManager::new(config.clone(), workspace_override.clone())?;
+    let previous = config.effective_workspace_name(None);
     if args.oauth {
         let cid = args
             .client_id
@@ -59,8 +61,10 @@ pub(super) async fn handle_login_cmd(
                 redirect_uri: args.redirect_uri,
                 no_browser: args.no_browser,
                 no_qr: args.no_qr,
+                activate: !args.no_activate,
             })
             .await?;
+        let active = auth.config_active_workspace().await;
         if args.as_json {
             print_json(&json!({
                 "ok": true,
@@ -70,6 +74,7 @@ pub(super) async fn handle_login_cmd(
                 "workspace_name": cred.workspace_name,
                 "workspace_icon": cred.workspace_icon,
                 "bot_id": cred.bot_id,
+                "active_workspace": active,
             }))?;
         } else {
             println!(
@@ -77,6 +82,7 @@ pub(super) async fn handle_login_cmd(
                 sanitize_terminal_inline(&cred.workspace_name),
                 sanitize_terminal_inline(&cred.workspace_profile)
             );
+            announce_active_workspace(&previous, &active, &cred.workspace_profile);
         }
     } else {
         let raw_tok = if let Some(t) = args.token {
@@ -91,8 +97,9 @@ pub(super) async fn handle_login_cmd(
             prompt_token_interactive(args.no_browser, args.no_qr)?
         };
         let (cred, me) = auth
-            .login_with_token(&raw_tok, workspace_override.as_deref())
+            .login_with_token(&raw_tok, workspace_override.as_deref(), !args.no_activate)
             .await?;
+        let active = auth.config_active_workspace().await;
         if args.as_json {
             print_json(&json!({
                 "ok": true,
@@ -101,6 +108,7 @@ pub(super) async fn handle_login_cmd(
                 "workspace_id": cred.workspace_id,
                 "workspace_name": cred.workspace_name,
                 "bot": me,
+                "active_workspace": active,
             }))?;
         } else {
             println!(
@@ -109,6 +117,7 @@ pub(super) async fn handle_login_cmd(
                 sanitize_terminal_inline(&cred.workspace_name),
                 sanitize_terminal_inline(&cred.workspace_profile)
             );
+            announce_active_workspace(&previous, &active, &cred.workspace_profile);
         }
     }
     Ok(())

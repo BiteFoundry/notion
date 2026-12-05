@@ -266,7 +266,7 @@ async fn e2e_http_api_server_and_mcp_tools() {
     )
     .await
     .unwrap();
-    assert_eq!(list_tools["result"]["tools"].as_array().unwrap().len(), 20);
+    assert_eq!(list_tools["result"]["tools"].as_array().unwrap().len(), 22);
 
     // Call archive_page WITHOUT confirm -> must fail!
     let archive_denied = mcp::handle_request_value(

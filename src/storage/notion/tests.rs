@@ -850,3 +850,175 @@ fn page_parent_hints_read_only_lookup_blocks_and_match_the_full_scan() {
         assert!(!owners.contains_key(unused), "{unused}");
     }
 }
+
+#[test]
+fn v24_and_v25_caches_upgrade_in_place_and_keep_their_fts_rows() {
+    for (old_version, tokenizer) in [(24_i64, "unicode61"), (25, "trigram")] {
+        let dir = tempfile::tempdir().unwrap();
+        let db_file = dir.path().join("cache.db");
+        {
+            let storage = Storage::open(&db_file).unwrap();
+            storage
+                .upsert_page(&NotionPage {
+                    id: "p-plan".into(),
+                    workspace_id: "ws".into(),
+                    title: "Quarterly Plan".into(),
+                    plain_text: "Body".into(),
+                    ..Default::default()
+                })
+                .unwrap();
+        }
+        {
+            // The 0.7.2 layout: same tables, rowid-mirrored FTS rows, none of the 0.8.0 indexes.
+            let conn = rusqlite::Connection::open(&db_file).unwrap();
+            conn.execute_batch(&format!(
+                "DROP INDEX idx_pages_ws_title;
+                 DROP INDEX idx_blocks_ws_parent;
+                 DROP INDEX idx_blocks_ws_type;
+                 DROP TABLE pages_fts;
+                 CREATE VIRTUAL TABLE pages_fts USING fts5(page_id UNINDEXED, workspace_id UNINDEXED,
+                     item_type UNINDEXED, title, plain_text, properties_summary, tokenize='{tokenizer}');
+                 INSERT INTO pages_fts (rowid, page_id, workspace_id, item_type, title, plain_text, properties_summary)
+                 SELECT rowid * 2, id, workspace_id, 'page', title, 'kept only in fts', '' FROM pages;
+                 PRAGMA user_version = {old_version};"
+            ))
+            .unwrap();
+        }
+        for _reopen in 0..2 {
+            let storage = Storage::open(&db_file).unwrap();
+            let hits = storage.search_local("ws", "Quarterly", 10).unwrap();
+            assert_eq!(hits.len(), 1, "v{old_version}");
+            drop(storage);
+            let conn = rusqlite::Connection::open(&db_file).unwrap();
+            let version: i64 = conn
+                .query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(version, old_version + 2);
+            for index in [
+                "idx_pages_ws_title",
+                "idx_blocks_ws_parent",
+                "idx_blocks_ws_type",
+            ] {
+                let exists: bool = conn
+                    .query_row(
+                        "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?1)",
+                        [index],
+                        |r| r.get(0),
+                    )
+                    .unwrap();
+                assert!(exists, "{index} after opening a v{old_version} cache");
+            }
+            // The pre-v24 rowid rebuild would have replaced this text with `pages.plain_text`.
+            let fts_text: String = conn
+                .query_row(
+                    "SELECT plain_text FROM pages_fts WHERE page_id = 'p-plan'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(fts_text, "kept only in fts", "v{old_version}");
+        }
+    }
+}
+
+#[test]
+fn appended_nested_children_stay_inside_their_parents_in_page_text() {
+    let storage = Storage::open_in_memory().unwrap();
+    let para = |id: &str, parent: Option<&str>, text: &str| NotionBlock {
+        id: id.into(),
+        page_id: "tree".into(),
+        parent_block_id: parent.map(Into::into),
+        block_type: "paragraph".into(),
+        kind: NotionBlockKind::Paragraph {
+            rich_text: vec![RichTextSpan::plain(text)],
+            color: NotionColor::Default,
+        },
+        ..Default::default()
+    };
+    let nest = |mut block: NotionBlock, children: Vec<NotionBlock>| {
+        block.has_children = true;
+        block.children = children;
+        block
+    };
+    // Three levels, an empty child, and a whitespace-only parent with a child.
+    let blocks = vec![
+        nest(
+            para("parent", None, "Parent"),
+            vec![
+                nest(
+                    para("mid", Some("parent"), "mid"),
+                    vec![para("leaf", Some("mid"), "leaf")],
+                ),
+                para("empty", Some("parent"), ""),
+            ],
+        ),
+        nest(
+            para("blank", None, " "),
+            vec![para("under-blank", Some("blank"), "under blank")],
+        ),
+        para("after", None, "after"),
+    ];
+    let detail = NotionPageDetail {
+        page: NotionPage {
+            id: "tree".into(),
+            workspace_id: "ws".into(),
+            plain_text: blocks_to_plain_text(&blocks),
+            ..Default::default()
+        },
+        blocks,
+        ..Default::default()
+    };
+    storage.save_page_detail(&detail).unwrap();
+
+    // Each appended row takes the page's next position, after "after", so a flat
+    // position-ordered join would move it to the end of the page.
+    for (parent, id) in [("mid", "first"), ("leaf", "second"), ("parent", "third")] {
+        assert!(storage
+            .append_cached_blocks("ws", parent, &[para(id, Some(parent), id)])
+            .unwrap());
+        let page = storage.get_page("ws", "tree").unwrap().unwrap();
+        let blocks = storage.load_page_blocks("ws", "tree").unwrap();
+        assert_eq!(page.plain_text, blocks_to_plain_text(&blocks), "after {id}");
+    }
+    let page = storage.get_page("ws", "tree").unwrap().unwrap();
+    assert_eq!(
+        page.plain_text,
+        "Parent\nmid\nleaf\nsecond\nfirst\nthird\n \nunder blank\nafter"
+    );
+}
+
+#[test]
+fn cached_page_lookup_matches_ids_and_titles_ignoring_case_in_list_order() {
+    let storage = Storage::open_in_memory().unwrap();
+    let page = |id: &str, title: &str, edited: &str, archived: bool| NotionPage {
+        id: id.into(),
+        workspace_id: "ws".into(),
+        title: title.into(),
+        last_edited_time: Some(edited.into()),
+        archived,
+        ..Default::default()
+    };
+    storage
+        .upsert_pages(&[
+            page("old", "Roadmap", "2026-11-01T00:00:00Z", true),
+            page("new", "roadmap", "2026-11-02T00:00:00Z", false),
+            page("plan", "Roadmap 2027", "2026-11-03T00:00:00Z", false),
+            page("misc", "Notes", "2026-11-04T00:00:00Z", false),
+        ])
+        .unwrap();
+    let ids = |query: &str, partial: bool| {
+        storage
+            .find_cached_pages("ws", query, partial)
+            .unwrap()
+            .into_iter()
+            .map(|p| p.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids("ROADMAP", false), ["new", "old"]);
+    assert_eq!(ids("ROADMAP", true), ["plan", "new", "old"]);
+    assert_eq!(ids("plan", false), ["plan"]);
+    assert!(storage
+        .find_cached_pages("other-ws", "Roadmap", true)
+        .unwrap()
+        .is_empty());
+}
