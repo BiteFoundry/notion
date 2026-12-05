@@ -110,6 +110,12 @@ impl AppState {
         }
         self.active_view = CanvasView::Page;
         self.set_active_page_id(Some(page_id.to_string()));
+        // Baselines of pages left behind are re-captured on reopen; keep the ones a sync still needs.
+        ui.page_confirmed_blocks.retain(|id, _| {
+            id == page_id
+                || ui.page_sync_in_flight.contains_key(id)
+                || ui.pending_page_sync.contains_key(id)
+        });
         ui.selected_block = 0;
         ui.canvas_scroll = 0;
         ui.canvas_follow_selected = false;

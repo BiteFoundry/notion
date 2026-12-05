@@ -411,3 +411,25 @@ fn hydrated_toggle_children_attach_to_detail_and_confirmed_baseline() {
         .collect();
     assert_eq!(visible, vec!["blk-outer", "blk-deep-toggle", "blk-lazy"]);
 }
+
+#[test]
+fn opening_a_page_keeps_confirmed_baselines_only_for_open_or_syncing_pages() {
+    let (mut app, mut ui, _dir) = test_app_and_ui();
+    for id in ["page-left", "page-syncing", "page-queued", "page-next"] {
+        ui.page_confirmed_blocks.insert(id.into(), Vec::new());
+    }
+    ui.page_sync_in_flight
+        .insert("page-syncing".into(), String::new());
+    ui.pending_page_sync
+        .insert("page-queued".into(), (1, String::new(), Vec::new()));
+
+    app.open_page("page-next", &mut ui, false);
+
+    let mut kept: Vec<&str> = ui
+        .page_confirmed_blocks
+        .keys()
+        .map(String::as_str)
+        .collect();
+    kept.sort_unstable();
+    assert_eq!(kept, ["page-next", "page-queued", "page-syncing"]);
+}
