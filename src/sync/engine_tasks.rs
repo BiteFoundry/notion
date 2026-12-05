@@ -159,6 +159,13 @@ impl SyncEngine {
         } else {
             self.retry_active = !done.unauthenticated;
         }
+        if done.loud
+            && self.pending_tree.is_none()
+            && std::mem::take(&mut self.shrink_after_refresh_all)
+        {
+            let storage = self.storage.clone();
+            tokio::task::spawn_blocking(move || storage.shrink_memory());
+        }
         if let Some(next_loud) = self.pending_tree.take() {
             self.start_tree(
                 next_loud,

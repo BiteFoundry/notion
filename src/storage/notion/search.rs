@@ -184,8 +184,8 @@ impl Storage {
     }
 
     /// Loads local parent resolution hints for sidebar page classification and ordering:
-    /// - `block_owner_pages`: maps `block_id -> owner_page_id` (from both `block_owners` and `blocks`,
-    ///   including `child_page` block IDs -> their container page ID)
+    /// - `block_owner_pages`: maps `block_id -> owner_page_id` (from `block_owners`, plus the cached
+    ///   `blocks` that are `child_page` blocks or the `block_id` parent of a page)
     /// - `child_page_positions`: maps `child_page_id -> position` on its parent page.
     pub fn load_page_parent_hints(
         &self,
@@ -210,7 +210,11 @@ impl Storage {
         let mut stmt = conn.prepare_cached(
             "SELECT id, page_id, block_type, position
              FROM blocks
-             WHERE workspace_id = ?1",
+             WHERE workspace_id = ?1
+               AND (block_type = 'child_page'
+                    OR id IN (SELECT parent_id FROM pages
+                              WHERE workspace_id = ?1 AND parent_type = 'block_id'
+                                AND parent_id IS NOT NULL))",
         )?;
         let rows = stmt.query_map(params![workspace_id], |r| {
             Ok((

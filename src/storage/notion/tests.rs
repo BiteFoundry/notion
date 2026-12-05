@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use rusqlite::params;
 
@@ -734,5 +734,119 @@ fn comments_fetched_tracks_complete_and_partial_saves() {
     match storage.load_cached_comments("ws-1", "p-1").unwrap() {
         CachedComments::Complete(list) => assert_eq!(list.len(), 2100),
         _ => panic!("expected Complete(2100)"),
+    }
+}
+
+#[test]
+fn page_parent_hints_read_only_lookup_blocks_and_match_the_full_scan() {
+    let storage = Storage::open_in_memory().unwrap();
+    let page = |id: &str, parent_type: &str, parent_id: Option<&str>| NotionPage {
+        id: id.into(),
+        workspace_id: "ws".into(),
+        parent_type: parent_type.into(),
+        parent_id: parent_id.map(Into::into),
+        title: id.into(),
+        ..Default::default()
+    };
+    let pages = [
+        page("root", "workspace", None),
+        page("in-column", "block_id", Some("col-a")),
+        page("in-toggle", "block_id", Some("tg")),
+        page("top-child", "page_id", Some("root")),
+    ];
+    storage.upsert_pages(&pages).unwrap();
+    let block = |id: &str, block_type: &str, children: Vec<NotionBlock>| NotionBlock {
+        id: id.into(),
+        page_id: "root".into(),
+        block_type: block_type.into(),
+        has_children: !children.is_empty(),
+        children,
+        ..Default::default()
+    };
+    storage
+        .replace_page_blocks(
+            "ws",
+            "root",
+            &[
+                block("h1", "heading_1", vec![]),
+                block(
+                    "cl",
+                    "column_list",
+                    vec![block(
+                        "col-a",
+                        "column",
+                        vec![block("p-in-col", "paragraph", vec![])],
+                    )],
+                ),
+                block(
+                    "tg",
+                    "toggle",
+                    vec![
+                        block("in-toggle", "child_page", vec![]),
+                        block("p-in-tg", "paragraph", vec![]),
+                    ],
+                ),
+                block("top-child", "child_page", vec![]),
+            ],
+        )
+        .unwrap();
+    storage
+        .upsert_block_owners("ws", &[("remote-blk".into(), "root".into())])
+        .unwrap();
+
+    // The previous query: every cached block of the workspace.
+    let mut full_owners: HashMap<String, String> = HashMap::new();
+    let mut full_positions: HashMap<String, i64> = HashMap::new();
+    {
+        let conn = storage.writer();
+        let mut stmt = conn
+            .prepare("SELECT block_id, owner_page_id FROM block_owners WHERE workspace_id = 'ws'")
+            .unwrap();
+        for row in stmt
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .unwrap()
+        {
+            let (id, owner) = row.unwrap();
+            full_owners.insert(id, owner);
+        }
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, page_id, block_type, position FROM blocks WHERE workspace_id = 'ws'",
+            )
+            .unwrap();
+        for row in stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                ))
+            })
+            .unwrap()
+        {
+            let (id, page_id, block_type, position) = row.unwrap();
+            full_owners.insert(id.clone(), page_id);
+            if block_type == "child_page" {
+                full_positions.insert(id, position);
+            }
+        }
+    }
+
+    let (owners, positions) = storage.load_page_parent_hints("ws").unwrap();
+    assert_eq!(positions, full_positions);
+    // Every key the sidebar and the block-owner resolver look up resolves as before.
+    for p in &pages {
+        let block_parent = (p.parent_type == "block_id").then(|| p.parent_id.clone().unwrap());
+        for key in std::iter::once(p.id.clone()).chain(block_parent) {
+            assert_eq!(owners.get(&key), full_owners.get(&key), "{key}");
+        }
+    }
+    assert_eq!(owners.get("col-a").map(String::as_str), Some("root"));
+    assert_eq!(owners.get("in-toggle").map(String::as_str), Some("root"));
+    assert_eq!(owners.get("remote-blk").map(String::as_str), Some("root"));
+    for unused in ["h1", "cl", "p-in-col", "p-in-tg"] {
+        assert!(full_owners.contains_key(unused), "{unused}");
+        assert!(!owners.contains_key(unused), "{unused}");
     }
 }
