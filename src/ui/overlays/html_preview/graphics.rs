@@ -171,7 +171,10 @@ fn enqueue_pixel_graphic(
 
     let payload = if proto == TerminalImageProtocol::Kitty {
         let kitty_index = 1u32.saturating_add((g.node_id.0 % 60_000) as u32);
-        rewrite_kitty_image_id(Cow::Owned(raw_payload), kitty_index).into_owned()
+        match rewrite_kitty_image_id(Cow::Borrowed(&raw_payload), kitty_index) {
+            Cow::Owned(rewritten) => Arc::from(rewritten),
+            Cow::Borrowed(_) => raw_payload,
+        }
     } else {
         raw_payload
     };

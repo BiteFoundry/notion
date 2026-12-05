@@ -1,5 +1,7 @@
 //! Shared TUI state enums, view models, and asynchronous UI messages.
 
+use std::sync::Arc;
+
 use ratatui::layout::Rect;
 
 use crate::{
@@ -46,7 +48,7 @@ pub struct PendingPixelGraphic {
     pub protocol: TerminalImageProtocol,
     /// Optional pre-encoded escape sequence payload (used by `HtmlPreviewOverlay` inline graphics
     /// whose rendered images live in the overlay's own cache rather than `app.image_cache`).
-    pub payload: Option<String>,
+    pub payload: Option<Arc<str>>,
 }
 
 /// Deepest WORKSPACE tree level the sidebar lists. The visited set already breaks parent cycles;
