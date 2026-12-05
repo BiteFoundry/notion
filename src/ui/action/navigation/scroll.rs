@@ -104,7 +104,7 @@ fn move_down(app: &mut AppState, ui: &mut UiState) {
                     }
                 }
                 DatabaseViewMode::Table | DatabaseViewMode::List => {
-                    let len = app.filtered_sorted_db_rows(ui).len();
+                    let len = app.filtered_sorted_db_row_refs(ui).len();
                     if ui.db_selected_row + 1 < len {
                         ui.db_selected_row += 1;
                     } else {
@@ -169,7 +169,7 @@ fn page_down(app: &mut AppState, ui: &mut UiState) {
             }
             CanvasView::Database => match ui.db_view_mode {
                 DatabaseViewMode::Table | DatabaseViewMode::List => {
-                    let max_r = app.filtered_sorted_db_rows(ui).len().saturating_sub(1);
+                    let max_r = app.filtered_sorted_db_row_refs(ui).len().saturating_sub(1);
                     ui.db_selected_row = ui.db_selected_row.saturating_add(10).min(max_r);
                 }
                 DatabaseViewMode::Board => {
@@ -236,7 +236,8 @@ fn scroll_bottom(app: &mut AppState, ui: &mut UiState) {
             }
             CanvasView::Database => match ui.db_view_mode {
                 DatabaseViewMode::Table | DatabaseViewMode::List => {
-                    ui.db_selected_row = app.filtered_sorted_db_rows(ui).len().saturating_sub(1);
+                    ui.db_selected_row =
+                        app.filtered_sorted_db_row_refs(ui).len().saturating_sub(1);
                 }
                 DatabaseViewMode::Board => {
                     let cols = app.build_board_columns(ui);
@@ -278,7 +279,7 @@ fn scroll_canvas_preview(app: &AppState, ui: &mut UiState, delta: i32) {
             let steps = mag as usize;
             match ui.db_view_mode {
                 DatabaseViewMode::Table | DatabaseViewMode::List => {
-                    let max_r = app.filtered_sorted_db_rows(ui).len().saturating_sub(1);
+                    let max_r = app.filtered_sorted_db_row_refs(ui).len().saturating_sub(1);
                     if delta > 0 {
                         ui.db_selected_row = ui.db_selected_row.saturating_add(steps).min(max_r);
                     } else {

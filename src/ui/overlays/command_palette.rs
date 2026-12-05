@@ -1,6 +1,8 @@
 //! Notion Quick Find & Command Palette (`Ctrl+K` / `Ctrl+P`):
 //! Fuzzy SQLite FTS5 search across pages & databases combined with instant workspace commands.
 
+use std::cell::Ref;
+
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -28,6 +30,7 @@ struct PaletteEntry {
 pub struct CommandPalette {
     pub query: String,
     pub selected: usize,
+    cache: super::QueryCache<PaletteEntry>,
 }
 
 impl CommandPalette {
@@ -107,31 +110,39 @@ impl CommandPalette {
         out
     }
 
+    fn cached_entries(&self, app: &AppState) -> Ref<'_, [PaletteEntry]> {
+        super::cached_query_rows(&self.cache, &self.query, app, || self.entries(app))
+    }
+
     pub fn handle(&mut self, action: &Action, app: &AppState, _ui: &UiState) -> OverlayOutcome {
-        let items = self.entries(app);
+        // Query edits only change `query`; the next draw builds the new list.
+        let len = match action {
+            Action::CloseOverlay | Action::Input(_) | Action::Backspace | Action::Paste(_) => 0,
+            _ => self.cached_entries(app).len(),
+        };
         match action {
             Action::CloseOverlay => OverlayOutcome::Close,
             Action::Quit | Action::QuitConfirm => OverlayOutcome::NotHandled,
             Action::MoveUp => {
-                if !items.is_empty() {
-                    let cur = self.selected.min(items.len() - 1);
-                    self.selected = (cur + items.len() - 1) % items.len();
+                if len > 0 {
+                    let cur = self.selected.min(len - 1);
+                    self.selected = (cur + len - 1) % len;
                 }
                 OverlayOutcome::Handled
             }
             Action::MoveDown => {
-                if !items.is_empty() {
-                    let cur = self.selected.min(items.len() - 1);
-                    self.selected = (cur + 1) % items.len();
+                if len > 0 {
+                    let cur = self.selected.min(len - 1);
+                    self.selected = (cur + 1) % len;
                 }
                 OverlayOutcome::Handled
             }
             Action::PageUp => {
-                self.selected = scroll_selection_clamped(self.selected, items.len(), -5);
+                self.selected = scroll_selection_clamped(self.selected, len, -5);
                 OverlayOutcome::Handled
             }
             Action::PageDown => {
-                self.selected = scroll_selection_clamped(self.selected, items.len(), 5);
+                self.selected = scroll_selection_clamped(self.selected, len, 5);
                 OverlayOutcome::Handled
             }
             Action::CursorHome | Action::ScrollTop => {
@@ -139,12 +150,11 @@ impl CommandPalette {
                 OverlayOutcome::Handled
             }
             Action::CursorEnd | Action::ScrollBottom => {
-                self.selected = items.len().saturating_sub(1);
+                self.selected = len.saturating_sub(1);
                 OverlayOutcome::Handled
             }
             Action::MouseScroll { delta, .. } => {
-                self.selected =
-                    scroll_selection_clamped(self.selected, items.len(), *delta as isize);
+                self.selected = scroll_selection_clamped(self.selected, len, *delta as isize);
                 OverlayOutcome::Handled
             }
             Action::Backspace => {
@@ -163,8 +173,8 @@ impl CommandPalette {
                 OverlayOutcome::Handled
             }
             Action::Activate | Action::OverlaySubmit => {
-                let idx = self.selected.min(items.len().saturating_sub(1));
-                if let Some(entry) = items.get(idx) {
+                let idx = self.selected.min(len.saturating_sub(1));
+                if let Some(entry) = self.cached_entries(app).get(idx) {
                     OverlayOutcome::CloseAndDispatch(entry.action.clone())
                 } else {
                     OverlayOutcome::Close
@@ -213,7 +223,7 @@ impl CommandPalette {
             Rect::new(inner.x, inner.y, inner.width, 1),
         );
 
-        let items = self.entries(app);
+        let items = self.cached_entries(app);
         let list_h = inner.height.saturating_sub(2) as usize;
         let active_sel = self.selected.min(items.len().saturating_sub(1));
         let offset = crate::ui::chrome::selection_offset(active_sel, list_h, items.len());

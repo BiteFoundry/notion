@@ -1,5 +1,7 @@
 //! Local SQLite FTS5 + Korean `<3` char LIKE Search Overlay (`/`).
 
+use std::cell::Ref;
+
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -22,6 +24,7 @@ use crate::{
 pub struct SearchOverlay {
     pub query: String,
     pub selected: usize,
+    cache: super::QueryCache<NotionSearchHit>,
 }
 
 impl SearchOverlay {
@@ -54,31 +57,39 @@ impl SearchOverlay {
             .unwrap_or_default()
     }
 
+    fn cached_hits(&self, app: &AppState) -> Ref<'_, [NotionSearchHit]> {
+        super::cached_query_rows(&self.cache, &self.query, app, || self.hits(app))
+    }
+
     pub fn handle(&mut self, action: &Action, app: &AppState) -> OverlayOutcome {
-        let hits = self.hits(app);
+        // Query edits only change `query`; the next draw runs the new search.
+        let len = match action {
+            Action::CloseOverlay | Action::Input(_) | Action::Backspace | Action::Paste(_) => 0,
+            _ => self.cached_hits(app).len(),
+        };
         match action {
             Action::CloseOverlay => OverlayOutcome::Close,
             Action::Quit | Action::QuitConfirm => OverlayOutcome::NotHandled,
             Action::MoveUp => {
-                if !hits.is_empty() {
-                    let cur = self.selected.min(hits.len() - 1);
-                    self.selected = (cur + hits.len() - 1) % hits.len();
+                if len > 0 {
+                    let cur = self.selected.min(len - 1);
+                    self.selected = (cur + len - 1) % len;
                 }
                 OverlayOutcome::Handled
             }
             Action::MoveDown => {
-                if !hits.is_empty() {
-                    let cur = self.selected.min(hits.len() - 1);
-                    self.selected = (cur + 1) % hits.len();
+                if len > 0 {
+                    let cur = self.selected.min(len - 1);
+                    self.selected = (cur + 1) % len;
                 }
                 OverlayOutcome::Handled
             }
             Action::PageUp => {
-                self.selected = scroll_selection_clamped(self.selected, hits.len(), -5);
+                self.selected = scroll_selection_clamped(self.selected, len, -5);
                 OverlayOutcome::Handled
             }
             Action::PageDown => {
-                self.selected = scroll_selection_clamped(self.selected, hits.len(), 5);
+                self.selected = scroll_selection_clamped(self.selected, len, 5);
                 OverlayOutcome::Handled
             }
             Action::CursorHome | Action::ScrollTop => {
@@ -86,12 +97,11 @@ impl SearchOverlay {
                 OverlayOutcome::Handled
             }
             Action::CursorEnd | Action::ScrollBottom => {
-                self.selected = hits.len().saturating_sub(1);
+                self.selected = len.saturating_sub(1);
                 OverlayOutcome::Handled
             }
             Action::MouseScroll { delta, .. } => {
-                self.selected =
-                    scroll_selection_clamped(self.selected, hits.len(), *delta as isize);
+                self.selected = scroll_selection_clamped(self.selected, len, *delta as isize);
                 OverlayOutcome::Handled
             }
             Action::Backspace => {
@@ -110,8 +120,8 @@ impl SearchOverlay {
                 OverlayOutcome::Handled
             }
             Action::Activate | Action::OverlaySubmit => {
-                let idx = self.selected.min(hits.len().saturating_sub(1));
-                if let Some(hit) = hits.get(idx) {
+                let idx = self.selected.min(len.saturating_sub(1));
+                if let Some(hit) = self.cached_hits(app).get(idx) {
                     let act = if hit.item_type == "database" {
                         Action::OpenDatabaseById(hit.id.clone())
                     } else {
@@ -158,7 +168,7 @@ impl SearchOverlay {
             Rect::new(inner.x, inner.y, inner.width, 1),
         );
 
-        let hits = self.hits(app);
+        let hits = self.cached_hits(app);
         if hits.is_empty() {
             frame.render_widget(
                 Paragraph::new(Span::styled(

@@ -1,5 +1,4 @@
 use std::borrow::Cow;
-use std::collections::HashMap;
 use std::io;
 
 use anyhow::Result;
@@ -13,7 +12,7 @@ use ratatui::backend::Backend;
 use ratatui::layout::{Position, Rect};
 
 use crate::{
-    img_preview::{ActivePixelGraphic, RenderedTerminalImage},
+    img_preview::{ActivePixelGraphic, DecodedImageCache},
     ui::{
         self,
         app::{AppState, UiState},
@@ -93,7 +92,7 @@ fn collect_desired_pixels(
 }
 
 fn resolve_app_pixel_payload<'a>(
-    cache: &'a HashMap<String, RenderedTerminalImage>,
+    cache: &'a DecodedImageCache,
     cache_key: &str,
     fit_w: u16,
     fit_h: u16,

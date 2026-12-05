@@ -937,10 +937,8 @@ fn snapshot_inline_source_editor_120x36() {
 #[test]
 fn snapshot_overlay_search_120x36() {
     let mut fx = SnapshotFixture::new();
-    let search = SearchOverlay {
-        query: "canary".into(),
-        selected: 0,
-    };
+    let mut search = SearchOverlay::default();
+    search.query = "canary".into();
     fx.ui.overlays = vec![Overlay::Search(search)];
     let rendered = render_snapshot(&mut fx.app, &mut fx.ui, 120, 36);
     insta::assert_snapshot!(rendered);

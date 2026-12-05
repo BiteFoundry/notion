@@ -4,7 +4,7 @@ mod hydration;
 mod page_edits;
 mod workspace;
 
-use crate::{img_preview::MAX_IMAGE_CACHE_BYTES, sync::SyncCommand, ui::overlays::Overlay};
+use crate::{sync::SyncCommand, ui::overlays::Overlay};
 
 use super::state::{AppState, UiMsg, UiState};
 
@@ -141,11 +141,6 @@ impl AppState {
                 cache_key,
                 rendered,
             } => {
-                let sz = rendered.approx_heap_bytes();
-                if self.image_cache_bytes + sz > MAX_IMAGE_CACHE_BYTES {
-                    self.clear_image_cache();
-                }
-                self.image_cache_bytes += sz;
                 self.image_cache.insert(cache_key, *rendered);
             }
             UiMsg::ImagePreviewFailed { seq, error } => {

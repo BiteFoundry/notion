@@ -196,7 +196,7 @@ fn build_context_menu_input(
 ) -> ContextMenuInput {
     match target {
         ContextTarget::Database => ContextMenuInput {
-            has_db_rows: !app.filtered_sorted_db_rows(ui).is_empty(),
+            has_db_rows: !app.filtered_sorted_db_row_refs(ui).is_empty(),
             selected_sidebar_item: None,
         },
         ContextTarget::Sidebar => {

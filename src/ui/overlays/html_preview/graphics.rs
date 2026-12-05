@@ -94,6 +94,9 @@ impl HtmlPreviewOverlay {
             return;
         }
 
+        // A resize or protocol switch leaves every older-width render unreachable.
+        self.graphic_cache
+            .retain(|&(_, w, p), _| w == content_w && p == proto);
         let slot_rows = g.line_count.min(u16::MAX as usize) as u16;
         let fit = FitBox::fixed(content_w, slot_rows);
         let decoded = if proto == TerminalImageProtocol::Halfblock {

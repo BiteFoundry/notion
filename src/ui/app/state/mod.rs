@@ -12,7 +12,7 @@ use tokio::sync::mpsc;
 use crate::{
     auth::AuthManager,
     config::AppConfig,
-    img_preview::RenderedTerminalImage,
+    img_preview::DecodedImageCache,
     models::{NotionDatabase, NotionPage, NotionPageDetail, NotionPageSummary, NotionUser},
     notion::NotionClient,
     storage::Storage,
@@ -66,8 +66,7 @@ pub struct AppState {
     pub nav_stack: Vec<NavTarget>,
     pub syncing: bool,
     pub sync_summary: String,
-    pub image_cache: HashMap<String, RenderedTerminalImage>,
-    pub(super) image_cache_bytes: usize,
+    pub image_cache: DecodedImageCache,
     pub html_server: NativeHtmlServer,
 }
 
@@ -119,15 +118,13 @@ impl AppState {
             nav_stack: Vec::new(),
             syncing: false,
             sync_summary: "Ready".to_string(),
-            image_cache: HashMap::new(),
-            image_cache_bytes: 0,
+            image_cache: DecodedImageCache::new(),
             html_server: NativeHtmlServer::new(),
         }
     }
 
     pub fn clear_image_cache(&mut self) {
         self.image_cache.clear();
-        self.image_cache_bytes = 0;
     }
 
     pub fn bump_pages_gen(&mut self) {
