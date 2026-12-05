@@ -105,7 +105,11 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
         let divider_active = ui.divider_drag.active_id() == Some(DividerId::Sidebar)
             || ui.hover.is_hovered(divider_hit);
         let divider_glyph = if ui.icons.is_ascii() { "|" } else { "│" };
-        draw_vertical_divider(frame, cols[1], &theme, divider_active, divider_glyph);
+        let show_divider =
+            divider_active || !theme.supports_tonal_surfaces() || ui.icons.is_ascii();
+        if show_divider {
+            draw_vertical_divider(frame, cols[1], &theme, divider_active, divider_glyph);
+        }
         notion_view::draw(frame, cols[2], app, ui, &mut hitmap);
         hitmap.add(divider_hit, HitTarget::PaneDivider(DividerId::Sidebar));
     } else {
@@ -159,13 +163,29 @@ pub fn draw(frame: &mut Frame, app: &mut AppState, ui: &mut UiState) -> Option<(
     if !overlays.is_empty() {
         // Active overlay owns focus & terminal cursor instead of inline canvas editor
         ui.cursor_pos = None;
-        for ov in &mut overlays {
+        let last_idx = overlays.len().saturating_sub(1);
+        for (idx, ov) in overlays.iter_mut().enumerate() {
             // Isolate modal hit-testing: clear underlying workspace / lower-overlay targets
             // and register a full-frame backdrop so clicks outside the active modal cleanly
             // dismiss it and NEVER click through to underlying buttons (`EditExternal`, etc.).
             hitmap.clear();
             hitmap.add(area, HitTarget::OverlayBackdrop);
             ui.pending_pixel_graphics.clear();
+            let needs_scrim = !matches!(
+                ov,
+                crate::ui::overlays::Overlay::ContextMenu(_)
+                    | crate::ui::overlays::Overlay::ThemePicker(_)
+                    | crate::ui::overlays::Overlay::Confirm(_)
+                    | crate::ui::overlays::Overlay::Help(_)
+                    | crate::ui::overlays::Overlay::PathInput(_)
+            );
+            if needs_scrim && idx == last_idx {
+                bitefoundry_tui_chrome::apply_backdrop_scrim(
+                    frame.buffer_mut(),
+                    area,
+                    ui.theme.tokens(),
+                );
+            }
             if let Some(pos) = ov.draw(frame, area, app, ui, &mut hitmap) {
                 ui.cursor_pos = Some(pos);
             }
@@ -232,10 +252,19 @@ fn draw_vertical_divider(
 
 fn draw_narrow_bar(frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut HitMap) {
     let theme = &ui.theme;
-    let pills = [
-        (" [Sidebar] ", NarrowPane::Sidebar, ButtonId::NarrowSidebar),
-        (" [Canvas] ", NarrowPane::Canvas, ButtonId::NarrowCanvas),
-    ];
+    let bar_bg = theme.bar_surface_bg();
+    let tonal = theme.supports_tonal_surfaces() && !ui.icons.is_ascii();
+    let pills = if tonal {
+        [
+            (" Sidebar ", NarrowPane::Sidebar, ButtonId::NarrowSidebar),
+            (" Canvas ", NarrowPane::Canvas, ButtonId::NarrowCanvas),
+        ]
+    } else {
+        [
+            (" [Sidebar] ", NarrowPane::Sidebar, ButtonId::NarrowSidebar),
+            (" [Canvas] ", NarrowPane::Canvas, ButtonId::NarrowCanvas),
+        ]
+    };
     let mut x = area.x;
     let mut spans = Vec::new();
     for (label, pane, btn) in pills {
@@ -243,7 +272,7 @@ fn draw_narrow_bar(frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut Hit
         let style = if active {
             theme.selection().add_modifier(Modifier::BOLD)
         } else {
-            Style::default().bg(theme.bg_header).fg(theme.fg_muted)
+            Style::default().bg(bar_bg).fg(theme.fg_muted)
         };
         let w = (label.width() as u16).min(area.right().saturating_sub(x));
         if w == 0 {
@@ -254,7 +283,7 @@ fn draw_narrow_bar(frame: &mut Frame, area: Rect, ui: &UiState, hitmap: &mut Hit
         x = x.saturating_add(w);
     }
     frame.render_widget(
-        Paragraph::new(Line::from(spans)).style(Style::default().bg(theme.bg_header)),
+        Paragraph::new(Line::from(spans)).style(Style::default().bg(bar_bg)),
         area,
     );
 }
@@ -267,8 +296,9 @@ fn draw_status_bar(
     hitmap: &mut HitMap,
 ) {
     let theme = &ui.theme;
-    let bg = theme.bg_header;
+    let bg = theme.bar_surface_bg();
     let is_ascii = ui.icons.is_ascii();
+    let tonal = theme.supports_tonal_surfaces() && !is_ascii;
 
     let mut right_pills: Vec<(&'static str, ButtonId)> = Vec::with_capacity(5);
     if area.width >= 85 && ui.is_zoomed() && ui.focus() != Focus::Overlay {
@@ -334,9 +364,13 @@ fn draw_status_bar(
         let badge = if zoomed {
             if is_ascii {
                 format!(" {spin}{} [{focus_tag} ZOOM] ", ui.icons.zoom)
+            } else if tonal {
+                format!(" {spin}{} {focus_tag}·ZOOM ", ui.icons.zoom)
             } else {
                 format!(" {spin}{} [{focus_tag}·ZOOM] ", ui.icons.zoom)
             }
+        } else if tonal {
+            format!(" {spin}{focus_tag} ")
         } else {
             format!(" {spin}[{focus_tag}] ")
         };
@@ -361,9 +395,10 @@ fn draw_status_bar(
         } else {
             raw_hints
         };
-        let mut remaining = usize::from(left_w).saturating_sub(badge.width());
+        let gap_w = usize::from(tonal);
+        let mut remaining = usize::from(left_w).saturating_sub(badge.width() + gap_w);
         let mut hints = String::new();
-        let mut hint_x = area.x.saturating_add(badge.width() as u16);
+        let mut hint_x = area.x.saturating_add((badge.width() + gap_w) as u16);
         for hint in zoomed
             .then_some("[z] Unzoom")
             .into_iter()
@@ -389,13 +424,18 @@ fn draw_status_bar(
             hints.push_str(hint);
             remaining -= width;
         }
-        left_spans.push(Span::styled(
-            badge,
+        let badge_style = if tonal {
+            theme.surface_keycap_style(false)
+        } else {
             Style::default()
                 .bg(bg)
                 .fg(theme.accent)
-                .add_modifier(Modifier::BOLD),
-        ));
+                .add_modifier(Modifier::BOLD)
+        };
+        left_spans.push(Span::styled(badge, badge_style));
+        if tonal && !hints.is_empty() {
+            left_spans.push(Span::styled(" ", Style::default().bg(bg)));
+        }
         left_spans.push(Span::styled(
             hints,
             Style::default().bg(bg).fg(theme.fg_muted),

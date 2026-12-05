@@ -2,7 +2,7 @@
 source: tests/tui_snapshots.rs
 expression: rendered
 ---
- [☰+] Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan             [/ Find]  [⌘]  [Width: Full]  [Sync]  [? Help]
+ ☰+  Acme Product HQ ▾ / ▪ Product Specs / ▸ Q4 Launch Plan                        / Find  ⌘  Width: Full  Sync  ? Help
 
   ▸  Q4 Launch Plan ★
   Edited 2025-11-19 14:25  ·  💬  3
@@ -37,4 +37,4 @@ expression: rendered
 
 
 
- [Page] Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New          Ctrl+K Cmd  Ctrl+S WS  , Settings
+ Page  Click/Enter Edit Block · Ctrl+M Src · a Append · e Full Edit · n New           Ctrl+K Cmd  Ctrl+S WS  , Settings

@@ -27,9 +27,11 @@ pub(super) fn draw_comments_drawer(
     let theme = ui.theme.clone();
     let focused = ui.focus == Focus::Comments;
     frame.render_widget(
-        Block::default()
-            .borders(Borders::NONE)
-            .style(Style::default().bg(theme.bg_sidebar).fg(theme.fg_primary)),
+        Block::default().borders(Borders::NONE).style(
+            Style::default()
+                .bg(theme.sidebar_surface_bg())
+                .fg(theme.fg_primary),
+        ),
         area,
     );
 
