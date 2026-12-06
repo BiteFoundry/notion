@@ -110,8 +110,12 @@ fn test_overlay_focus_preserves_single_char_inputs_without_global_hijack() {
         Some(Action::CursorEnd)
     );
 
-    // Allowed overlay globals: Ctrl+Q / Ctrl+C always, and Ctrl+D / Ctrl+U when `!text_input`.
-    for code in [KeyCode::Char('q'), KeyCode::Char('c')] {
+    // Allowed overlay globals: Ctrl+Q always, Ctrl+C on non-text overlays (it cancels a text
+    // modal instead), and Ctrl+D / Ctrl+U when `!text_input`.
+    for (code, in_text_modal) in [
+        (KeyCode::Char('q'), Action::QuitConfirm),
+        (KeyCode::Char('c'), Action::CloseOverlay),
+    ] {
         assert_eq!(
             key_to_action(
                 press(code, KeyModifiers::CONTROL),
@@ -132,7 +136,7 @@ fn test_overlay_focus_preserves_single_char_inputs_without_global_hijack() {
                 false,
                 DatabaseViewMode::Table,
             ),
-            Some(Action::QuitConfirm)
+            Some(in_text_modal)
         );
     }
     assert_eq!(
@@ -372,7 +376,6 @@ fn ctrl_c_and_alt_mouse_click_resolve_cleanly() {
         (Focus::Canvas, true),
         (Focus::Comments, true),
         (Focus::Overlay, false),
-        (Focus::Overlay, true),
     ] {
         assert_eq!(
             key_to_action(
@@ -387,6 +390,18 @@ fn ctrl_c_and_alt_mouse_click_resolve_cleanly() {
             "Ctrl+C must resolve to QuitConfirm in {focus:?} (text_input={text_input})"
         );
     }
+    // A text-input modal is cancelled instead of quitting the app.
+    assert_eq!(
+        key_to_action(
+            press(KeyCode::Char('c'), KeyModifiers::CONTROL),
+            Focus::Overlay,
+            &keymap,
+            true,
+            false,
+            DatabaseViewMode::Table,
+        ),
+        Some(Action::CloseOverlay)
+    );
 
     let mut hitmap = HitMap::new();
     hitmap.add(Rect::new(0, 0, 20, 1), HitTarget::SidebarRow(1));

@@ -60,8 +60,20 @@ pub(super) fn try_dispatch(
                 } else {
                     NotionFormMode::NewChildPage
                 };
-            ui.overlays
-                .push(Overlay::notion_form(NotionFormOverlay::new(mode)));
+            let mut form = NotionFormOverlay::new(mode);
+            // Same parent `submit_create_page` writes to.
+            form.draft_parent = if mode == NotionFormMode::NewDatabaseItem {
+                app.active_database_id.clone()
+            } else {
+                app.active_page_id
+                    .clone()
+                    .or_else(|| app.pages.first().map(|p| p.id.clone()))
+            };
+            if let Some((title, body)) = form.draft_key().and_then(|k| ui.form_drafts.remove(&k)) {
+                form.title = title;
+                form.body = body;
+            }
+            ui.overlays.push(Overlay::notion_form(form));
         }
         Action::RequestExternalEditor => request_external_editor(app, ui),
         other => return Err(other),

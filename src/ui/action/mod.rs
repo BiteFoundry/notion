@@ -339,6 +339,13 @@ fn dispatch_action(action: Action, app: &mut AppState, ui: &mut UiState) -> bool
                     return false;
                 }
                 OverlayOutcome::Close => {
+                    if let Overlay::NotionForm(form) = top {
+                        if let Some(key) = form.draft_key() {
+                            if !(form.title.trim().is_empty() && form.body.trim().is_empty()) {
+                                ui.form_drafts.insert(key, (form.title, form.body));
+                            }
+                        }
+                    }
                     ui.active_pixel_graphic = None;
                     if was_preview {
                         ui.bump_preview_request_seq();
@@ -353,6 +360,11 @@ fn dispatch_action(action: Action, app: &mut AppState, ui: &mut UiState) -> bool
                     return dispatch(next, app, ui);
                 }
                 OverlayOutcome::CloseAndDispatch(next) => {
+                    if let Overlay::NotionForm(form) = &top {
+                        if let Some(key) = form.draft_key() {
+                            ui.form_drafts.remove(&key);
+                        }
+                    }
                     ui.active_pixel_graphic = None;
                     if was_preview {
                         ui.bump_preview_request_seq();

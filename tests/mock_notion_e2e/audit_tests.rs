@@ -1313,6 +1313,74 @@ async fn regression_n12_editor_inserts_real_table() {
 }
 
 #[tokio::test]
+async fn regression_m1_multiline_display_equation_is_one_block() {
+    let env = start_audit_env().await;
+    let workspace = json!({ "type": "workspace", "workspace": true });
+    for page in [AUDIT_PAGE_A, AUDIT_PAGE_B] {
+        env.mock.add_page(audit_page(
+            page,
+            "Notes",
+            workspace.clone(),
+            "2026-11-20T02:00:00.000Z",
+        ));
+    }
+    env.mock.set_children(
+        AUDIT_PAGE_A,
+        vec![audit_block(
+            "b1300000-0000-4000-8000-000000000001",
+            "paragraph",
+            "Intro",
+        )],
+    );
+    env.mock.set_children(
+        AUDIT_PAGE_B,
+        vec![audit_block(
+            "b1300000-0000-4000-8000-000000000002",
+            "paragraph",
+            "Intro",
+        )],
+    );
+    let kinds = |page: &str| -> Vec<String> {
+        env.mock
+            .children_of(page)
+            .iter()
+            .map(|b| b["type"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    notion_cli::cli::op_replace_page_markdown(
+        &env.client,
+        &env.storage,
+        AUDIT_PAGE_A,
+        "Intro\n\n$$\nE=mc^2\n$$\n",
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(kinds(AUDIT_PAGE_A), ["paragraph", "equation"]);
+    assert_eq!(
+        env.mock.children_of(AUDIT_PAGE_A)[1]["equation"]["expression"],
+        "E=mc^2"
+    );
+
+    // An unclosed `$$` stays a paragraph and does not swallow the paragraphs after it.
+    notion_cli::cli::op_replace_page_markdown(
+        &env.client,
+        &env.storage,
+        AUDIT_PAGE_B,
+        "Intro\n\n$$\nfoo\n\nbar",
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        audit_block_texts(&env, AUDIT_PAGE_B),
+        ["Intro", "$$", "foo", "bar"]
+    );
+    env.server.abort();
+}
+
+#[tokio::test]
 async fn regression_n19_download_keeps_korean_filename() {
     let env = start_audit_env().await;
     let workspace = json!({ "type": "workspace", "workspace": true });

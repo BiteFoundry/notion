@@ -16,7 +16,7 @@ use crate::{
     ui::{
         hitmap::{DividerId, HitMap, HitTarget, ScrollId},
         keymap::KeyMap,
-        overlays::Overlay,
+        overlays::{notion_form::NotionFormMode, Overlay},
         theme::Theme,
         toast::{TaskBoard, ToastQueue},
     },
@@ -77,6 +77,8 @@ pub struct UiState {
     pub db_view_mode: DatabaseViewMode,
     pub db_sort: DatabaseSortMode,
     pub db_filter: String,
+    /// Cancelled New Page / New Database Item drafts (title, body) by (parent, form).
+    pub form_drafts: HashMap<(String, NotionFormMode), (String, String)>,
     pub db_selected_row: usize,
     pub db_board_col: usize,
     pub db_board_row: usize,
@@ -168,6 +170,7 @@ impl UiState {
             db_view_mode: DatabaseViewMode::Table,
             db_sort: DatabaseSortMode::LastEditedDesc,
             db_filter: String::new(),
+            form_drafts: HashMap::new(),
             db_selected_row: 0,
             db_board_col: 0,
             db_board_row: 0,

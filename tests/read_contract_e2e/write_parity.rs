@@ -420,7 +420,10 @@ async fn http_mcp_needs_the_api_key_starts_read_only_and_keeps_host_paths_on_the
         json!({ "name": "delete_block", "arguments": { "block_id": BLK_A, "confirm": true } }),
     )
     .await;
-    assert!(tool_error(&blocked).contains("read-only"), "{blocked}");
+    let reason = tool_error(&blocked);
+    assert!(reason.contains("read-only"), "{blocked}");
+    assert!(reason.contains("--mcp-allow-write"), "{blocked}");
+    assert!(!reason.contains("--read-only"), "{blocked}");
     assert_eq!(writes(&mock), 0);
     read_only.abort();
 

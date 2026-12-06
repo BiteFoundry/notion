@@ -1512,6 +1512,110 @@ fn drag_selection_persists_until_explicit_copy_or_clear() {
     assert!(!ui.drag_selection.has_selection());
 }
 
+#[tokio::test]
+async fn ctrl_c_cancels_the_new_page_modal_and_reopening_restores_its_draft() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    use crate::ui::{event::resolve_key_with_leader, overlays::notion_form::NotionFormMode};
+
+    let (mut app, mut ui) = make_test_app_and_ui();
+    // Submitting must not reach the real API; a closed port fails fast in the background.
+    app.client = app
+        .client
+        .clone()
+        .with_base_url("http://127.0.0.1:9/v1".to_string());
+    app.open_page("page-root", &mut ui, true);
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let form = |ui: &UiState| match ui.overlays.last() {
+        Some(Overlay::NotionForm(f)) => (f.mode, f.title.clone(), f.body.clone()),
+        other => panic!(
+            "expected the New Page modal, got {:?}",
+            other.map(Overlay::kind)
+        ),
+    };
+
+    dispatch(Action::OpenNewPageModal, &mut app, &mut ui);
+    for ch in "Plan".chars() {
+        dispatch(Action::Input(ch), &mut app, &mut ui);
+    }
+    dispatch(Action::Tab, &mut app, &mut ui);
+    for ch in "Body".chars() {
+        dispatch(Action::Input(ch), &mut app, &mut ui);
+    }
+    let act = resolve_key_with_leader(ctrl_c, &mut ui, false);
+    assert_eq!(act, Some(Action::CloseOverlay));
+    assert!(
+        !dispatch(act.unwrap(), &mut app, &mut ui),
+        "Ctrl+C must not quit"
+    );
+    assert!(ui.overlays.is_empty());
+
+    // Another parent starts empty; the same parent gets the draft back.
+    app.open_page("page-sibling", &mut ui, true);
+    dispatch(Action::OpenNewPageModal, &mut app, &mut ui);
+    assert_eq!(
+        form(&ui),
+        (NotionFormMode::NewChildPage, String::new(), String::new())
+    );
+    dispatch(Action::CloseOverlay, &mut app, &mut ui);
+    app.open_page("page-root", &mut ui, true);
+    dispatch(Action::OpenNewPageModal, &mut app, &mut ui);
+    assert_eq!(
+        form(&ui),
+        (NotionFormMode::NewChildPage, "Plan".into(), "Body".into())
+    );
+
+    // Submitting clears the draft.
+    dispatch(Action::Activate, &mut app, &mut ui);
+    assert!(ui.overlays.is_empty());
+    dispatch(Action::OpenNewPageModal, &mut app, &mut ui);
+    assert_eq!(
+        form(&ui),
+        (NotionFormMode::NewChildPage, String::new(), String::new())
+    );
+}
+
+#[test]
+fn ctrl_c_in_a_text_modal_copies_an_active_selection_first() {
+    use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    use crate::ui::event::resolve_key_with_leader;
+
+    let (mut app, mut ui) = make_test_app_and_ui();
+    app.open_page("page-root", &mut ui, true);
+    dispatch(Action::OpenNewPageModal, &mut app, &mut ui);
+    for ch in "Selectable title".chars() {
+        dispatch(Action::Input(ch), &mut app, &mut ui);
+    }
+    let mut terminal = Terminal::new(TestBackend::new(140, 36)).unwrap();
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    let buf = terminal.backend().buffer().clone();
+    let (col, row) = (0..buf.area.height)
+        .find_map(|y| {
+            let line: String = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
+            let x = line.find("Selectable")?;
+            Some((line[..x].chars().count() as u16, y))
+        })
+        .expect("title rendered");
+    let target = HitTarget::OverlayBody;
+    dispatch(Action::MouseClick { target, col, row }, &mut app, &mut ui);
+    dispatch(Action::MouseDrag { col: col + 10, row }, &mut app, &mut ui);
+    draw_test_frame(&mut terminal, &mut app, &mut ui);
+    dispatch(Action::MouseUp { col: col + 10, row }, &mut app, &mut ui);
+    let picked = ui.drag_selection.selected_text();
+    assert_eq!(picked.as_deref(), Some("Selectable"));
+
+    let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    let act = resolve_key_with_leader(ctrl_c, &mut ui, false);
+    assert_eq!(act, Some(Action::CopyDragSelection));
+    assert!(!dispatch(act.unwrap(), &mut app, &mut ui));
+    assert!(ui.pending_osc52.is_some());
+    assert!(matches!(
+        ui.overlays.last(),
+        Some(Overlay::NotionForm(f)) if f.title == "Selectable title"
+    ));
+}
+
 #[test]
 fn drag_selection_copies_rows_scrolled_offscreen_and_edge_scrolls() {
     let (mut app, mut ui) = make_test_app_and_ui();
