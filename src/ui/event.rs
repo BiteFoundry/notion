@@ -112,6 +112,10 @@ pub fn key_to_action(
     }
 
     if focus == Focus::Overlay {
+        // Ctrl+C cancels a text-input modal (its draft is kept) instead of quitting the app.
+        if text_input && ctrl && !alt && matches!(cmd_key.code, KeyCode::Char('c' | 'C')) {
+            return Some(Action::CloseOverlay);
+        }
         if let Some(cmd) = keymap.resolve_overlay_global(&cmd_key, text_input) {
             return match cmd {
                 KeyCommand::Quit => Some(Action::QuitConfirm),

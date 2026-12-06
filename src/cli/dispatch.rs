@@ -327,8 +327,15 @@ fn prompt_token_interactive(no_browser: bool, no_qr: bool) -> Result<String> {
     eprintln!("────────────────────────────────────────────────────────────");
     eprint!("Paste Notion Internal Integration Token (ntn_... or secret_...): ");
     io::stderr().flush()?;
-    let mut line = String::new();
-    io::stdin().read_line(&mut line)?;
+    // Not echoed to the screen or scrollback. stdin is a terminal here; with stderr redirected,
+    // console's `Term::stderr()` reads nothing, so that case keeps the plain read.
+    let line = if io::stderr().is_terminal() {
+        console::Term::stderr().read_secure_line()?
+    } else {
+        let mut line = String::new();
+        io::stdin().read_line(&mut line)?;
+        line
+    };
     let trimmed = line.trim().to_string();
     if trimmed.is_empty() {
         bail!("Token cannot be empty");

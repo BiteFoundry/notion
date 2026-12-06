@@ -18,7 +18,7 @@ use crate::ui::{
     overlays::{centered_rect, OverlayOutcome},
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum NotionFormMode {
     QuickAppend,
     NewChildPage,
@@ -32,6 +32,8 @@ pub struct NotionFormOverlay {
     pub title: String,
     pub body: String,
     pub focus_body: bool,
+    /// Parent page/database whose cancelled draft is kept for the next open of this form.
+    pub draft_parent: Option<String>,
 }
 
 impl NotionFormOverlay {
@@ -41,7 +43,12 @@ impl NotionFormOverlay {
             title: String::new(),
             body: String::new(),
             focus_body: matches!(mode, NotionFormMode::QuickAppend),
+            draft_parent: None,
         }
+    }
+
+    pub fn draft_key(&self) -> Option<(String, NotionFormMode)> {
+        self.draft_parent.clone().map(|parent| (parent, self.mode))
     }
 
     pub fn accepts_text(&self) -> bool {

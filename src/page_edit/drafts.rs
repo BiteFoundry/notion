@@ -319,6 +319,12 @@ pub(super) fn parse_drafts(lines: &[&str]) -> Result<Vec<Draft>> {
                 }
             }
         }
+        // A `$$` display equation spans to its closing `$$`; unclosed, it stays a paragraph.
+        if line.trim() == "$$" {
+            if let Some(close) = lines[i..].iter().position(|l| l.trim() == "$$") {
+                i += close + 1;
+            }
+        }
         // A GFM table (header, separator, rows) is one `table` block, not a paragraph per line.
         let is_table = line.trim().starts_with('|')
             && lines
