@@ -39,8 +39,22 @@ use ratatui::{
 use serde_json::{json, Value};
 use tokio::sync::{mpsc, watch};
 
-const WIDTH: u16 = 120;
-const HEIGHT: u16 = 34;
+const DEFAULT_WIDTH: u16 = 120;
+const DEFAULT_HEIGHT: u16 = 34;
+
+fn demo_cols() -> u16 {
+    std::env::var("DEMO_COLS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(DEFAULT_WIDTH)
+}
+
+fn demo_rows() -> u16 {
+    std::env::var("DEMO_ROWS")
+        .ok()
+        .and_then(|v| v.trim().parse().ok())
+        .unwrap_or(DEFAULT_HEIGHT)
+}
 
 /// A non-empty environment variable as a path.
 fn env_path(name: &str) -> Option<PathBuf> {
@@ -246,14 +260,16 @@ fn capture_frame(
     caption: &str,
     key_badge: &str,
 ) -> Value {
-    let backend = TestBackend::new(WIDTH, HEIGHT);
+    let cols = demo_cols();
+    let rows_count = demo_rows();
+    let backend = TestBackend::new(cols, rows_count);
     let mut terminal = Terminal::new(backend).expect("test terminal");
     terminal
         .draw(|f| {
             let _ = ui::draw(f, app, ui);
         })
         .expect("draw frame");
-    let rows = buffer_to_rows(terminal.backend().buffer(), WIDTH, HEIGHT);
+    let rows = buffer_to_rows(terminal.backend().buffer(), cols, rows_count);
     let default_bg = if ui.theme.is_light {
         [252, 251, 248]
     } else {
@@ -352,11 +368,11 @@ fn make_db_row(ws_id: &str, db_id: &str, spec: DemoRowSpec<'_>) -> NotionPage {
         is_favorite: false,
         properties: props,
         plain_text: format!("{} {} {}", spec.title, spec.status.0, spec.priority.0),
-        created_time: Some("2025-11-01T09:00:00Z".into()),
+        created_time: Some("2026-12-01T09:00:00Z".into()),
         last_edited_time: Some(spec.edited.into()),
         created_by: None,
         last_edited_by: None,
-        synced_at: Some("2025-11-19T14:30:00Z".into()),
+        synced_at: Some("2026-12-13T14:30:00Z".into()),
     }
 }
 
@@ -442,7 +458,7 @@ fn build_demo_state() -> (AppState, UiState) {
         icon: Some("▪".into()),
         url: "https://www.notion.so/acme/product-specs".into(),
         is_favorite: false,
-        last_edited_time: Some("2025-11-18T10:00:00Z".into()),
+        last_edited_time: Some("2026-12-12T10:00:00Z".into()),
         ..Default::default()
     };
 
@@ -478,9 +494,9 @@ fn build_demo_state() -> (AppState, UiState) {
         is_favorite: true,
         properties: launch_props,
         plain_text: "Q4 Launch Plan release readiness checklist canary SLOs rollback".into(),
-        created_time: Some("2025-11-05T09:00:00Z".into()),
-        last_edited_time: Some("2025-11-19T14:25:00Z".into()),
-        synced_at: Some("2025-11-19T14:30:00Z".into()),
+        created_time: Some("2026-12-01T09:00:00Z".into()),
+        last_edited_time: Some("2026-12-13T14:25:00Z".into()),
+        synced_at: Some("2026-12-13T14:30:00Z".into()),
         ..Default::default()
     };
 
@@ -492,7 +508,7 @@ fn build_demo_state() -> (AppState, UiState) {
         title: "API Architecture".into(),
         icon: Some("▪".into()),
         url: "https://www.notion.so/acme/api-architecture".into(),
-        last_edited_time: Some("2025-11-17T16:40:00Z".into()),
+        last_edited_time: Some("2026-12-11T16:40:00Z".into()),
         plain_text: "REST v1 API design cursor pagination WAL FTS5 indexing".into(),
         ..Default::default()
     };
@@ -505,7 +521,7 @@ fn build_demo_state() -> (AppState, UiState) {
         title: "Design System".into(),
         icon: Some("▪".into()),
         url: "https://www.notion.so/acme/design-system".into(),
-        last_edited_time: Some("2025-11-16T11:20:00Z".into()),
+        last_edited_time: Some("2026-12-10T11:20:00Z".into()),
         plain_text: "Editorial typography 10 canonical Notion colors minimal chrome".into(),
         ..Default::default()
     };
@@ -518,7 +534,7 @@ fn build_demo_state() -> (AppState, UiState) {
         title: "Weekly Sync Notes".into(),
         icon: Some("▪".into()),
         url: "https://www.notion.so/acme/weekly-sync-notes".into(),
-        last_edited_time: Some("2025-11-19T08:15:00Z".into()),
+        last_edited_time: Some("2026-12-13T08:15:00Z".into()),
         plain_text: "Weekly engineering sync metrics milestones roadmap review".into(),
         ..Default::default()
     };
@@ -617,7 +633,7 @@ fn build_demo_state() -> (AppState, UiState) {
                     block_type: "bulleted_list_item".into(),
                     kind: NotionBlockKind::BulletedListItem {
                         rich_text: vec![
-                            rt("Stage 2: Verify zero 5xx spikes & auto-revert if error rate > "),
+                            rt("Stage 2: Verify zero 5xx spikes & auto-revert if errors > "),
                             rt_bold("0.1%"),
                             rt("."),
                         ],
@@ -668,7 +684,7 @@ fn build_demo_state() -> (AppState, UiState) {
                     kind: NotionBlockKind::TableRow {
                         cells: vec![
                             vec![rt("Canary Ramp (25%)")],
-                            vec![rt("Nov 20 · <35ms p99")],
+                            vec![rt("Dec 15 · <35ms p99")],
                             vec![rt("Maya Chen")],
                         ],
                     },
@@ -681,7 +697,7 @@ fn build_demo_state() -> (AppState, UiState) {
                     kind: NotionBlockKind::TableRow {
                         cells: vec![
                             vec![rt("v1.0 General Release")],
-                            vec![rt("Nov 24 · 6 npm targets")],
+                            vec![rt("Dec 19 · 6 npm targets")],
                             vec![rt("Alex Rivera")],
                         ],
                     },
@@ -703,7 +719,7 @@ fn build_demo_state() -> (AppState, UiState) {
             rich_text: vec![rt(
                 "Canary latency held at 19ms p99 overnight. Ready to check off the SLO task!",
             )],
-            created_time: "2025-11-19T11:40:00Z".into(),
+            created_time: "2026-12-13T11:40:00Z".into(),
         },
         NotionComment {
             id: "cm-2".into(),
@@ -714,7 +730,7 @@ fn build_demo_state() -> (AppState, UiState) {
             rich_text: vec![rt(
                 "Verified all 6 npm platform packages and MCP tool schemas on staging.",
             )],
-            created_time: "2025-11-19T13:15:00Z".into(),
+            created_time: "2026-12-13T13:15:00Z".into(),
         },
         NotionComment {
             id: "cm-3".into(),
@@ -725,7 +741,7 @@ fn build_demo_state() -> (AppState, UiState) {
             rich_text: vec![rt(
                 "Rollback drill completed in 14 seconds. Green light for Q4 launch.",
             )],
-            created_time: "2025-11-19T14:05:00Z".into(),
+            created_time: "2026-12-13T14:05:00Z".into(),
         },
     ];
 
@@ -818,8 +834,8 @@ fn build_demo_state() -> (AppState, UiState) {
         url: "https://www.notion.so/acme/q4-roadmap".into(),
         archived: false,
         is_favorite: true,
-        last_edited_time: Some("2025-11-19T14:20:00Z".into()),
-        synced_at: Some("2025-11-19T14:30:00Z".into()),
+        last_edited_time: Some("2026-12-13T14:20:00Z".into()),
+        synced_at: Some("2026-12-13T14:30:00Z".into()),
     };
 
     let db_feedback = NotionDatabase {
@@ -834,8 +850,8 @@ fn build_demo_state() -> (AppState, UiState) {
         url: "https://www.notion.so/acme/customer-feedback".into(),
         archived: false,
         is_favorite: false,
-        last_edited_time: Some("2025-11-18T09:10:00Z".into()),
-        synced_at: Some("2025-11-19T14:30:00Z".into()),
+        last_edited_time: Some("2026-12-12T09:10:00Z".into()),
+        synced_at: Some("2026-12-13T14:30:00Z".into()),
     };
 
     let db_rows = vec![
@@ -850,7 +866,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P0 High", NotionColor::Red),
                 tags: &[("TUI", NotionColor::Blue), ("Core", NotionColor::Purple)],
                 owner: "Alex Rivera",
-                edited: "2025-11-19T14:20:00Z",
+                edited: "2026-12-13T14:20:00Z",
             },
         ),
         make_db_row(
@@ -864,7 +880,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P0 High", NotionColor::Red),
                 tags: &[("TUI", NotionColor::Blue)],
                 owner: "Maya Chen",
-                edited: "2025-11-19T13:50:00Z",
+                edited: "2026-12-13T13:50:00Z",
             },
         ),
         make_db_row(
@@ -878,7 +894,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P0 High", NotionColor::Red),
                 tags: &[("Core", NotionColor::Purple), ("API", NotionColor::Green)],
                 owner: "Liam Brooks",
-                edited: "2025-11-19T12:15:00Z",
+                edited: "2026-12-13T12:15:00Z",
             },
         ),
         make_db_row(
@@ -892,7 +908,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P1 Med", NotionColor::Orange),
                 tags: &[("MCP", NotionColor::Pink), ("API", NotionColor::Green)],
                 owner: "Priya Nair",
-                edited: "2025-11-19T11:30:00Z",
+                edited: "2026-12-13T11:30:00Z",
             },
         ),
         make_db_row(
@@ -906,7 +922,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P1 Med", NotionColor::Orange),
                 tags: &[("Core", NotionColor::Purple)],
                 owner: "Alex Rivera",
-                edited: "2025-11-19T10:45:00Z",
+                edited: "2026-12-13T10:45:00Z",
             },
         ),
         make_db_row(
@@ -920,7 +936,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P1 Med", NotionColor::Orange),
                 tags: &[("TUI", NotionColor::Blue)],
                 owner: "Maya Chen",
-                edited: "2025-11-18T18:10:00Z",
+                edited: "2026-12-12T18:10:00Z",
             },
         ),
         make_db_row(
@@ -934,7 +950,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P2 Low", NotionColor::Yellow),
                 tags: &[("API", NotionColor::Green)],
                 owner: "Liam Brooks",
-                edited: "2025-11-18T15:00:00Z",
+                edited: "2026-12-12T15:00:00Z",
             },
         ),
         make_db_row(
@@ -948,7 +964,7 @@ fn build_demo_state() -> (AppState, UiState) {
                 priority: ("P2 Low", NotionColor::Yellow),
                 tags: &[("MCP", NotionColor::Pink)],
                 owner: "Priya Nair",
-                edited: "2025-11-17T14:20:00Z",
+                edited: "2026-12-11T14:20:00Z",
             },
         ),
     ];
@@ -1156,8 +1172,8 @@ async fn main() {
         "title": "notion — Acme Product HQ",
         "badge": format!("@bitefoundry/notion v{}", env!("CARGO_PKG_VERSION")),
         "mode": if light_mode { "light" } else { "dark" },
-        "width": WIDTH,
-        "height": HEIGHT,
+        "width": demo_cols(),
+        "height": demo_rows(),
         "bg": if light_mode { [252, 251, 248] } else { [25, 25, 25] },
         "fg": if light_mode { [38, 36, 44] } else { [235, 235, 232] },
         "frames": frames,
