@@ -209,7 +209,8 @@ mod tests {
     fn renders_standard_and_destructive_modals_with_hitmap_targets() {
         let backend = TestBackend::new(80, 24);
         let mut terminal = Terminal::new(backend).unwrap();
-        let ui = UiState::new();
+        let mut ui = UiState::new();
+        ui.theme = crate::ui::theme::Theme::clean_dark();
 
         // Standard modal
         let std_dialog = ConfirmDialog::new("Quit @bitefoundry/notion TUI?", None);
