@@ -446,6 +446,7 @@ fn comments_paste_inserts_text() {
 #[test]
 fn s2_4_action_registry_and_which_key_leader_chords_g_and_y_including_korean_ime() {
     let (mut app, mut ui) = make_test_app_and_ui();
+    ui.theme = crate::ui::theme::Theme::clean_dark();
     app.pages[0].url = "https://www.notion.so/root-page".into();
     if let Some(ref mut d) = app.active_page_detail {
         d.page.workspace_id = app.workspace_id.clone();
