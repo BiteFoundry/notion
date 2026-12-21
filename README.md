@@ -15,9 +15,9 @@
 <br />
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://bitefoundry.dev/assets/demos/notion-dark.avif" type="image/avif">
-  <source media="(prefers-color-scheme: light)" srcset="https://bitefoundry.dev/assets/demos/notion-light.avif" type="image/avif">
-  <img alt="Notion TUI Demo" src="https://bitefoundry.dev/assets/demos/notion.gif">
+  <source media="(prefers-color-scheme: dark)" srcset="https://bitefoundry.dev/assets/demos/notion-dark.avif?v=20261221-4" type="image/avif">
+  <source media="(prefers-color-scheme: light)" srcset="https://bitefoundry.dev/assets/demos/notion-light.avif?v=20261221-4" type="image/avif">
+  <img alt="Notion TUI Demo" src="https://bitefoundry.dev/assets/demos/notion.gif?v=20261221-4">
 </picture>
 
 </div>
