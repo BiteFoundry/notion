@@ -388,3 +388,30 @@ async fn fetch_block_tree_streams_past_slow_sibling_and_caps_total_concurrency_a
 
     server.abort();
 }
+
+#[tokio::test]
+async fn unsafe_block_segments_fail_before_transport() {
+    let client = mock_client(axum::Router::new()).await;
+    for id in [
+        "",
+        ".",
+        "..",
+        "../pages/x",
+        "abc?foo=1",
+        "a/b",
+        "a#frag",
+        "a\\b",
+        "%2f",
+        " x",
+        "x y",
+        "x\u{7f}",
+    ] {
+        let err = client.get_block_json(id).await.unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<crate::models::CodedError>()
+                .unwrap()
+                .code,
+            "invalid_input"
+        );
+    }
+}

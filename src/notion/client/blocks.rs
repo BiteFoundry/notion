@@ -17,6 +17,19 @@ use super::{
     NotionClient, BLOCK_TREE_CONCURRENCY, DEFAULT_BLOCK_TREE_DEPTH, MAX_APPEND_BATCH_SIZE,
 };
 
+fn validate_path_segment(raw: &str) -> Result<String> {
+    if matches!(raw, "" | "." | "..")
+        || raw.contains(['/', '\\', '?', '#', '%'])
+        || raw.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(crate::models::coded(
+            "invalid_input",
+            "Invalid block ID path segment",
+        ));
+    }
+    Ok(normalize_notion_id(raw))
+}
+
 impl NotionClient {
     /// `GET /v1/blocks/{block_id}`
     pub async fn get_block(&self, block_id: &str, page_id: &str) -> Result<NotionBlock> {
@@ -25,14 +38,14 @@ impl NotionClient {
     }
 
     pub(crate) async fn get_block_json(&self, block_id: &str) -> Result<Value> {
-        let id = normalize_notion_id(block_id);
+        let id = validate_path_segment(block_id)?;
         self.request_json(Method::GET, &format!("/blocks/{id}"), None)
             .await
     }
 
     /// `GET /v1/blocks/{block_id}` returning the block's raw `(parent_type, parent_id)`.
     pub async fn get_block_parent_raw(&self, block_id: &str) -> Result<(String, Option<String>)> {
-        let id = normalize_notion_id(block_id);
+        let id = validate_path_segment(block_id)?;
         let val = self
             .request_json(Method::GET, &format!("/blocks/{id}"), None)
             .await?;
@@ -46,7 +59,7 @@ impl NotionClient {
         page_id: &str,
         parent_block_id: Option<&str>,
     ) -> Result<Vec<NotionBlock>> {
-        let id = normalize_notion_id(block_id);
+        let id = validate_path_segment(block_id)?;
         let mut out = Vec::new();
         let mut cursor: Option<String> = None;
 
@@ -94,7 +107,7 @@ impl NotionClient {
         root_block_id: &str,
         max_depth: Option<usize>,
     ) -> Result<Vec<NotionBlock>> {
-        let page_id = normalize_notion_id(root_block_id);
+        let page_id = validate_path_segment(root_block_id)?;
         let limit = max_depth.unwrap_or(DEFAULT_BLOCK_TREE_DEPTH);
         let sem = Arc::new(Semaphore::new(BLOCK_TREE_CONCURRENCY));
         self.fetch_block_tree_rec(&page_id, &page_id, None, limit, &sem)
@@ -124,7 +137,7 @@ impl NotionClient {
         if limit == 0 {
             bail!("Invalid limit 0: must be at least 1");
         }
-        let page_id = normalize_notion_id(root_block_id);
+        let page_id = validate_path_segment(root_block_id)?;
         let mut out = Vec::new();
         let mut cur: Option<String> = cursor.map(str::to_owned);
         let mut last_has_more = false;
@@ -353,7 +366,7 @@ impl NotionClient {
         at_start: bool,
         children: &[Value],
     ) -> Result<Vec<NotionBlock>> {
-        let id = normalize_notion_id(block_id);
+        let id = validate_path_segment(block_id)?;
         let mut created = Vec::new();
         let mut cursor_after = after
             .map(str::trim)
@@ -410,7 +423,7 @@ impl NotionClient {
         mut payload: Value,
     ) -> Result<NotionBlock> {
         chunk_payload(&mut payload)?;
-        let id = normalize_notion_id(block_id);
+        let id = validate_path_segment(block_id)?;
         let val = self
             .request_json(Method::PATCH, &format!("/blocks/{id}"), Some(payload))
             .await?;
@@ -434,7 +447,7 @@ impl NotionClient {
 
     /// `DELETE /v1/blocks/{block_id}`
     pub async fn delete_block(&self, block_id: &str) -> Result<Value> {
-        let id = normalize_notion_id(block_id);
+        let id = validate_path_segment(block_id)?;
         self.request_json(Method::DELETE, &format!("/blocks/{id}"), None)
             .await
     }

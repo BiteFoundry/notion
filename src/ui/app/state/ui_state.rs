@@ -74,6 +74,7 @@ pub struct UiState {
     pub comments_drawer_open: bool,
     pub comments_scroll: u16,
     pub comment_reply_input: String,
+    pub comment_drafts: HashMap<String, std::collections::VecDeque<String>>,
     pub db_view_mode: DatabaseViewMode,
     pub db_sort: DatabaseSortMode,
     pub db_filter: String,
@@ -112,6 +113,33 @@ impl Default for UiState {
 }
 
 impl UiState {
+    pub fn stash_comment(&mut self, page: Option<&String>) {
+        if let Some(id) = page.filter(|_| !self.comment_reply_input.is_empty()) {
+            self.comment_drafts
+                .entry(id.clone())
+                .or_default()
+                .push_front(std::mem::take(&mut self.comment_reply_input));
+        }
+    }
+
+    pub fn resume_comment(&mut self, page: Option<&String>) {
+        if !self.comment_reply_input.is_empty() {
+            return;
+        }
+        let Some(id) = page else {
+            return;
+        };
+        if let Some(queue) = self.comment_drafts.get_mut(id) {
+            if let Some(text) = queue.pop_front() {
+                self.comment_reply_input = text;
+            }
+            if queue.is_empty() {
+                self.comment_drafts.remove(id);
+            }
+            self.info("Restored comment draft");
+        }
+    }
+
     pub fn new() -> Self {
         Self::from_config(&AppConfig::default())
     }
@@ -167,6 +195,7 @@ impl UiState {
             comments_drawer_open: false,
             comments_scroll: 0,
             comment_reply_input: String::new(),
+            comment_drafts: HashMap::new(),
             db_view_mode: DatabaseViewMode::Table,
             db_sort: DatabaseSortMode::LastEditedDesc,
             db_filter: String::new(),

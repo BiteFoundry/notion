@@ -2004,3 +2004,113 @@ fn regression_m1_click_tracker_divider_drag_scrollbar_and_alt_m_toggle() {
     dispatch(Action::ToggleMouseCapture, &mut app, &mut ui);
     assert!(ui.hover.capture_enabled);
 }
+
+#[tokio::test]
+async fn failed_create_restores_only_when_no_page_was_created() {
+    use axum::{
+        http::StatusCode,
+        routing::{patch, post},
+        Json, Router,
+    };
+    for partial in [false, true] {
+        let (mut app, mut ui) = make_test_app_and_ui();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        app.client = app
+            .client
+            .clone()
+            .with_base_url(format!("http://{}/v1", listener.local_addr().unwrap()));
+        let router = Router::new()
+            .route(
+                "/v1/pages",
+                post(move || async move {
+                    (
+                        if partial {
+                            StatusCode::OK
+                        } else {
+                            StatusCode::BAD_REQUEST
+                        },
+                        Json(serde_json::json!({"id":"new-page"})),
+                    )
+                }),
+            )
+            .route(
+                "/v1/blocks/new-page/children",
+                patch(|| async { StatusCode::BAD_REQUEST }),
+            );
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        app.ui_tx = tx;
+        app.open_page("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", &mut ui, false);
+        let body = "# heading\n\n".repeat(101);
+        dispatch(
+            Action::SubmitCreatePage {
+                title: "Test".into(),
+                icon: None,
+                body: body.clone(),
+                in_database: false,
+            },
+            &mut app,
+            &mut ui,
+        );
+        let msg = tokio::time::timeout(std::time::Duration::from_secs(10), rx.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        app.handle_ui_msg(&mut ui, msg);
+        if partial {
+            assert!(ui
+                .toasts
+                .latest()
+                .unwrap()
+                .message
+                .contains("notion pages append new-page"));
+            assert!(ui.form_drafts.is_empty());
+        }
+        dispatch(Action::OpenNewPageModal, &mut app, &mut ui);
+        let Some(Overlay::NotionForm(form)) = ui.overlays.last() else {
+            panic!()
+        };
+        assert_eq!(form.title, if partial { "" } else { "Test" });
+        assert_eq!(form.body, if partial { String::new() } else { body });
+    }
+}
+
+#[test]
+fn failed_append_and_comments_resume_on_their_page_without_overwriting_input() {
+    let (mut app, mut ui) = make_test_app_and_ui();
+    app.open_page("page-sibling", &mut ui, false);
+    let failed = |text: &str| UiMsg::CommentSendFailed {
+        page_id: "page-root".into(),
+        text: text.into(),
+        error: "offline".into(),
+    };
+    app.handle_ui_msg(&mut ui, failed("first"));
+    assert!(ui.comment_reply_input.is_empty());
+    app.handle_ui_msg(
+        &mut ui,
+        UiMsg::AppendFailed {
+            page_id: "page-root".into(),
+            text: "append me".into(),
+            error: "offline".into(),
+        },
+    );
+    ui.comment_reply_input = "sibling draft".into();
+    app.open_page("page-root", &mut ui, false);
+    assert_eq!(ui.comment_reply_input, "first");
+    app.handle_ui_msg(&mut ui, failed("second"));
+    app.handle_ui_msg(&mut ui, failed("third"));
+    assert_eq!(ui.comment_reply_input, "first");
+    ui.focus = Focus::Comments;
+    for _ in 0..5 {
+        dispatch(Action::Backspace, &mut app, &mut ui);
+    }
+    assert_eq!(ui.comment_reply_input, "second");
+    app.open_page("page-sibling", &mut ui, false);
+    assert_eq!(ui.comment_reply_input, "sibling draft");
+    app.open_page("page-root", &mut ui, false);
+    assert_eq!(ui.comment_reply_input, "second");
+    assert_eq!(ui.comment_drafts["page-root"][0], "third");
+    dispatch(Action::OpenQuickAppend, &mut app, &mut ui);
+    assert!(matches!(ui.overlays.last(),Some(Overlay::NotionForm(f)) if f.body=="append me"));
+    assert!(ui.form_drafts.is_empty());
+}

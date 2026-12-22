@@ -104,16 +104,53 @@ pub fn chunk_rich_text(items: &[Value]) -> Vec<Value> {
     out
 }
 
+fn merge_text(left: &mut Value, right: &Value) -> bool {
+    if left["type"] != "text" || right["type"] != "text" {
+        return false;
+    }
+    let (Some(a), Some(b)) = (splittable_content(left), splittable_content(right)) else {
+        return false;
+    };
+    if utf16_len(a) + utf16_len(b) > TEXT_CONTENT_LIMIT {
+        return false;
+    }
+    let formatting = |span: &Value| {
+        let mut copy = span.clone();
+        copy["text"]["content"] = Value::Null;
+        copy["plain_text"] = Value::Null;
+        copy
+    };
+    if formatting(left) != formatting(right) {
+        return false;
+    }
+    left["text"]["content"] = Value::String(format!("{a}{b}"));
+    if left.get("plain_text").is_some() || right.get("plain_text").is_some() {
+        left["plain_text"] = left["text"]["content"].clone();
+    }
+    true
+}
+
 fn chunk_array_in_place(value: &mut Value) -> Result<()> {
     let Value::Array(items) = value else {
         return Ok(());
     };
     // Untouched arrays keep their exact JSON, so short payloads are sent as before.
-    if !items.iter().any(needs_split) {
+    if !items.iter().any(needs_split) && items.len() <= RICH_TEXT_ARRAY_LIMIT {
         return Ok(());
     }
-    let chunked = chunk_rich_text(items);
+    let mut chunked = chunk_rich_text(items);
     if chunked.len() > RICH_TEXT_ARRAY_LIMIT {
+        chunked.dedup_by(|next, prev| merge_text(prev, next));
+    }
+    if chunked.len() > RICH_TEXT_ARRAY_LIMIT {
+        let units: usize = chunked
+            .iter()
+            .filter_map(splittable_content)
+            .map(utf16_len)
+            .sum();
+        if units <= TEXT_CONTENT_LIMIT * RICH_TEXT_ARRAY_LIMIT {
+            return Err(coded("invalid_input", "Too many formatting segments for one Notion block (maximum 100). Split it into several blocks."));
+        }
         return Err(coded(
             "invalid_input",
             "Text is too long for one Notion block (over 200,000 characters). Split it into several blocks.",
@@ -370,6 +407,49 @@ mod tests {
         chunk_payload(&mut db).unwrap();
         assert_eq!(db["title"].as_array().unwrap().len(), 2);
         assert_eq!(db["description"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn over_limit_arrays_merge_only_identical_text_formatting() {
+        let mut item = span("x");
+        item["plain_text"] = json!("x");
+        let mut payload = json!({"rich_text": vec![item;101]});
+        chunk_payload(&mut payload).unwrap();
+        assert_eq!(payload["rich_text"].as_array().unwrap().len(), 1);
+        assert_eq!(payload["rich_text"][0]["plain_text"], "x".repeat(101));
+        assert_eq!(payload["rich_text"][0]["text"]["content"], "x".repeat(101));
+        for field in [
+            "link",
+            "annotations",
+            "href",
+            "other",
+            "mention",
+            "equation",
+        ] {
+            let spans: Vec<_> = (0..101)
+                .map(|i| {
+                    let mut s = span("x");
+                    match field {
+                        "link" => {
+                            s["text"]["link"] = json!({"url":format!("https://example.org/{i}")})
+                        }
+                        "mention" | "equation" => s["type"] = json!(field),
+                        _ => s[field] = json!(i),
+                    }
+                    s
+                })
+                .collect();
+            let err = chunk_payload(&mut json!({"rich_text":spans})).unwrap_err();
+            assert!(err.to_string().contains("formatting segments"));
+            assert_eq!(
+                err.downcast_ref::<crate::models::CodedError>()
+                    .unwrap()
+                    .code,
+                "invalid_input"
+            );
+        }
+        let mut left = span(&"x".repeat(1999));
+        assert!(!merge_text(&mut left, &span("😀")));
     }
 
     #[test]

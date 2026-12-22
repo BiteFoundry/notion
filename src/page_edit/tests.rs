@@ -348,3 +348,15 @@ fn column_layout_preserves_surrounding_root_anchors_and_in_column_inserts() {
     assert_eq!(plan.inserts[0].after.as_deref(), Some("para-left"));
     assert!(!plan.inserts[0].at_start);
 }
+
+#[test]
+fn recovery_preserves_markdown_privately() {
+    let path = super::save_edit_recovery("draft-test", "# draft\n").unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), "# draft\n");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(path.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    }
+    std::fs::remove_file(path).unwrap();
+}

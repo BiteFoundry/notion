@@ -21,10 +21,12 @@ pub(super) fn try_dispatch(
                 ui.warning("Open a page before appending blocks");
                 return Ok(false);
             }
-            ui.overlays
-                .push(Overlay::notion_form(NotionFormOverlay::new(
-                    NotionFormMode::QuickAppend,
-                )));
+            let mut form = NotionFormOverlay::new(NotionFormMode::QuickAppend);
+            form.draft_parent = app.active_page_id.clone();
+            if let Some((_, body)) = form.draft_key().and_then(|key| ui.form_drafts.remove(&key)) {
+                form.body = body;
+            }
+            ui.overlays.push(Overlay::notion_form(form));
         }
         Action::OpenPageEditor => {
             if ui.block_editor.is_some() {
