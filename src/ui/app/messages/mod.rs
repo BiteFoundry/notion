@@ -62,7 +62,44 @@ impl AppState {
             } => {
                 self.handle_media_url_refreshed_msg(ui, &page_id, &block_id, &url);
             }
-            UiMsg::AppendFailed { page_id, error } => {
+            UiMsg::CreatePageFailed {
+                draft_key,
+                title,
+                body,
+                error,
+            } => {
+                ui.form_drafts.entry(draft_key).or_insert((title, body));
+                ui.tasks.finish("create", Some(error.clone()));
+                ui.error(format!("create: {error}"));
+            }
+            UiMsg::CommentSendFailed {
+                page_id,
+                text,
+                error,
+            } => {
+                ui.tasks.finish("comment", Some(error.clone()));
+                if self.active_page_id.as_ref() == Some(&page_id)
+                    && ui.comment_reply_input.is_empty()
+                {
+                    ui.comment_reply_input = text;
+                } else {
+                    ui.comment_drafts
+                        .entry(page_id)
+                        .or_default()
+                        .push_back(text);
+                }
+                ui.error(format!("comment: {error}"));
+            }
+            UiMsg::AppendFailed {
+                page_id,
+                text,
+                error,
+            } => {
+                let key = (
+                    page_id.clone(),
+                    crate::ui::overlays::notion_form::NotionFormMode::QuickAppend,
+                );
+                ui.form_drafts.entry(key).or_insert((String::new(), text));
                 self.handle_append_failed_msg(ui, &page_id, error);
             }
             UiMsg::PageCreated {

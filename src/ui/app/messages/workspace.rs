@@ -258,6 +258,7 @@ impl AppState {
         if let Ok(new_storage) = Storage::open(&crate::config::db_path(Some(&workspace_id))) {
             self.storage = new_storage;
         }
+        ui.stash_comment(self.active_page_id.as_ref());
         self.set_active_page_id(None);
         self.active_page_detail = None;
         ui.inline_editor = None;

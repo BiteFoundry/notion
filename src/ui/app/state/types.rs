@@ -139,7 +139,19 @@ pub enum UiMsg {
         error: String,
         edited_markdown: String,
     },
+    CreatePageFailed {
+        draft_key: (String, crate::ui::overlays::notion_form::NotionFormMode),
+        title: String,
+        body: String,
+        error: String,
+    },
+    CommentSendFailed {
+        page_id: String,
+        text: String,
+        error: String,
+    },
     AppendFailed {
+        text: String,
         page_id: String,
         error: String,
     },

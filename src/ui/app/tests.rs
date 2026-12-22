@@ -129,6 +129,7 @@ fn optimistic_append_renders_immediately_and_reverts_on_failure() {
     app.handle_ui_msg(
         &mut ui,
         UiMsg::AppendFailed {
+            text: "failed".into(),
             page_id: "page-append-1".into(),
             error: "network timeout".into(),
         },

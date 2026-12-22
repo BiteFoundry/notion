@@ -109,7 +109,11 @@ impl AppState {
             self.push_current_to_nav_stack();
         }
         self.active_view = CanvasView::Page;
+        if self.active_page_id.as_deref() != Some(page_id) {
+            ui.stash_comment(self.active_page_id.as_ref());
+        }
         self.set_active_page_id(Some(page_id.to_string()));
+        ui.resume_comment(self.active_page_id.as_ref());
         // Baselines of pages left behind are re-captured on reopen; keep the ones a sync still needs.
         ui.page_confirmed_blocks.retain(|id, _| {
             id == page_id
@@ -177,6 +181,7 @@ impl AppState {
             ui.db_filter.clear();
         }
         self.active_view = CanvasView::Database;
+        ui.stash_comment(self.active_page_id.as_ref());
         self.set_active_page_id(None);
         self.active_page_detail = None;
         ui.comments_drawer_open = false;

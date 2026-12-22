@@ -116,12 +116,11 @@ pub async fn op_create_page(
             .append_block_children(&created.id, overflow_blocks)
             .await
         {
-            bail!(
-                "Page created ({}) but appending blocks 101..{} failed: {err}. Append the rest with: notion pages append {} --file …",
-                created.id,
-                total_blocks,
-                created.id
-            );
+            return Err(crate::models::coded_with_details(
+                "page_partially_created",
+                format!("Page created ({0}) but appending blocks 101..{total_blocks} failed: {err}. Append the rest with: notion pages append {0} --file …", created.id),
+                json!({"created_page_id": created.id}),
+            ));
         }
     }
     Ok(created)

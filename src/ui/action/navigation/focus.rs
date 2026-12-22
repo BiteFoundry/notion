@@ -97,6 +97,7 @@ pub(super) fn try_dispatch(
         }
         Action::Backspace if ui.focus == Focus::Comments => {
             ui.comment_reply_input.pop();
+            ui.resume_comment(app.active_page_id.as_ref());
         }
         Action::SubmitCommentReply => submit_comment_reply(app, ui),
         other => return Err(other),
@@ -225,6 +226,7 @@ fn toggle_comments_drawer(app: &AppState, ui: &mut UiState) {
         ui.warning("Terminal too narrow for Comments drawer (need ≥72 canvas cols)");
     } else {
         ui.comments_drawer_open = true;
+        ui.resume_comment(app.active_page_id.as_ref());
         ui.focus = Focus::Comments;
     }
 }
@@ -243,6 +245,7 @@ fn submit_comment_reply(app: &AppState, ui: &mut UiState) {
         return;
     };
     ui.comment_reply_input.clear();
+    ui.resume_comment(app.active_page_id.as_ref());
     let client = app.client.clone();
     let storage = app.storage.clone();
     let ui_tx = app.ui_tx.clone();
@@ -254,8 +257,9 @@ fn submit_comment_reply(app: &AppState, ui: &mut UiState) {
                 let _ = ui_tx.send(UiMsg::CommentAdded { page_id, comment });
             }
             Err(err) => {
-                let _ = ui_tx.send(UiMsg::TaskFailed {
-                    label: "comment".into(),
+                let _ = ui_tx.send(UiMsg::CommentSendFailed {
+                    page_id,
+                    text,
                     error: err.to_string(),
                 });
             }

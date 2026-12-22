@@ -2,7 +2,7 @@
 
 use crate::ui::{
     app::{AppState, CanvasView, UiMsg, UiState},
-    overlays::Overlay,
+    overlays::{notion_form::NotionFormMode, Overlay},
 };
 
 use super::super::{dispatch, selected_db_row_page, Action};
@@ -109,6 +109,7 @@ fn submit_slash_append(text: String, app: &mut AppState, ui: &mut UiState) {
             Err(err) => {
                 let _ = ui_tx.send(UiMsg::AppendFailed {
                     page_id,
+                    text,
                     error: err.to_string(),
                 });
             }
@@ -166,10 +167,29 @@ fn submit_create_page(
                 });
             }
             Err(err) => {
-                let _ = ui_tx.send(UiMsg::TaskFailed {
-                    label: "create".into(),
-                    error: err.to_string(),
-                });
+                let error = err.to_string();
+                let msg = if err
+                    .downcast_ref::<crate::models::CodedError>()
+                    .is_some_and(|e| e.code == "page_partially_created")
+                {
+                    UiMsg::TaskFailed {
+                        label: "create".into(),
+                        error,
+                    }
+                } else {
+                    let mode = if in_database {
+                        NotionFormMode::NewDatabaseItem
+                    } else {
+                        NotionFormMode::NewChildPage
+                    };
+                    UiMsg::CreatePageFailed {
+                        draft_key: (parent, mode),
+                        title,
+                        body,
+                        error,
+                    }
+                };
+                let _ = ui_tx.send(msg);
             }
         }
     });
